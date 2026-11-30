@@ -89,7 +89,7 @@ data class ImportResult(
  * locally with lz-string, which is how f-puzzles and SudokuPad compress the payload.
  */
 object PuzzleImporter {
-    fun import(source: String): ImportResult {
+    fun import(source: String, tags: List<String> = emptyList(), titleHint: String? = null): ImportResult {
         val extracted = extractPayload(source.trim())
         val jsonText = toJsonText(extracted)
         val element = try {
@@ -99,10 +99,10 @@ object PuzzleImporter {
         }
         val objectRoot = element as? JsonObject
             ?: throw ImportException("Puzzle JSON must be an object.")
-        return dispatch(objectRoot)
+        return dispatch(objectRoot, tags.toSet(), titleHint)
     }
 
-    internal fun dispatch(root: JsonObject): ImportResult {
+    internal fun dispatch(root: JsonObject, tags: Set<String> = emptySet(), titleHint: String? = null): ImportResult {
         val constraints = root["constraints"]
         val digits = root["digits"]
         if (constraints is JsonArray && digits is JsonArray) {
@@ -118,7 +118,7 @@ object PuzzleImporter {
         }
         if (root["cells"] is JsonArray) {
             val cells = root["cells"] as JsonArray
-            if (cells.firstOrNull() is JsonArray) return SudokuPadScl.import(root)
+            if (cells.firstOrNull() is JsonArray) return SudokuPadScl.import(root, tags, titleHint)
             return SudokuPadNative.import(root)
         }
         throw ImportException(
@@ -250,7 +250,7 @@ object FPuzzlesImporter {
         "extraregion", "clone", "quadruple", "betweenline", "minimum", "maximum",
         "line", "rectangle", "circle", "text", "renban", "whispers", "regionsumline",
         "entropicline", "modularline", "xsum", "skyscraper", "solution", "successmessage",
-        "disabledlogic", "truecandidatesoptions", "foglight", "fogofwar",
+        "disabledlogic", "truecandidatesoptions", "foglight", "fogofwar", "triggereffect",
     )
 
     fun importObject(root: JsonObject): ImportResult {
@@ -412,14 +412,15 @@ object FPuzzlesImporter {
     }
 
     private fun fogFrom(root: JsonObject, size: Int): Fog? {
-        val hasFog = "foglight" in root || "fogofwar" in root
+        val triggers = readFogTriggers(root["triggereffect"])
+        val hasFog = "foglight" in root || "fogofwar" in root || triggers.isNotEmpty()
         if (!hasFog) return null
         val lights = root.strings("foglight").map { canonical(it) }
-        if (lights.isNotEmpty() || "foglight" in root) return Fog(lights.distinct())
+        if (lights.isNotEmpty() || "foglight" in root) return Fog(lights.distinct(), triggers)
         val covered = root.strings("fogofwar").map { canonical(it) }.toSet()
-        if (covered.isEmpty()) return Fog(emptyList())
+        if (covered.isEmpty()) return Fog(emptyList(), triggers)
         val visible = (0 until size * size).map { address(it, size) }.filter { it !in covered }
-        return Fog(visible)
+        return Fog(visible, triggers)
     }
 
     private data class CellData(

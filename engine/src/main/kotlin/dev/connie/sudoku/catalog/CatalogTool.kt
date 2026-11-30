@@ -72,7 +72,7 @@ object CatalogTool {
             return IMPORT
         }
         val imported = try {
-            PuzzleImporter.import(raw)
+            PuzzleImporter.import(raw, tags = options.tags, titleHint = options.title)
         } catch (error: ImportException) {
             System.err.println(error.message)
             return IMPORT

@@ -70,14 +70,31 @@ object SclUnzip {
     private data class Extracted(val body: String, val strings: List<String>)
 
     private fun extractStrings(value: String): Extracted {
-        val pattern = Regex("""("(?:[^"\\]|\\.)*")""")
         val strings = mutableListOf<String>()
-        val body = pattern.replace(value) { match ->
-            val token = "\"__{S${strings.size}}__\""
-            strings += match.value
-            token
+        val body = StringBuilder()
+        var index = 0
+        while (index < value.length) {
+            if (value[index] != '"') {
+                body.append(value[index])
+                index++
+                continue
+            }
+            val start = index
+            index++
+            while (index < value.length) {
+                val ch = value[index]
+                if (ch == '\\' && index + 1 < value.length) {
+                    index += 2
+                    continue
+                }
+                index++
+                if (ch == '"') break
+            }
+            val token = strings.size
+            strings += value.substring(start, index)
+            body.append("\"__{S").append(token).append("}__\"")
         }
-        return Extracted(body, strings)
+        return Extracted(body.toString(), strings)
     }
 
     private fun injectStrings(value: String, strings: List<String>): String {

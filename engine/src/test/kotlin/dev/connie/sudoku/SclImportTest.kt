@@ -3,19 +3,24 @@ package dev.connie.sudoku
 import dev.connie.sudoku.catalog.variantTags
 import dev.connie.sudoku.engine.load
 import dev.connie.sudoku.io.PuzzleImporter
+import dev.connie.sudoku.model.AntiKingSpec
+import dev.connie.sudoku.model.AntiKnightSpec
 import dev.connie.sudoku.model.ArrowFeature
 import dev.connie.sudoku.model.ArrowsSpec
 import dev.connie.sudoku.model.CageFeature
+import dev.connie.sudoku.model.ConsecutiveSpec
 import dev.connie.sudoku.model.EdgeFeature
 import dev.connie.sudoku.model.EMPTY
 import dev.connie.sudoku.model.Fog
 import dev.connie.sudoku.model.FogTrigger
 import dev.connie.sudoku.model.GermanWhisperSpec
 import dev.connie.sudoku.model.KillerSpec
+import dev.connie.sudoku.model.LabelFeature
 import dev.connie.sudoku.model.LineFeature
 import dev.connie.sudoku.model.ModularSpec
 import dev.connie.sudoku.model.RegionSumSpec
 import dev.connie.sudoku.model.ShapeFeature
+import dev.connie.sudoku.model.ThermometerSpec
 import dev.connie.sudoku.model.XvSpec
 import dev.connie.sudoku.progress.isSolved
 import dev.connie.sudoku.samples.SamplePuzzles
@@ -161,6 +166,64 @@ class SclImportTest {
         assertTrue(result.unique, "nodes=${result.nodes} solutions=${result.solutions.size}")
         assertTrue(millis < 8_000, "killer uniqueness took ${millis}ms and ${result.nodes} nodes")
         assertNotNull(result.solutions.single())
+    }
+
+    @Test
+    fun catalogFixturesKeepFogRulesLabelsAndUniqueness() {
+        val fogNote = PuzzleImporter.import(resource("1495.scl")).puzzle
+        assertEquals(listOf("r3c3"), fogNote.fog?.lights)
+        assertTrue(fogNote.solution?.size == 16)
+        assertTrue(fogNote.load().validate(fogNote.solution!!.toIntArray()).isEmpty())
+
+        val compact = PuzzleImporter.import(resource("1074.scl")).puzzle
+        assertEquals(9, compact.fog?.lights?.size)
+        assertTrue(compact.fog?.lights?.contains("r3c1") == true)
+        assertTrue(compact.fog?.lights?.contains("r1c3") == true)
+
+        val decoded = PuzzleImporter.import(resource("1917.scl")).puzzle
+        assertEquals(81, decoded.solution?.size)
+        assertTrue(decoded.digits.contains(0))
+        assertNotNull(decoded.fog)
+
+        val labels = PuzzleImporter.import(resource("1984.scl")).puzzle
+        val pieces = labels.features.filterIsInstance<LabelFeature>().map { it.text }
+        assertTrue("♗" in pieces && "♙" in pieces && "♘" in pieces)
+
+        val where = PuzzleImporter.import(resource("2236.fpuz")).puzzle
+        assertEquals(20, where.fog?.triggers?.size)
+        assertTrue(where.fog?.triggers?.first()?.reveal?.contains("r1c9") == true)
+
+        val partial = PuzzleImporter.import(resource("1075.scl")).puzzle
+        assertTrue(partial.constraints.any { it is dev.connie.sudoku.model.RowsSpec })
+        assertTrue(partial.constraints.any { it is dev.connie.sudoku.model.ColumnsSpec })
+        assertNotNull(partial.fog)
+
+        val started = System.nanoTime()
+        assertUnique("514.scl")
+        assertUnique("1321.scl")
+        assertUnique("502.scl", tags = listOf("anti-knight"), title = "Antiknight Sudoku")
+        assertUnique("1378.scl", tags = listOf("anti-knight", "anti-king", "nonconsecutive", "miracle"), title = "The Miracle Sudoku")
+        assertUnique("2236.fpuz")
+        val millis = (System.nanoTime() - started) / 1_000_000
+        assertTrue(millis < 20_000, "batch uniqueness took ${millis}ms")
+    }
+
+    private fun assertUnique(name: String, tags: List<String> = emptyList(), title: String? = null) {
+        val puzzle = PuzzleImporter.import(resource(name), tags = tags, titleHint = title).puzzle
+        if (name == "514.scl") assertTrue(puzzle.constraints.any { it is ThermometerSpec })
+        if (name == "1321.scl") {
+            assertTrue(puzzle.constraints.any { it is AntiKnightSpec })
+            assertTrue(puzzle.constraints.any { it is GermanWhisperSpec })
+            assertTrue(puzzle.constraints.any { it is dev.connie.sudoku.model.KropkiSpec })
+        }
+        if (name == "502.scl") assertTrue(puzzle.constraints.any { it is AntiKnightSpec })
+        if (name == "1378.scl") {
+            assertTrue(puzzle.constraints.any { it is AntiKnightSpec })
+            assertTrue(puzzle.constraints.any { it is AntiKingSpec })
+            assertTrue(puzzle.constraints.any { it is ConsecutiveSpec && it.negative })
+        }
+        val result = Solver(puzzle.load(), limit = 2, nodeLimit = 200_000).solve()
+        assertTrue(result.unique, "$name nodes=${result.nodes} solutions=${result.solutions.size}")
     }
 
     private fun resource(name: String): String =

@@ -4,6 +4,7 @@ import android.graphics.Paint
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,12 +17,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -36,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -61,10 +67,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.navigation.NavType
 import androidx.navigation.createGraph
 import androidx.navigation.compose.NavHost
@@ -110,10 +115,13 @@ import kotlin.random.Random
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = Ink, secondary = Ink)) {
                 Surface(modifier = Modifier.fillMaxSize(), color = Paper) {
-                    SudokuApp()
+                    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                        SudokuApp()
+                    }
                 }
             }
         }
@@ -434,10 +442,14 @@ private fun PuzzleScreen(
     var selected by remember(puzzle.id) { mutableStateOf<CellRef?>(null) }
     var mode by remember { mutableStateOf(InputMode.Digit) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var dismissSolved by rememberSaveable(puzzle.id) { mutableStateOf(false) }
+    var confirmRestart by remember { mutableStateOf(false) }
     // validate() stays empty on a legal but unfinished grid, so "No conflicts" is not a
     // win. The previous screen stored isSolved and then ignored it, which left the clock running.
     val solved = remember(play.values, puzzle.id) { play.isSolved(loaded) }
+    // Armed only after this visit has seen an unsolved board, so opening a finished
+    // puzzle does not throw confetti again.
+    var confettiArmed by remember(puzzle.id) { mutableStateOf(false) }
+    var confettiBurst by remember(puzzle.id) { mutableIntStateOf(0) }
     val conflicts = remember(play.values, puzzle.id) {
         loaded.validate(play.valueArray()).flatMap { it.cells }.toSet()
     }
@@ -452,8 +464,13 @@ private fun PuzzleScreen(
             val at = System.currentTimeMillis()
             play = play.pauseTimer(at)
             now = at
-        } else if (!solved) {
-            dismissSolved = false
+        }
+    }
+    LaunchedEffect(solved) {
+        if (!solved) {
+            confettiArmed = true
+        } else if (confettiArmed) {
+            confettiBurst++
         }
     }
     LaunchedEffect(play.timerRunning, puzzle.id) {
@@ -548,40 +565,29 @@ private fun PuzzleScreen(
     }
 
     val elapsed = formatElapsed(play.displayedElapsed(now))
-    if (solved && !dismissSolved) {
-        Dialog(
-            onDismissRequest = { dismissSolved = true },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                Confetti(modifier = Modifier.fillMaxSize())
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = 28.dp)
-                        .fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = Paper,
-                    shadowElevation = 8.dp,
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Text("Solved", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = Ink)
-                        Text("${puzzle.title} is complete in $elapsed.", color = GridInk)
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            TextButton(onClick = onBack) { Text("Back to list") }
-                            TextButton(onClick = { dismissSolved = true }) { Text("OK") }
-                        }
-                    }
-                }
-            }
-        }
+    if (confirmRestart) {
+        AlertDialog(
+            onDismissRequest = { confirmRestart = false },
+            title = { Text("Restart puzzle?") },
+            text = { Text("The board will be cleared and the clock started over. It stays marked completed.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRestart = false
+                    val fresh = PlayState.start(puzzle, System.currentTimeMillis())
+                    play = ProgressFiles.restart(progressDir, puzzle, fresh)
+                    selected = null
+                    now = System.currentTimeMillis()
+                }) { Text("Restart") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRestart = false }) { Text("Cancel") }
+            },
+        )
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(modifier = Modifier.fillMaxSize()) {
-        PuzzleTopBar(title = puzzle.title, onBack = onBack)
+        PuzzleTopBar(title = puzzle.title, onBack = onBack, onRestart = { confirmRestart = true })
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -694,22 +700,22 @@ private fun PuzzleScreen(
                     ) { Text("Clear") }
                 }
             }
-            TextButton(onClick = {
-                val fresh = PlayState.start(puzzle, System.currentTimeMillis())
-                play = ProgressFiles.restart(progressDir, puzzle, fresh)
-                selected = null
-                now = System.currentTimeMillis()
-            }) { Text("Restart puzzle") }
+        }
+    }
+        if (confettiBurst > 0) {
+            key(confettiBurst) {
+                Confetti(Modifier.fillMaxSize())
+            }
         }
     }
 }
 
 @Composable
-private fun PuzzleTopBar(title: String, onBack: () -> Unit) {
+private fun PuzzleTopBar(title: String, onBack: () -> Unit, onRestart: (() -> Unit)? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 4.dp, end = 16.dp, top = 4.dp),
+            .padding(start = 4.dp, end = 4.dp, top = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TextButton(onClick = onBack) { Text("Back") }
@@ -719,7 +725,12 @@ private fun PuzzleTopBar(title: String, onBack: () -> Unit) {
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             color = GridInk,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
+        if (onRestart != null) {
+            TextButton(onClick = onRestart) { Text("Restart") }
+        }
     }
 }
 
@@ -736,7 +747,7 @@ private class ConfettiPiece(
     val delay: Float,
 )
 
-/** A short burst and a fall of paper, drawn in the solved dialog and then left alone. */
+/** A short burst and a fall of paper over the finished grid. It is not modal. */
 @Composable
 private fun Confetti(modifier: Modifier = Modifier) {
     val pieces = remember { burstPieces() }

@@ -1,0 +1,64 @@
+{
+    "id": "classic-9",
+    "title": "A quiet nine",
+    "author": "Variant Sudoku",
+    "rules": "Standard sudoku. Each row, column, and 3×3 box contains 1 to 9 once.",
+    "rows": 9,
+    "cols": 9,
+    "digits": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+    ],
+    "boxRows": 3,
+    "boxCols": 3,
+    "givens": {
+        "r1c1": 5,
+        "r1c2": 3,
+        "r1c5": 7,
+        "r2c1": 6,
+        "r2c4": 1,
+        "r2c5": 9,
+        "r2c6": 5,
+        "r3c2": 9,
+        "r3c3": 8,
+        "r3c8": 6,
+        "r4c1": 8,
+        "r4c5": 6,
+        "r4c9": 3,
+        "r5c1": 4,
+        "r5c4": 8,
+        "r5c6": 3,
+        "r5c9": 1,
+        "r6c1": 7,
+        "r6c5": 2,
+        "r6c9": 6,
+        "r7c2": 6,
+        "r7c7": 2,
+        "r7c8": 8,
+        "r8c4": 4,
+        "r8c5": 1,
+        "r8c6": 9,
+        "r8c9": 5,
+        "r9c5": 8,
+        "r9c8": 7,
+        "r9c9": 9
+    },
+    "constraints": [
+        {
+            "type": "rows"
+        },
+        {
+            "type": "columns"
+        },
+        {
+            "type": "boxes"
+        }
+    ]
+}

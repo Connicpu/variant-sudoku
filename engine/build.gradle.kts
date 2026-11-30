@@ -24,3 +24,20 @@ dependencies {
 tasks.test {
     useJUnitPlatform()
 }
+
+tasks.register<JavaExec>("importCatalog") {
+    group = "catalog"
+    description = "Import an f-puzzles, SudokuPad, or internal puzzle into a static catalog. Pass flags with --args."
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("dev.connie.sudoku.catalog.CatalogToolKt")
+    workingDir = rootProject.projectDir
+}
+
+tasks.register<JavaExec>("exportSampleCatalog") {
+    group = "catalog"
+    description = "Write the bundled sample puzzles into catalog/ as a hostable static catalog."
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("dev.connie.sudoku.catalog.CatalogToolKt")
+    workingDir = rootProject.projectDir
+    args("--samples", "--out", "catalog")
+}

@@ -1,0 +1,69 @@
+{
+    "updatedAt": "2026-11-30T00:00:00Z",
+    "puzzles": [
+        {
+            "id": "classic-9",
+            "title": "A quiet nine",
+            "author": "Variant Sudoku",
+            "tags": [
+                "classic"
+            ],
+            "difficulty": "gentle",
+            "updatedAt": "2026-11-30T00:00:00Z"
+        },
+        {
+            "id": "irregular-4",
+            "title": "Bent boxes",
+            "author": "Variant Sudoku",
+            "tags": [
+                "regions"
+            ],
+            "difficulty": "gentle",
+            "updatedAt": "2026-11-30T00:00:00Z"
+        },
+        {
+            "id": "classic-4",
+            "title": "Four by four",
+            "author": "Variant Sudoku",
+            "tags": [
+                "classic"
+            ],
+            "difficulty": "gentle",
+            "updatedAt": "2026-11-30T00:00:00Z"
+        },
+        {
+            "id": "sampler-6",
+            "title": "Several rules at once",
+            "author": "Variant Sudoku",
+            "tags": [
+                "arrow",
+                "killer",
+                "kropki",
+                "parity",
+                "thermometer"
+            ],
+            "difficulty": "tricky",
+            "updatedAt": "2026-11-30T00:00:00Z"
+        },
+        {
+            "id": "thermo-4",
+            "title": "Short thermos",
+            "author": "Variant Sudoku",
+            "tags": [
+                "thermometer"
+            ],
+            "difficulty": "moderate",
+            "updatedAt": "2026-11-30T00:00:00Z"
+        },
+        {
+            "id": "killer-4",
+            "title": "Small killer",
+            "author": "Variant Sudoku",
+            "tags": [
+                "killer"
+            ],
+            "difficulty": "moderate",
+            "updatedAt": "2026-11-30T00:00:00Z"
+        }
+    ]
+}

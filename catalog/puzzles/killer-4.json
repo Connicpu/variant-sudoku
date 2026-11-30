@@ -1,0 +1,159 @@
+{
+    "id": "killer-4",
+    "title": "Small killer",
+    "author": "Variant Sudoku",
+    "rules": "Standard 4×4 sudoku. Digits in a cage sum to its total and do not repeat.",
+    "rows": 4,
+    "cols": 4,
+    "digits": [
+        1,
+        2,
+        3,
+        4
+    ],
+    "boxRows": 2,
+    "boxCols": 2,
+    "givens": {
+        "r1c1": 1
+    },
+    "solution": [
+        1,
+        2,
+        3,
+        4,
+        3,
+        4,
+        1,
+        2,
+        2,
+        1,
+        4,
+        3,
+        4,
+        3,
+        2,
+        1
+    ],
+    "features": [
+        {
+            "type": "cage",
+            "id": "cage-0",
+            "cells": [
+                "r1c1",
+                "r1c2"
+            ],
+            "total": 3
+        },
+        {
+            "type": "cage",
+            "id": "cage-1",
+            "cells": [
+                "r1c3",
+                "r1c4",
+                "r2c4"
+            ],
+            "total": 9
+        },
+        {
+            "type": "cage",
+            "id": "cage-2",
+            "cells": [
+                "r2c1",
+                "r2c2",
+                "r2c3"
+            ],
+            "total": 8
+        },
+        {
+            "type": "cage",
+            "id": "cage-3",
+            "cells": [
+                "r3c1",
+                "r4c1",
+                "r4c2"
+            ],
+            "total": 9
+        },
+        {
+            "type": "cage",
+            "id": "cage-4",
+            "cells": [
+                "r3c2",
+                "r3c3",
+                "r3c4"
+            ],
+            "total": 8
+        },
+        {
+            "type": "cage",
+            "id": "cage-5",
+            "cells": [
+                "r4c3",
+                "r4c4"
+            ],
+            "total": 3
+        }
+    ],
+    "constraints": [
+        {
+            "type": "rows"
+        },
+        {
+            "type": "columns"
+        },
+        {
+            "type": "boxes"
+        },
+        {
+            "type": "killer",
+            "cages": [
+                {
+                    "cells": [
+                        "r1c1",
+                        "r1c2"
+                    ],
+                    "sum": 3
+                },
+                {
+                    "cells": [
+                        "r1c3",
+                        "r1c4",
+                        "r2c4"
+                    ],
+                    "sum": 9
+                },
+                {
+                    "cells": [
+                        "r2c1",
+                        "r2c2",
+                        "r2c3"
+                    ],
+                    "sum": 8
+                },
+                {
+                    "cells": [
+                        "r3c1",
+                        "r4c1",
+                        "r4c2"
+                    ],
+                    "sum": 9
+                },
+                {
+                    "cells": [
+                        "r3c2",
+                        "r3c3",
+                        "r3c4"
+                    ],
+                    "sum": 8
+                },
+                {
+                    "cells": [
+                        "r4c3",
+                        "r4c4"
+                    ],
+                    "sum": 3
+                }
+            ]
+        }
+    ]
+}

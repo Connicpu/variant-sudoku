@@ -5,3 +5,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.0.21" apply false
     id("com.android.application") version "8.7.3" apply false
 }
+
+tasks.register("packageApks") {
+    group = "distribution"
+    description = "Build dist/variant-sudoku-debug.apk and dist/variant-sudoku-release.apk."
+    dependsOn(":app:packageApks")
+}

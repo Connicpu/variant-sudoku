@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,9 +68,11 @@ import dev.connie.sudoku.model.LineFeature
 import dev.connie.sudoku.model.OutsideFeature
 import dev.connie.sudoku.model.Puzzle
 import dev.connie.sudoku.model.RawFeature
-import dev.connie.sudoku.samples.SamplePuzzles
 import dev.connie.sudoku.state.PlayState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.ceil
 import kotlin.math.min
@@ -101,7 +105,9 @@ private val PlayerColors = listOf("#F4D35E", "#EE964B", "#F95738", "#8AC926", "#
 @Composable
 private fun PlayScreen() {
     val context = LocalContext.current
-    var puzzle by remember { mutableStateOf(SamplePuzzles.all.first()) }
+    val library = remember { PuzzleLibrary(context) }
+    val scope = rememberCoroutineScope()
+    var puzzle by remember { mutableStateOf(dev.connie.sudoku.samples.SamplePuzzles.all.first()) }
     var loaded by remember(puzzle.id) { mutableStateOf(puzzle.load()) }
     var play by remember(puzzle.id) {
         mutableStateOf(readSession(context.filesDir, puzzle) ?: PlayState.start(puzzle, System.currentTimeMillis()))
@@ -109,6 +115,18 @@ private fun PlayScreen() {
     var selected by remember(puzzle.id) { mutableStateOf<CellRef?>(null) }
     var mode by remember { mutableStateOf(InputMode.Digit) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var baseUrl by remember { mutableStateOf(library.baseUrl()) }
+    var catalog by remember { mutableStateOf(library.cachedIndex()) }
+    var status by remember { mutableStateOf<String?>(null) }
+    val rows = libraryRows(catalog, catalog?.puzzles.orEmpty().map { it.id }.filter { library.isCached(it) }.toSet())
+
+    fun openPuzzle(next: Puzzle) {
+        puzzle = next
+        loaded = next.load()
+        play = readSession(context.filesDir, next) ?: PlayState.start(next, System.currentTimeMillis())
+        selected = null
+        now = System.currentTimeMillis()
+    }
 
     LaunchedEffect(play.timerRunning, puzzle.id) {
         while (play.timerRunning) {
@@ -135,18 +153,62 @@ private fun PlayScreen() {
         Text("Variant Sudoku", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = GridInk)
         Text(puzzle.title, style = MaterialTheme.typography.titleMedium, color = Ink)
         puzzle.author?.let { Text(it, color = GridInk.copy(alpha = 0.7f)) }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SamplePuzzles.all.forEach { sample ->
-                FilterChip(
-                    selected = sample.id == puzzle.id,
-                    onClick = {
-                        puzzle = sample
-                        loaded = sample.load()
-                        play = readSession(context.filesDir, sample) ?: PlayState.start(sample, System.currentTimeMillis())
-                        selected = null
-                    },
-                    label = { Text(sample.title) },
-                )
+        OutlinedTextField(
+            value = baseUrl,
+            onValueChange = { baseUrl = it },
+            label = { Text("Puzzle server") },
+            placeholder = { Text("http://sudoku.tailnet.ts.net") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = {
+                library.setBaseUrl(baseUrl)
+                baseUrl = library.baseUrl()
+                status = if (baseUrl.isBlank()) "Server address cleared." else "Saved $baseUrl"
+            }) { Text("Save") }
+            TextButton(onClick = {
+                library.setBaseUrl(baseUrl)
+                baseUrl = library.baseUrl()
+                scope.launch {
+                    status = "Refreshing catalog…"
+                    try {
+                        val fresh = withContext(Dispatchers.IO) { library.refreshIndex() }
+                        catalog = fresh
+                        status = "Catalog has ${fresh.puzzles.size} puzzle${if (fresh.puzzles.size == 1) "" else "s"}."
+                    } catch (error: Exception) {
+                        status = error.message ?: "Could not refresh the catalog."
+                    }
+                }
+            }) { Text("Refresh") }
+        }
+        status?.let { Text(it, color = GridInk, fontSize = 13.sp) }
+        rows.forEach { row ->
+            val selectedRow = row.id == puzzle.id
+            TextButton(
+                onClick = {
+                if (!row.onServer) {
+                    val bundled = dev.connie.sudoku.samples.SamplePuzzles.all.first { it.id == row.id }
+                    openPuzzle(bundled)
+                    status = null
+                    return@TextButton
+                }
+                scope.launch {
+                    status = "Loading ${row.title}…"
+                    try {
+                        val outcome = withContext(Dispatchers.IO) { library.loadPuzzle(row.id) }
+                        openPuzzle(outcome.puzzle)
+                        status = outcome.warning
+                    } catch (error: Exception) {
+                        status = error.message ?: "Could not open ${row.title}."
+                    }
+                }
+            },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                val meta = listOfNotNull(row.author, row.difficulty, row.detail).joinToString(" · ")
+                val tags = if (row.tags.isEmpty()) "" else " · " + row.tags.joinToString(" ")
+                Text((if (selectedRow) "● " else "") + row.title + " — " + meta + tags)
             }
         }
         puzzle.rules?.let { Text(it, color = GridInk) }

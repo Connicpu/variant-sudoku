@@ -2,13 +2,14 @@
 
 A Kotlin framework for variant sudoku, aimed at the range of puzzles featured on Cracking the Cryptic and shared as SudokuPad or f-puzzles links.
 
-The rules engine is a plain JVM library with no Android dependencies, so it is unit-tested on its own. The Android app is a thin Jetpack Compose shell: it loads the bundled samples, draws the grid (regions, thermos, arrows, cages, kropki dots, outside clues, pencil marks), and accepts digits. There are no ads, no analytics, and the app does not request a network permission.
+The rules engine is a plain JVM library with no Android dependencies, so it is unit-tested on its own. The Android app is a thin Jetpack Compose shell: it draws the grid (regions, thermos, arrows, cages, kropki dots, outside clues, pencil marks) and accepts digits. Bundled samples are always available. A home-server catalog can add puzzles without reinstalling. There are no ads and no analytics. The only network use is that optional catalog.
 
 ## Layout
 
 ```
-engine/     Puzzle model, rules, importer, solver, samples. Pure Kotlin/JVM.
+engine/     Puzzle model, rules, importer, solver, samples, catalog tool. Pure Kotlin/JVM.
 app/        Compose UI. Depends on :engine.
+catalog/    Static files to host: index.json and puzzles/<id>.json.
 ```
 
 Packages inside `engine`:
@@ -23,6 +24,7 @@ Packages inside `engine`:
 | `io` | JSON codec, lz-string decompression, f-puzzles and SudokuPad import. |
 | `solver` | Backtracking search that calls the same rules. |
 | `samples` | Six bundled puzzles with known solutions. |
+| `catalog` | Static catalog model and the import tool. |
 
 A drawing and a rule are different objects. A thermometer line can be drawn without enforcing the increase, and an anti-knight rule can be declared with nothing on the grid. The importer usually emits both: a feature for the pen, and a constraint for the logic. Custom rule text lives on `Puzzle.rules` and is never parsed into constraints.
 
@@ -138,16 +140,73 @@ A SudokuPad short link such as `https://sudokupad.app/abc123` only names a puzzl
 
 `SamplePuzzles` includes a classic 4×4, a classic 9×9, an irregular 4×4, a killer 4×4, a thermometer 4×4, and a 6×6 that combines a thermometer, an arrow, kropki dots, parity, and a cage. Tests check that each known solution validates, that a corrupted grid does not, and that the two classic puzzles have a single solution under the solver.
 
-## Building
+## Puzzle catalog
 
-JDK 17 or newer, plus an Android SDK (the app module targets compileSdk 35). `local.properties` should contain `sdk.dir`, or set `ANDROID_HOME`.
+Puzzles can be added by dropping files on any static web server (nginx, Caddy, or a k3s pod behind Tailscale). The app never posts data. It only reads two paths:
+
+| Request | Body |
+| --- | --- |
+| `GET /index.json` | Catalog listing. |
+| `GET /puzzles/<id>.json` | One puzzle in the internal format above. |
+
+`<id>` is the puzzle's `id`: letters, digits, `.`, `_`, and `-`, up to 81 characters, starting with a letter or digit.
+
+`index.json`:
+
+```json
+{
+  "version": 1,
+  "updatedAt": "2026-11-30T00:00:00Z",
+  "puzzles": [
+    {
+      "id": "thermo-4",
+      "title": "Short thermos",
+      "author": "Variant Sudoku",
+      "tags": ["thermometer"],
+      "difficulty": "moderate",
+      "sourceUrl": "https://sudokupad.app/example",
+      "updatedAt": "2026-11-30T00:00:00Z"
+    }
+  ]
+}
+```
+
+`version` defaults to 1 when it is left out. `tags` are variant names (`thermometer`, `killer`, `kropki`, …). A plain sudoku is tagged `classic`. `difficulty` is free text; the sample catalog uses `gentle`, `moderate`, and `tricky`. `sourceUrl` is the SudokuPad or f-puzzles link the puzzle came from, and is omitted when there is none. `updatedAt` is ISO-8601 UTC. The top-level `updatedAt` is the newest puzzle timestamp.
+
+`catalog/` in this repo is that layout, filled with the bundled samples, ready to copy onto the server. The app's Puzzle server field is the base URL with no path, for example `http://sudoku.tailnet.ts.net`. Plain `http://` is allowed so a home server does not need TLS. Refresh downloads `index.json`. Opening a server puzzle downloads `puzzles/<id>.json` and keeps it under the app's private files. Later opens use that file when the server is down. Samples bundled in the app remain available either way, and a server puzzle with the same id replaces the bundled copy while the server or the saved file is present.
+
+Import a shared puzzle into the catalog directory:
 
 ```
-./gradlew :engine:test
-./gradlew :app:assembleDebug
+./gradlew :engine:importCatalog --args="--out catalog --input path/to/puzzle.txt --difficulty gentle --source-url https://sudokupad.app/example --tag ctc"
 ```
 
-The debug APK does not need a device to compile. Engine tests do not need the SDK once the project has been configured.
+`--input` is a text file containing internal JSON, f-puzzles JSON, a SudokuPad cells object, or the compressed payload from a link. Repeat the command for each puzzle; an existing id is replaced. Rebuild the sample catalog with:
+
+```
+./gradlew :engine:exportSampleCatalog
+```
+
+## Installing an APK
+
+This build is for sideloading, not a store. JDK 17 or newer and an Android SDK are required (`sdk.dir` in `local.properties`, or `ANDROID_HOME`).
+
+```
+./gradlew packageApks
+```
+
+That writes:
+
+- `dist/variant-sudoku-debug.apk` — debug signature, for day-to-day installs from this machine.
+- `dist/variant-sudoku-release.apk` — the release build to keep on the phone.
+
+The first run creates `.signing/release.keystore` and `.signing/keystore.properties` with a random local password. Neither is committed. Back up `.signing/`. Updates install over the existing app only when they are signed with that same key. If the directory is lost, the phone copy has to be uninstalled before a newly signed APK will install. Debug and release builds are signed differently, so one must be uninstalled before installing the other.
+
+```
+adb install -r dist/variant-sudoku-release.apk
+```
+
+`./gradlew :engine:test` runs the engine tests. `./gradlew :app:assembleDebug` builds only the debug APK.
 
 ## Design choices
 

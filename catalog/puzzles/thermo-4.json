@@ -1,0 +1,103 @@
+{
+    "id": "thermo-4",
+    "title": "Short thermos",
+    "author": "Variant Sudoku",
+    "rules": "Standard 4×4 sudoku. Digits on a thermometer increase from the bulb.",
+    "rows": 4,
+    "cols": 4,
+    "digits": [
+        1,
+        2,
+        3,
+        4
+    ],
+    "boxRows": 2,
+    "boxCols": 2,
+    "givens": {
+        "r2c1": 3,
+        "r4c1": 4,
+        "r3c4": 3
+    },
+    "solution": [
+        1,
+        2,
+        3,
+        4,
+        3,
+        4,
+        1,
+        2,
+        2,
+        1,
+        4,
+        3,
+        4,
+        3,
+        2,
+        1
+    ],
+    "features": [
+        {
+            "type": "line",
+            "id": "thermo-0",
+            "cells": [
+                "r1c1",
+                "r1c2",
+                "r1c3",
+                "r1c4"
+            ],
+            "style": "thermometer",
+            "color": "#b0b7c3"
+        },
+        {
+            "type": "line",
+            "id": "thermo-1",
+            "cells": [
+                "r3c2",
+                "r4c2"
+            ],
+            "style": "thermometer",
+            "color": "#b0b7c3"
+        },
+        {
+            "type": "line",
+            "id": "thermo-2",
+            "cells": [
+                "r2c3",
+                "r2c4"
+            ],
+            "style": "thermometer",
+            "color": "#b0b7c3"
+        }
+    ],
+    "constraints": [
+        {
+            "type": "rows"
+        },
+        {
+            "type": "columns"
+        },
+        {
+            "type": "boxes"
+        },
+        {
+            "type": "thermometer",
+            "lines": [
+                [
+                    "r1c1",
+                    "r1c2",
+                    "r1c3",
+                    "r1c4"
+                ],
+                [
+                    "r3c2",
+                    "r4c2"
+                ],
+                [
+                    "r2c3",
+                    "r2c4"
+                ]
+            ]
+        }
+    ]
+}

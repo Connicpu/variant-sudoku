@@ -1,6 +1,8 @@
 .gradle/
 build/
 local.properties
+.signing/
+dist/
 *.iml
 .idea/
 .DS_Store

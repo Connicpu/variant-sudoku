@@ -1,0 +1,240 @@
+{
+    "id": "sampler-6",
+    "title": "Several rules at once",
+    "author": "Variant Sudoku",
+    "rules": "Standard 6×6 sudoku, boxes of 2×3. Digits increase along the thermometer from the bulb. The arrow's digits sum to the bulb. A white dot marks consecutive digits and a black dot a 1:2 ratio. Circled cells are even, squared cells are odd. The cage sums to 11 with no repeats.",
+    "rows": 6,
+    "cols": 6,
+    "digits": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+    ],
+    "boxRows": 2,
+    "boxCols": 3,
+    "givens": {
+        "r1c1": 1,
+        "r2c2": 5,
+        "r3c3": 1,
+        "r4c4": 2,
+        "r5c5": 4,
+        "r6c6": 5
+    },
+    "solution": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        4,
+        5,
+        6,
+        1,
+        2,
+        3,
+        2,
+        3,
+        1,
+        5,
+        6,
+        4,
+        5,
+        6,
+        4,
+        2,
+        3,
+        1,
+        3,
+        1,
+        5,
+        6,
+        4,
+        2,
+        6,
+        4,
+        2,
+        3,
+        1,
+        5
+    ],
+    "features": [
+        {
+            "type": "line",
+            "id": "thermo",
+            "cells": [
+                "r1c1",
+                "r1c2",
+                "r1c3",
+                "r1c4",
+                "r1c5",
+                "r1c6"
+            ],
+            "style": "thermometer",
+            "color": "#b0b7c3"
+        },
+        {
+            "type": "arrow",
+            "id": "arrow",
+            "bulb": [
+                "r6c1"
+            ],
+            "lines": [
+                [
+                    "r6c1",
+                    "r6c2",
+                    "r6c3"
+                ]
+            ]
+        },
+        {
+            "type": "edge",
+            "id": "white",
+            "cells": [
+                "r1c1",
+                "r1c2"
+            ],
+            "kind": "kropki-white"
+        },
+        {
+            "type": "edge",
+            "id": "black",
+            "cells": [
+                "r1c3",
+                "r2c3"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "cell-mark",
+            "id": "e1",
+            "cell": "r1c2",
+            "kind": "circle"
+        },
+        {
+            "type": "cell-mark",
+            "id": "e2",
+            "cell": "r1c4",
+            "kind": "circle"
+        },
+        {
+            "type": "cell-mark",
+            "id": "e3",
+            "cell": "r1c6",
+            "kind": "circle"
+        },
+        {
+            "type": "cell-mark",
+            "id": "o1",
+            "cell": "r1c1",
+            "kind": "square"
+        },
+        {
+            "type": "cell-mark",
+            "id": "o2",
+            "cell": "r1c3",
+            "kind": "square"
+        },
+        {
+            "type": "cell-mark",
+            "id": "o3",
+            "cell": "r1c5",
+            "kind": "square"
+        },
+        {
+            "type": "cage",
+            "id": "cage",
+            "cells": [
+                "r5c5",
+                "r5c6",
+                "r6c6"
+            ],
+            "total": 11
+        }
+    ],
+    "constraints": [
+        {
+            "type": "rows"
+        },
+        {
+            "type": "columns"
+        },
+        {
+            "type": "boxes"
+        },
+        {
+            "type": "thermometer",
+            "lines": [
+                [
+                    "r1c1",
+                    "r1c2",
+                    "r1c3",
+                    "r1c4",
+                    "r1c5",
+                    "r1c6"
+                ]
+            ]
+        },
+        {
+            "type": "arrow",
+            "arrows": [
+                {
+                    "bulb": [
+                        "r6c1"
+                    ],
+                    "lines": [
+                        [
+                            "r6c1",
+                            "r6c2",
+                            "r6c3"
+                        ]
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "kropki",
+            "white": [
+                [
+                    "r1c1",
+                    "r1c2"
+                ]
+            ],
+            "black": [
+                [
+                    "r1c3",
+                    "r2c3"
+                ]
+            ]
+        },
+        {
+            "type": "parity",
+            "even": [
+                "r1c2",
+                "r1c4",
+                "r1c6"
+            ],
+            "odd": [
+                "r1c1",
+                "r1c3",
+                "r1c5"
+            ]
+        },
+        {
+            "type": "killer",
+            "cages": [
+                {
+                    "cells": [
+                        "r5c5",
+                        "r5c6",
+                        "r6c6"
+                    ],
+                    "sum": 11
+                }
+            ]
+        }
+    ]
+}

@@ -4,6 +4,8 @@ A Kotlin framework for variant sudoku, aimed at the range of puzzles featured on
 
 The rules engine is a plain JVM library with no Android dependencies, so it is unit-tested on its own. The Android app is a thin Jetpack Compose shell: it draws the grid (regions, thermos, arrows, cages, kropki dots, outside clues, pencil marks) and accepts digits. Bundled samples are always available. A home-server catalog can add puzzles without reinstalling. There are no ads and no analytics. The only network use is that optional catalog.
 
+The launcher icon is an adaptive icon. Its background is the app's green field. Its foreground is a cream 3×3 grid with the digits 1–9, one per cell, in reading order. The grid sits inside the 66dp safe zone of the 108dp canvas, and the grid lines are thinner than the digits. A monochrome layer repeats that grid in a single opaque color on a transparent ground, for Android 13 themed icons.
+
 ## Layout
 
 ```

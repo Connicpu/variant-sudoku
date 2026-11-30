@@ -2,6 +2,7 @@ package dev.connie.sudoku.state
 
 import dev.connie.sudoku.engine.LoadedPuzzle
 import dev.connie.sudoku.engine.load
+import dev.connie.sudoku.grid.Grid
 import dev.connie.sudoku.model.EMPTY
 import dev.connie.sudoku.model.Puzzle
 import kotlinx.serialization.Serializable
@@ -24,8 +25,8 @@ data class PlayState(
     val colors: List<String?>,
     /**
      * Fog of war visibility, one flag per cell. Empty means the puzzle has no fog.
-     * A correct digit reveals that cell and its orthogonal neighbours; clearing a
-     * digit does not put the fog back.
+     * With no custom triggers, a correct digit reveals the 3×3 around that cell.
+     * Triggers reveal only their own cells, and fog returns if the digit is cleared.
      */
     val revealed: List<Boolean> = emptyList(),
     val elapsedMillis: Long = 0,
@@ -67,12 +68,14 @@ data class PlayState(
         } else {
             next[index] = digit
         }
-        val revealedNext = if (next[index] != EMPTY && next[index] == puzzle.puzzle.solution?.getOrNull(index)) {
-            liftFog(puzzle, index, revealed)
-        } else {
-            revealed
-        }
-        return commit(puzzle, next, clearedMarks(index), clearedMarks(index, center = true), colors, revealedNext)
+        return commit(
+            puzzle,
+            next,
+            clearedMarks(index),
+            clearedMarks(index, center = true),
+            colors,
+            fogVisibility(puzzle, next),
+        )
     }
 
     fun clearCell(puzzle: LoadedPuzzle, index: Int): PlayState {
@@ -80,7 +83,7 @@ data class PlayState(
         if (values[index] == EMPTY && cornerMarks[index].isEmpty() && centerMarks[index].isEmpty()) return this
         val next = values.toMutableList()
         next[index] = EMPTY
-        return commit(puzzle, next, clearedMarks(index), clearedMarks(index, center = true), colors)
+        return commit(puzzle, next, clearedMarks(index), clearedMarks(index, center = true), colors, fogVisibility(puzzle, next))
     }
 
     fun toggleCorner(puzzle: LoadedPuzzle, index: Int, digit: Int): PlayState =
@@ -180,13 +183,8 @@ data class PlayState(
 
     private fun snap(): BoardSnap = BoardSnap(values, cornerMarks, centerMarks, colors, revealed)
 
-    private fun liftFog(puzzle: LoadedPuzzle, index: Int, current: List<Boolean>): List<Boolean> {
-        if (puzzle.puzzle.fog == null || current.size != puzzle.grid.cellCount) return current
-        val next = current.toMutableList()
-        next[index] = true
-        for (neighbor in puzzle.grid.orthogonal(index)) next[neighbor] = true
-        return next
-    }
+    private fun fogVisibility(puzzle: LoadedPuzzle, values: List<Int>): List<Boolean> =
+        visibleFog(puzzle.puzzle, puzzle.grid, values)
 
     companion object {
         const val UNDO_LIMIT = 200
@@ -212,10 +210,7 @@ data class PlayState(
             for ((address, color) in puzzle.startingColors) {
                 colors[loaded.grid.indexOf(address)] = color
             }
-            val revealed = puzzle.fog?.let { fog ->
-                val lights = fog.lights.map { loaded.grid.indexOf(it) }.toSet()
-                List(count) { it in lights }
-            }.orEmpty()
+            val revealed = visibleFog(puzzle, loaded.grid, values)
             return PlayState(
                 puzzleId = puzzle.id,
                 values = values,
@@ -229,6 +224,45 @@ data class PlayState(
             )
         }
     }
+}
+
+/**
+ * SudokuPad fog visibility for [values]. Lights start clear. With no triggers, every
+ * cell that already matches the solution also clears the 3×3 around it, including
+ * givens. Triggers replace that 3×3 and reveal only their listed cells.
+ */
+internal fun visibleFog(puzzle: Puzzle, grid: Grid, values: List<Int>): List<Boolean> {
+    val fog = puzzle.fog ?: return emptyList()
+    val revealed = BooleanArray(grid.cellCount)
+    for (light in fog.lights) {
+        val index = runCatching { grid.indexOf(light) }.getOrNull() ?: continue
+        revealed[index] = true
+    }
+    val solution = puzzle.solution
+    if (fog.triggers.isNotEmpty()) {
+        if (solution != null) {
+            for (trigger in fog.triggers) {
+                val ready = trigger.cells.all { address ->
+                    val index = runCatching { grid.indexOf(address) }.getOrNull() ?: return@all false
+                    val expected = solution.getOrNull(index) ?: return@all false
+                    expected != EMPTY && values.getOrNull(index) == expected
+                }
+                if (!ready) continue
+                for (address in trigger.reveal) {
+                    val index = runCatching { grid.indexOf(address) }.getOrNull() ?: continue
+                    revealed[index] = true
+                }
+            }
+        }
+    } else if (solution != null) {
+        for (index in values.indices) {
+            val expected = solution.getOrNull(index) ?: continue
+            if (expected == EMPTY || values.getOrNull(index) != expected) continue
+            revealed[index] = true
+            for (neighbor in grid.king(index)) revealed[neighbor] = true
+        }
+    }
+    return revealed.toList()
 }
 
 @Serializable

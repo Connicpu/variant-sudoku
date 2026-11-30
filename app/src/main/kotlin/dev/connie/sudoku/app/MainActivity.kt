@@ -77,6 +77,7 @@ import dev.connie.sudoku.model.LineFeature
 import dev.connie.sudoku.model.OutsideFeature
 import dev.connie.sudoku.model.Puzzle
 import dev.connie.sudoku.model.RawFeature
+import dev.connie.sudoku.model.ShapeFeature
 import dev.connie.sudoku.state.PlayState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -449,6 +450,7 @@ private fun PuzzleCanvas(
                     val index = runCatching { grid.indexOf(feature.cell) }.getOrNull() ?: continue
                     drawRect(parseHex(feature.color).copy(alpha = 0.45f), topLeft(index), Size(cell, cell))
                 }
+                if (feature is ShapeFeature) drawShape(grid, feature, cell, origin)
             }
             conflicts.forEach { at ->
                 drawRect(ConflictTint, Offset(origin.x + at.col * cell, origin.y + at.row * cell), Size(cell, cell))
@@ -496,9 +498,16 @@ private fun PuzzleCanvas(
                             val b = runCatching { grid.indexOf(feature.cells[1]) }.getOrNull()
                             if (a != null && b != null) {
                                 val mid = Offset((center(a).x + center(b).x) / 2f, (center(a).y + center(b).y) / 2f)
-                                val fill = if (feature.kind == "kropki-black") GridInk else Paper
-                                drawCircle(fill, cell * 0.09f, mid)
-                                drawCircle(GridInk, cell * 0.09f, mid, style = Stroke(1.5f))
+                                when (feature.kind) {
+                                    "xv-x" -> drawLabel("X", mid, cell * 0.32f, GridInk)
+                                    "xv-v" -> drawLabel("V", mid, cell * 0.32f, GridInk)
+                                    "consecutive" -> drawLine(GridInk, center(a), center(b), strokeWidth = cell * 0.08f)
+                                    else -> {
+                                        val fill = if (feature.kind == "kropki-black") GridInk else Paper
+                                        drawCircle(fill, cell * 0.09f, mid)
+                                        drawCircle(GridInk, cell * 0.09f, mid, style = Stroke(1.5f))
+                                    }
+                                }
                             }
                         }
                     }
@@ -587,6 +596,34 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPolyline(
     }
     drawPath(path, color, style = Stroke(cell * 0.16f))
     if (bulb) drawCircle(color, cell * 0.22f, center(indexes.first()))
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawShape(
+    grid: dev.connie.sudoku.grid.Grid,
+    feature: dev.connie.sudoku.model.ShapeFeature,
+    cell: Float,
+    origin: Offset,
+) {
+    val indexes = feature.cells.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() }
+    if (indexes.isEmpty()) return
+    val rows = indexes.map { grid.cellOf(it).row }
+    val cols = indexes.map { grid.cellOf(it).col }
+    val left = origin.x + cols.min() * cell + cell * 0.08f
+    val top = origin.y + rows.min() * cell + cell * 0.08f
+    val width = (cols.max() - cols.min() + 1) * cell - cell * 0.16f
+    val height = (rows.max() - rows.min() + 1) * cell - cell * 0.16f
+    val fill = parseHex(feature.fill ?: "#00000000")
+    val stroke = parseHex(feature.stroke ?: "#5C6B64")
+    val circle = feature.kind == "circle"
+    if (fill.alpha > 0.01f) {
+        if (circle) drawOval(fill, Offset(left, top), Size(width, height))
+        else drawRect(fill, Offset(left, top), Size(width, height))
+    }
+    if (circle) drawOval(stroke, Offset(left, top), Size(width, height), style = Stroke(cell * 0.045f))
+    else drawRect(stroke, Offset(left, top), Size(width, height), style = Stroke(cell * 0.045f))
+    feature.text?.let { text ->
+        drawLabel(text, Offset(left + width / 2f, top + height / 2f), cell * 0.28f, stroke)
+    }
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCage(

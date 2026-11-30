@@ -40,15 +40,27 @@ fun Puzzle.contentHash(): String {
         append(givens.entries.sortedBy { it.key }.joinToString(";") { "${it.key}=${it.value}" }).append('\n')
         append(solution?.joinToString(",") ?: "").append('\n')
         append(fog?.lights?.sorted()?.joinToString(",") ?: "").append('\n')
+        fog?.triggers.orEmpty().forEach { trigger ->
+            append(trigger.cells.joinToString(",")).append('>').append(trigger.reveal.joinToString(",")).append('\n')
+        }
         constraints.forEach { append(PuzzleJson.json.encodeToString(ConstraintSpec.serializer(), it)).append('\n') }
     }
     val digest = MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
     return digest.joinToString("") { "%02x".format(it) }
 }
 
-/** Every cell is filled and the rules accept the grid. */
+/**
+ * A puzzle with a solution is complete when every cell matches it, including cells
+ * the solution leaves empty. Without a solution, every cell must be filled and the
+ * rules must accept the grid.
+ */
 fun PlayState.isSolved(loaded: LoadedPuzzle): Boolean {
-    if (values.size != loaded.grid.cellCount || values.any { it == EMPTY }) return false
+    if (values.size != loaded.grid.cellCount) return false
+    val solution = loaded.puzzle.solution
+    if (solution != null && solution.size == values.size) {
+        return values.indices.all { values[it] == solution[it] }
+    }
+    if (values.any { it == EMPTY }) return false
     return loaded.validate(valueArray()).isEmpty()
 }
 

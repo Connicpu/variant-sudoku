@@ -40,9 +40,10 @@ data class Puzzle(
     val notes: List<String> = emptyList(),
     /**
      * Fog of war, matching SudokuPad. [Fog.lights] are visible at the start and every
-     * other cell is covered. A correct digit, checked against [solution], clears the
-     * fog on that cell and its orthogonal neighbours. Without a solution the cover
-     * can be drawn, but placements cannot lift it.
+     * other cell is covered. With no [Fog.triggers], a correct digit clears the 3×3
+     * block around that cell. When triggers are present they replace that 3×3:
+     * each one reveals its cells once every listed cell matches [solution].
+     * Without a solution the cover can be drawn, but placements cannot lift it.
      */
     val fog: Fog? = null,
 ) {
@@ -69,6 +70,20 @@ data class Puzzle(
     }
 }
 
-/** Starting lights for a fog-of-war puzzle. An empty list means the whole grid starts covered. */
+/**
+ * Starting lights for a fog-of-war puzzle. An empty [lights] list means the whole
+ * grid starts covered. [triggers] are SudokuPad fog links: when every cell in
+ * [FogTrigger.cells] holds its solution digit, [FogTrigger.reveal] is uncovered.
+ * A non-empty trigger list replaces the default 3×3 clear.
+ */
 @Serializable
-data class Fog(val lights: List<String> = emptyList())
+data class Fog(
+    val lights: List<String> = emptyList(),
+    val triggers: List<FogTrigger> = emptyList(),
+)
+
+@Serializable
+data class FogTrigger(
+    val cells: List<String> = emptyList(),
+    val reveal: List<String> = emptyList(),
+)

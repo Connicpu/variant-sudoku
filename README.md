@@ -26,7 +26,7 @@ Packages inside `engine`:
 | `samples` | Six bundled puzzles with known solutions. |
 | `catalog` | Static catalog model and the import tool. |
 
-A drawing and a rule are different objects. A thermometer line can be drawn without enforcing the increase, and an anti-knight rule can be declared with nothing on the grid. The importer usually emits both: a feature for the pen, and a constraint for the logic. Custom rule text lives on `Puzzle.rules` and is never parsed into constraints.
+A drawing and a rule are different objects. A thermometer line can be drawn without enforcing the increase, and an anti-knight rule can be declared with nothing on the grid. The importer usually emits both: a feature for the pen, and a constraint for the logic. f-puzzles names its rules in fields. SudokuPad SCL often does not, so that importer reads the rules text and only enforces a drawing when the text names it. A rule the embedded solution would break is left as a drawing.
 
 ## Adding a variant
 
@@ -90,7 +90,7 @@ Constraint `type` values:
 | `rows`, `columns`, `boxes`, `regions` | The house rules. Irregular sudoku uses `regions` instead of `boxes`. |
 | `killer` | `cages: [{cells, sum}]`. Digits do not repeat unless `unique` is false. A missing sum is distinctness only. |
 | `thermometer` | Bulb is the first cell. Strictly increasing, or non-decreasing when `slow` is true. |
-| `arrow` | `arrows: [{bulb, lines}]`. The bulb digits sum to every shaft cell that is not part of the bulb. Several shafts on one arrow add together. A multi-cell bulb is a pill. |
+| `arrow` | `arrows: [{bulb, lines}]`. Shaft cells outside the bulb sum to the bulb. One bulb cell is that digit. A pill reads its cells in order as a multi-digit number, so 1 then 2 is 12, not 3. Several shafts on one arrow add together. Separate arrows on the same bulb each sum to it. |
 | `german-whisper`, `dutch-whisper`, `whisper` | Adjacent cells on the line differ by at least `minDifference` (5, 4, or whatever `whisper` is given). |
 | `renban` | The line is a set of consecutive digits, any order, no repeats. |
 | `region-sum` | Each contiguous run of the line inside one region has the same sum. |
@@ -128,11 +128,14 @@ Outside clues use `side` (`top`, `bottom`, `left`, `right`) and a 0-based `index
 - This project's JSON.
 - An f-puzzles JSON object (`size` + `grid`), including the fields documented by the community `fpuzzles-data` types: thermos, arrows, killer cages, kropki (`difference` / `ratio`), XV, whispers, renban, region-sum, palindrome, between, entropic, modular, sandwich, little killer, X-sum, skyscraper, quadruples, odd/even, min/max, diagonals, anti-knight, anti-king, disjoint groups, extra regions, clones, cosmetic lines, circles, rectangles, and text.
 - The same payload compressed the way f-puzzles and SudokuPad compress it: lz-string `compressToBase64` (the `?load=` and `?puzzleid=fpuzzles…` links) or `compressToEncodedURIComponent`. Raw-deflate base64 is accepted as a fallback.
-- A SudokuPad cells object (`cells` plus optional `metadata`, `cages`, `lines`, `arrows`). Lines are drawn and not assigned a rule, because that object does not say whether a line is a thermo or a whisper.
+- SudokuPad's own SCL payload, either compressed (`scl` + lz-string) or as the compact object the puzzle API returns. That import keeps cells, regions, cages and their totals, lines, arrows, circles, rectangles, kropki and XV marks, underlays, fog lights, and custom fog triggers. Title, author, rules, and an embedded solution are read from `metadata` or from the `title:` / `author:` / `rules:` / `solution:` cage notes.
+- A SudokuPad cells object (`cells` plus optional `metadata`, `cages`, `lines`, `arrows`). Lines in that older object are drawn and not assigned a rule.
 
 `diagonal+` is the main diagonal (`r == c`). `diagonal-` is the other one. A `whispers` value of 5 becomes a German whisper, 4 a Dutch whisper, and anything else a generic whisper with that minimum gap. `nonconsecutive`, and `"difference"` / `"ratio"` / `"xv"` inside `negative`, become the negative forms. Cages with a non-numeric label stay as drawings. `fromConstraint` cages are drawings of a rule that already has its own entry.
 
-Fog of war is part of the puzzle and the play session. f-puzzles `foglight` cells (or the complement of `fogofwar`) start visible; every other cell is covered. Entering the solution digit clears that cell and its orthogonal neighbours. The cover stays cleared if the digit is later removed. The app draws covered cells as fog and still lets you select one and type. A puzzle with no `solution` can show the cover, but digits cannot lift it.
+Fog of war is part of the puzzle and the play session. `fog.lights` (f-puzzles `foglight`, or the complement of `fogofwar`) start visible; every other cell is covered. With no `fog.triggers`, a correct digit clears the 3×3 around that cell, and deleting it puts the fog back unless another correct digit still covers the cell. `fog.triggers` are SudokuPad's custom reveals: each `{cells, reveal}` uncovers `reveal` once every cell in `cells` matches the solution, and those triggers replace the 3×3. The app draws covered cells as fog and still lets you select one and type. A puzzle with no `solution` can show the cover, but digits cannot lift it.
+
+A puzzle is completed when its grid matches `solution`, including cells the solution leaves empty (`-1`). Those cells have to stay empty. If there is no solution, completion still means a full grid that passes the rules.
 
 Anything else (`zipperline`, indexers, nabner, lockout, …) is stored as a `raw` feature and mentioned in `notes`, and the rules text is kept. The grid can still draw a raw polyline. Those rules are not enforced yet.
 
@@ -174,7 +177,7 @@ Puzzles can be added by dropping files on any static web server (nginx, Caddy, o
 }
 ```
 
-`version` defaults to 1 when it is left out. `tags` use a lowercase hyphenated vocabulary (`thermo`, `killer`, `german-whispers`, `renban`, `region-sum`, `arrow`, `anti-knight`, `knight-move`, `fog-of-war`, …). A plain sudoku is tagged `classic`. `difficulty` is an integer from 1 (easiest) to 5. `rating` keeps the source's own words, such as `3/5` or `tough`, and is omitted when there are none. `sourceUrl` is the SudokuPad or f-puzzles link, and `videoUrl` is the video. Both are omitted when absent. `updatedAt` is ISO-8601 UTC. The top-level `updatedAt` is the newest puzzle timestamp.
+`version` defaults to 1 when it is left out. `tags` use a lowercase hyphenated vocabulary (`thermo`, `killer`, `german-whispers`, `renban`, `region-sum`, `arrow`, `anti-knight`, `knight-move`, `fog-of-war`, …). `classic` is only for a puzzle with house rules and no other drawing or rule. `difficulty` is an integer from 1 (easiest) to 5. `rating` keeps the source's own words, such as `3/5` or `tough`, and is omitted when there are none. `sourceUrl` is the SudokuPad or f-puzzles link, and `videoUrl` is the video. Both are omitted when absent. `updatedAt` is ISO-8601 UTC. The top-level `updatedAt` is the newest puzzle timestamp.
 
 `catalog/` in this repo is that layout, filled with the bundled samples. Copy its contents to the site root so `index.json` and `puzzles/<id>.json` are served from `/`. The app's Puzzle server field defaults to `https://sudoku.cczhome.net` and can be changed or cleared. The app downloads `index.json` on launch and when the list is pulled down, so a puzzle added on the server shows up without reinstalling. Variant chips and the 1–5 difficulty chips filter that list. A puzzle matches if it has any selected tag, and, when a difficulty is selected, that exact level. `index.json` only has to be an object with a `puzzles` array; `{"puzzles": []}` is a valid empty catalog. Opening a server puzzle downloads `puzzles/<id>.json` and keeps it under the app's private files. Later opens use that file when the server is down. Samples bundled in the app remain available either way, and a server puzzle with the same id replaces the bundled copy while the server or the saved file is present.
 

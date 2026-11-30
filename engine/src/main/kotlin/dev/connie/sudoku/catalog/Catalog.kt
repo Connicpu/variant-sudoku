@@ -92,14 +92,43 @@ fun catalogTag(raw: String): String {
     return TAG_NAMES[key] ?: key
 }
 
-/** Variant tags for a catalog row. Classic houses collapse to `classic`. */
+/**
+ * Variant tags for a catalog row. `classic` is only used when nothing beyond the
+ * house rules is present: no fog, no extra constraint, and no cage, line, arrow,
+ * edge, mark, or shape. A drawn line that is not enforced is still a variant.
+ */
 fun variantTags(puzzle: Puzzle): List<String> {
     val tags = puzzle.constraints.map { catalogTag(ConstraintRegistry.typeName(it)) }
         .filter { it !in HOUSE_TAGS }
         .toMutableList()
     if (puzzle.fog != null) tags += "fog-of-war"
-    val named = tags.map { catalogTag(it) }.distinct().sorted()
-    return named.ifEmpty { listOf("classic") }
+    for (feature in puzzle.features) {
+        when (feature) {
+            is dev.connie.sudoku.model.LineFeature -> when (feature.style) {
+                "thermometer" -> tags += "thermo"
+                "renban" -> tags += "renban"
+                "region-sum" -> tags += "region-sum"
+                "palindrome" -> tags += "palindrome"
+                "between" -> tags += "between-line"
+                "entropic" -> tags += "entropic"
+                "modular" -> tags += "modular"
+            }
+            is dev.connie.sudoku.model.ArrowFeature -> tags += "arrow"
+            is dev.connie.sudoku.model.CageFeature -> if (feature.total != null) tags += "killer"
+            is dev.connie.sudoku.model.EdgeFeature -> when (feature.kind) {
+                "kropki-white", "kropki-black" -> tags += "kropki"
+                "xv-x", "xv-v" -> tags += "xv"
+                "consecutive" -> tags += "consecutive"
+            }
+            else -> Unit
+        }
+    }
+    val named = tags.map { catalogTag(it) }.filter { it.isNotEmpty() }.distinct().sorted()
+    if (named.isNotEmpty()) return named
+    val variantDrawing = puzzle.features.any {
+        it !is dev.connie.sudoku.model.LabelFeature && it !is dev.connie.sudoku.model.HighlightFeature
+    }
+    return if (variantDrawing || puzzle.fog != null) emptyList() else listOf("classic")
 }
 
 /** Accepts only the catalog's 1–5 scale. Words belong in [CatalogEntry.rating]. */

@@ -117,6 +117,8 @@ object PuzzleImporter {
             return FPuzzlesImporter.importObject(root)
         }
         if (root["cells"] is JsonArray) {
+            val cells = root["cells"] as JsonArray
+            if (cells.firstOrNull() is JsonArray) return SudokuPadScl.import(root)
             return SudokuPadNative.import(root)
         }
         throw ImportException(
@@ -170,14 +172,22 @@ object PuzzleImporter {
             trimmed.startsWith("fpuzzles") -> trimmed.removePrefix("fpuzzles")
             trimmed.startsWith("fpuz") -> trimmed.removePrefix("fpuz")
             trimmed.startsWith("scl") -> trimmed.removePrefix("scl")
+            trimmed.startsWith("ctc") && !trimmed.removePrefix("ctc").trimStart().startsWith("{") -> trimmed.removePrefix("ctc")
             else -> trimmed
         }
-        if (trimmed.startsWith("{") || trimmed.startsWith("[")) return trimmed
+        if (trimmed.trimStart().startsWith("{")) {
+            jsonObject(trimmed)?.let { return trimmed }
+            SclUnzip.tryUnzip(trimmed)?.let { return it }
+        }
         val lz = LzString.decompress(trimmed)
-        if (lz != null && lz.trimStart().startsWith("{")) return lz
+        if (lz != null) {
+            val body = lz.trim()
+            jsonObject(body)?.let { return body }
+            if (body.startsWith("{")) SclUnzip.tryUnzip(body)?.let { return it }
+        }
         val inflated = inflateBase64(trimmed)
         if (inflated != null) return inflated
-        throw ImportException("Could not decode the puzzle. It is neither JSON nor a recognised compressed f-puzzles payload.")
+        throw ImportException("Could not decode the puzzle. It is neither JSON, f-puzzles, nor SudokuPad SCL.")
     }
 
     private fun inflateBase64(data: String): String? {
@@ -196,6 +206,11 @@ object PuzzleImporter {
                 null
             }
         }
+    }
+
+    private fun jsonObject(text: String): JsonObject? {
+        if (!text.trimStart().startsWith("{")) return null
+        return runCatching { PuzzleJson.json.parseToJsonElement(text) as? JsonObject }.getOrNull()
     }
 
     private fun inflate(bytes: ByteArray, nowrap: Boolean): String? {
@@ -936,6 +951,13 @@ private fun readLines(element: JsonElement?): List<List<String>> {
     if (array.first() is JsonObject && (array.first() as JsonObject)["lines"] != null) {
         return array.flatMap { readLines((it as? JsonObject)?.get("lines")) }
     }
+    if (array.first() is JsonObject && ((array.first() as JsonObject)["cells"] != null || (array.first() as JsonObject)["way"] != null)) {
+        return array.mapNotNull { element ->
+            val objectLine = element as? JsonObject ?: return@mapNotNull null
+            val cells = objectLine.strings("cells").ifEmpty { objectLine.strings("way") }
+            cells.takeIf { it.isNotEmpty() }
+        }
+    }
     if (array.first() is JsonPrimitive) {
         val cells = array.mapNotNull { it.jsonPrimitive.contentOrNull }
         return if (cells.isEmpty()) emptyList() else listOf(cells)
@@ -994,7 +1016,7 @@ private fun address(index: Int, cols: Int): String = CellRef(index / cols, index
 
 private fun canonical(cell: String): String = CellRef.parse(cell).toAddress()
 
-private fun cleanRules(text: String?): String? {
+internal fun cleanRules(text: String?): String? {
     if (text.isNullOrBlank()) return null
     return text
         .replace(Regex("(?i)<br\\s*/?>"), "\n")
@@ -1009,15 +1031,15 @@ private fun cleanRules(text: String?): String? {
 private fun stringSet(element: JsonElement?): Set<String> =
     (element as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull?.lowercase() }?.toSet().orEmpty()
 
-private fun JsonElement?.objects(): List<JsonObject> =
+internal fun JsonElement?.objects(): List<JsonObject> =
     (this as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
 
-private fun JsonObject.string(key: String): String? =
+internal fun JsonObject.string(key: String): String? =
     (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
 private fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.intOrNull
 
-private fun JsonObject.intFlexible(key: String): Int? {
+internal fun JsonObject.intFlexible(key: String): Int? {
     val primitive = this[key] as? JsonPrimitive ?: return null
     primitive.intOrNull?.let { return it }
     return primitive.content.trim().toIntOrNull()
@@ -1033,5 +1055,5 @@ private fun JsonObject.flag(key: String): Boolean =
 private fun JsonObject.strings(key: String): List<String> =
     (this[key] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
 
-private fun JsonObject.ints(key: String): List<Int> =
+internal fun JsonObject.ints(key: String): List<Int> =
     (this[key] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }.orEmpty()

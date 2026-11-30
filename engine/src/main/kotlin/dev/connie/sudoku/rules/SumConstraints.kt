@@ -103,14 +103,14 @@ class ArrowConstraint(
                 add(conflict(arrow, "Arrow has no cells outside the bulb to sum."))
                 continue
             }
-            val bulb = range(board, arrow.bulb)
+            val bulb = placeBounds(board, arrow.bulb)
             val shaft = range(board, arrow.shaft)
-            if (bulb.unknown == 0 && shaft.unknown == 0 && bulb.sum != shaft.sum) {
-                add(conflict(arrow, "Arrow sums differ (${bulb.sum} vs ${shaft.sum})."))
-            } else if (bulb.sum + bulb.unknown * grid.codec.maximum < shaft.sum + shaft.unknown * grid.codec.minimum ||
-                shaft.sum + shaft.unknown * grid.codec.maximum < bulb.sum + bulb.unknown * grid.codec.minimum
+            if (!bulb.unknown && shaft.unknown == 0 && bulb.min != shaft.sum) {
+                add(conflict(arrow, "Arrow total ${shaft.sum} does not match the bulb ${bulb.min}."))
+            } else if (bulb.max < shaft.sum + shaft.unknown * grid.codec.minimum ||
+                shaft.sum + shaft.unknown * grid.codec.maximum < bulb.min
             ) {
-                add(conflict(arrow, "Arrow sums cannot meet."))
+                add(conflict(arrow, "Arrow totals cannot meet."))
             }
         }
     }
@@ -118,13 +118,37 @@ class ArrowConstraint(
     override fun eliminate(state: SolveState) {
         for (arrow in arrows) {
             if (arrow.shaft.isEmpty()) continue
-            val bulbSums = possibleSums(state, arrow.bulb)
+            val bulbValues = possiblePlaceValues(state, arrow.bulb)
             val shaftSums = possibleSums(state, arrow.shaft)
-            val shared = bulbSums.intersect(shaftSums)
-            if (shared.isEmpty()) continue
-            retainSums(state, arrow.bulb, shared)
+            val shared = bulbValues.intersect(shaftSums)
+            if (shared.isEmpty()) {
+                state.wipe(arrow.shaft.first())
+                continue
+            }
+            retainPlaceValues(state, arrow.bulb, shared)
             retainSums(state, arrow.shaft, shared)
         }
+    }
+
+    private data class Place(val min: Int, val max: Int, val unknown: Boolean)
+
+    /** A one-cell bulb is that digit. A pill reads its cells as a multi-digit number. */
+    private fun placeBounds(board: BoardView, cells: List<Int>): Place {
+        var min = 0
+        var max = 0
+        var unknown = false
+        for (cell in cells) {
+            val value = board.value(cell)
+            if (value == EMPTY) {
+                unknown = true
+                min = min * 10 + grid.codec.minimum
+                max = max * 10 + grid.codec.maximum
+            } else {
+                min = min * 10 + value
+                max = max * 10 + value
+            }
+        }
+        return Place(min, max, unknown)
     }
 
     private data class Range(val sum: Int, val unknown: Int)

@@ -134,8 +134,8 @@ class ConstraintTest {
         val pill = ArrowsSpec(
             arrows = listOf(ArrowSpec(listOf("r1c1", "r1c2"), listOf(listOf("r1c2", "r1c3", "r1c4")))),
         )
-        assertClean(evaluate("2 3 4 1 . . . . .\n" + emptyRow(8), pill))
-        assertTrue(evaluate("2 3 4 2 . . . . .\n" + emptyRow(8), pill).isNotEmpty())
+        assertClean(evaluate("1 2 5 7 . . . . .\n" + emptyRow(8), pill))
+        assertTrue(evaluate("1 2 5 6 . . . . .\n" + emptyRow(8), pill).isNotEmpty())
         val single = ArrowsSpec(arrows = listOf(ArrowSpec(listOf("r2c1"), listOf(listOf("r2c1", "r2c2")))))
         assertClean(evaluate(emptyRow(1) + "\n5 5 . . . . . . .\n" + emptyRow(7), single))
     }

@@ -33,6 +33,14 @@ tasks.register<JavaExec>("importCatalog") {
     workingDir = rootProject.projectDir
 }
 
+tasks.register<JavaExec>("checkUnique") {
+    group = "catalog"
+    description = "Count solutions of a catalog puzzle JSON file, stopping at 2. Pass the path with --args."
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("dev.connie.sudoku.solver.CheckUniqueKt")
+    workingDir = rootProject.projectDir
+}
+
 tasks.register<JavaExec>("exportSampleCatalog") {
     group = "catalog"
     description = "Write the bundled sample puzzles into catalog/ as a hostable static catalog."

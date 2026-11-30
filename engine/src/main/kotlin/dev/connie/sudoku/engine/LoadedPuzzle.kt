@@ -152,6 +152,7 @@ class LoadedPuzzle(val puzzle: Puzzle) {
             for (constraint in constraints) {
                 state.constraintId = constraint.id
                 constraint.eliminate(state)
+                if (state.contradiction()) return state
             }
             assignNakedSingles(state)
             if (!state.changed || state.contradiction()) return state

@@ -114,7 +114,7 @@ fun variantTags(puzzle: Puzzle): List<String> {
                 "modular" -> tags += "modular"
             }
             is dev.connie.sudoku.model.ArrowFeature -> tags += "arrow"
-            is dev.connie.sudoku.model.CageFeature -> if (feature.total != null) tags += "killer"
+            is dev.connie.sudoku.model.CageFeature -> if (feature.total != null || feature.label != null) tags += "killer"
             is dev.connie.sudoku.model.EdgeFeature -> when (feature.kind) {
                 "kropki-white", "kropki-black" -> tags += "kropki"
                 "xv-x", "xv-v" -> tags += "xv"

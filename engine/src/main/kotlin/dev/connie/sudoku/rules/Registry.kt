@@ -6,8 +6,10 @@ import dev.connie.sudoku.model.AntiKnightSpec
 import dev.connie.sudoku.model.ArrowsSpec
 import dev.connie.sudoku.model.BetweenSpec
 import dev.connie.sudoku.model.BoxesSpec
+import dev.connie.sudoku.model.CellSumSpec
 import dev.connie.sudoku.model.CloneSpec
 import dev.connie.sudoku.model.ColumnsSpec
+import dev.connie.sudoku.model.DutchFlatMatesSpec
 import dev.connie.sudoku.model.ConsecutiveSpec
 import dev.connie.sudoku.model.ConstraintSpec
 import dev.connie.sudoku.model.DiagonalSpec
@@ -22,7 +24,10 @@ import dev.connie.sudoku.model.KropkiSpec
 import dev.connie.sudoku.model.LittleKillerSpec
 import dev.connie.sudoku.model.MinMaxSpec
 import dev.connie.sudoku.model.ModularSpec
+import dev.connie.sudoku.model.NegativeSumSpec
+import dev.connie.sudoku.model.NonconsecutiveSpec
 import dev.connie.sudoku.model.PalindromeSpec
+import dev.connie.sudoku.model.PseudokuSpec
 import dev.connie.sudoku.model.ParitySpec
 import dev.connie.sudoku.model.QuadrupleSpec
 import dev.connie.sudoku.model.RegionSumSpec
@@ -58,14 +63,14 @@ object ConstraintRegistry {
             is WhisperSpec -> WhisperConstraint(id, grid, spec.lines, spec.minDifference, "whisper")
             is RenbanSpec -> RenbanConstraint(id, grid, spec.lines)
             is RegionSumSpec -> RegionSumConstraint(id, grid, spec.lines)
-            is PalindromeSpec -> PalindromeConstraint(id, grid, spec.lines)
+            is PalindromeSpec -> PalindromeConstraint(id, grid, spec.lines, spec.counting)
             is BetweenSpec -> BetweenConstraint(id, grid, spec.lines)
             is EntropicSpec -> EntropicConstraint(id, grid, spec.lines, spec.groups)
             is ModularSpec -> ModularConstraint(id, grid, spec.lines)
             is KropkiSpec -> KropkiConstraint(
                 id, grid, spec.white, spec.black, spec.negativeWhite, spec.negativeBlack,
             )
-            is XvSpec -> XvConstraint(id, grid, spec.x, spec.v, spec.xSum, spec.vSum, spec.negative)
+            is XvSpec -> XvConstraint(id, grid, spec.x, spec.v, spec.xSum, spec.vSum, spec.negative, spec.forbiddenSums)
             is ConsecutiveSpec -> ConsecutiveConstraint(id, grid, spec.edges, spec.negative)
             is InequalitySpec -> InequalityConstraint(id, grid, spec.less)
             is AntiKnightSpec -> AntiKnightConstraint(id, grid)
@@ -81,6 +86,11 @@ object ConstraintRegistry {
             is MinMaxSpec -> MinMaxConstraint(id, grid, spec.minimum, spec.maximum)
             is ExtraRegionSpec -> ExtraRegionConstraint(id, grid, spec.regions)
             is CloneSpec -> CloneConstraint(id, grid, spec.pairs.map { it.cells to it.clones })
+            is NegativeSumSpec -> NegativeSumConstraint(id, grid, spec.sums, spec.except)
+            is NonconsecutiveSpec -> NonconsecutiveConstraint(id, grid, spec.cells)
+            is DutchFlatMatesSpec -> DutchFlatMatesConstraint(id, grid, spec.digit, spec.above, spec.below)
+            is CellSumSpec -> CellSumConstraint(id, grid, spec.groups)
+            is PseudokuSpec -> PseudokuConstraint(id, grid, spec.houses)
         }
     }
 
@@ -118,5 +128,10 @@ object ConstraintRegistry {
         is MinMaxSpec -> "min-max"
         is ExtraRegionSpec -> "extra-region"
         is CloneSpec -> "clone"
+        is NegativeSumSpec -> "negative-sum"
+        is NonconsecutiveSpec -> "nonconsecutive"
+        is DutchFlatMatesSpec -> "dutch-flat-mates"
+        is CellSumSpec -> "cell-sum"
+        is PseudokuSpec -> "pseudoku"
     }
 }

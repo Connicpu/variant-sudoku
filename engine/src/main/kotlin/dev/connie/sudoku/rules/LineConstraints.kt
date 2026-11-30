@@ -217,6 +217,7 @@ class PalindromeConstraint(
     override val id: String,
     private val grid: Grid,
     lines: List<List<String>>,
+    private val counting: Boolean = false,
 ) : Constraint {
     override val type: String = "palindrome"
     private val lines: List<List<Int>> = lines.map { it.map(grid::indexOf) }
@@ -241,6 +242,7 @@ class PalindromeConstraint(
                 i++
                 j--
             }
+            if (counting) addAll(countingConflicts(board, line))
         }
     }
 
@@ -253,7 +255,68 @@ class PalindromeConstraint(
                 i++
                 j--
             }
+            if (counting) eliminateCounts(state, line)
         }
+    }
+
+    private fun countingConflicts(board: BoardView, line: List<Int>): List<Conflict> {
+        if (feasibleCounts(line) { board.value(it) }.isEmpty()) {
+            return listOf(Conflict(id, type, grid.cellsOf(line), "Counting palindrome counts do not match."))
+        }
+        return emptyList()
+    }
+
+    /**
+     * A digit on the line appears that many times. Subsets of the digit set whose
+     * members sum to the line length are the only legal counts.
+     */
+    private fun eliminateCounts(state: SolveState, line: List<Int>) {
+        val feasible = feasibleCounts(line) { state.value(it) }
+        if (feasible.isEmpty()) {
+            state.wipe(line.first())
+            return
+        }
+        val allowed = feasible.fold(0L) { mask, next -> mask or next }
+        for (cell in line) {
+            if (state.value(cell) != EMPTY) continue
+            for (digit in state.digitsAt(cell)) {
+                if (state.grid.codec.bit(digit) and allowed == 0L) state.remove(cell, digit)
+            }
+        }
+    }
+
+    private fun feasibleCounts(line: List<Int>, valueAt: (Int) -> Int): List<Long> {
+        val length = line.size
+        val digits = grid.digits.filter { it in 1..length }
+        if (digits.size > 16) return listOf(grid.codec.allMask)
+        val placed = HashMap<Int, Int>()
+        var empty = 0
+        for (cell in line) {
+            val value = valueAt(cell)
+            if (value == EMPTY) empty++ else placed[value] = (placed[value] ?: 0) + 1
+        }
+        if (placed.any { (digit, count) -> digit !in 1..length || count > digit }) return emptyList()
+        val out = ArrayList<Long>()
+        val masks = 1 shl digits.size
+        for (mask in 0 until masks) {
+            var sum = 0
+            var need = 0
+            var bits = 0L
+            var ok = true
+            for (index in digits.indices) {
+                if (mask and (1 shl index) == 0) continue
+                val digit = digits[index]
+                val have = placed[digit] ?: 0
+                if (have > digit) ok = false
+                sum += digit
+                need += digit - have
+                bits = bits or grid.codec.bit(digit)
+            }
+            if (!ok || sum != length || need != empty) continue
+            if (placed.keys.any { grid.codec.bit(it) and bits == 0L }) continue
+            out += bits
+        }
+        return out
     }
 }
 

@@ -47,7 +47,17 @@ data class BoxesSpec(override val id: String? = null) : ConstraintSpec
 data class RegionsSpec(override val id: String? = null) : ConstraintSpec
 
 @Serializable
-data class CageSpec(val cells: List<String>, val sum: Int? = null)
+data class CageSpec(
+    val cells: List<String>,
+    val sum: Int? = null,
+    /**
+     * How [sum] compares to the cage. `=` is an exact total. `>`, `>=`, `<`, `<=`, and `!=`
+     * are inequalities. A cage with no [sum] ignores this.
+     */
+    val op: String = "=",
+    /** Digits that must each appear at least once in the cage. */
+    val contains: List<Int> = emptyList(),
+)
 
 @Serializable
 @SerialName("killer")
@@ -120,6 +130,11 @@ data class RegionSumSpec(
 data class PalindromeSpec(
     override val id: String? = null,
     val lines: List<List<String>> = emptyList(),
+    /**
+     * A counting palindrome is still a palindrome. Each digit on the line also
+     * appears that many times on the line, so a 2 on the line occurs twice.
+     */
+    val counting: Boolean = false,
 ) : ConstraintSpec
 
 @Serializable
@@ -171,7 +186,10 @@ data class XvSpec(
     val v: List<List<String>> = emptyList(),
     val xSum: Int = 10,
     val vSum: Int = 5,
+    /** Unmarked orthogonal edges cannot sum to [xSum] or [vSum]. */
     val negative: Boolean = false,
+    /** Extra totals forbidden on unmarked orthogonal edges, such as 15. */
+    val forbiddenSums: List<Int> = emptyList(),
 ) : ConstraintSpec
 
 @Serializable
@@ -298,6 +316,71 @@ data class ClonePairSpec(val cells: List<String>, val clones: List<String>)
 data class CloneSpec(
     override val id: String? = null,
     val pairs: List<ClonePairSpec> = emptyList(),
+) : ConstraintSpec
+
+/**
+ * Orthogonal neighbours cannot sum to any of [sums], except pairs listed in [except].
+ * An empty [except] list covers every orthogonal edge. This is the general form of
+ * negative XV, which forbids 5 and 10 on unmarked edges.
+ */
+@Serializable
+@SerialName("negative-sum")
+data class NegativeSumSpec(
+    override val id: String? = null,
+    val sums: List<Int> = emptyList(),
+    val except: List<List<String>> = emptyList(),
+) : ConstraintSpec
+
+/**
+ * No two orthogonally adjacent cells differ by 1.
+ * An empty [cells] list covers the whole grid. Otherwise only pairs whose both
+ * cells are in the list are constrained.
+ */
+@Serializable
+@SerialName("nonconsecutive")
+data class NonconsecutiveSpec(
+    override val id: String? = null,
+    val cells: List<String> = emptyList(),
+) : ConstraintSpec
+
+/**
+ * Every [digit] has [above] in the cell directly above it, or [below] in the cell
+ * directly below it, or both. Omitted values follow the digit set: [digit] is the
+ * upper median, [above] the minimum, and [below] the maximum. On 1–9 that is 5, 1, and 9.
+ */
+@Serializable
+@SerialName("dutch-flat-mates")
+data class DutchFlatMatesSpec(
+    override val id: String? = null,
+    val digit: Int? = null,
+    val above: Int? = null,
+    val below: Int? = null,
+) : ConstraintSpec
+
+@Serializable
+data class CellSumGroupSpec(val cells: List<String>, val sum: Int)
+
+/**
+ * Each listed set of cells sums to [CellSumGroupSpec.sum]. Repeats are allowed.
+ * A region's perimeter, or any other clue that names cells and a total, uses this.
+ */
+@Serializable
+@SerialName("cell-sum")
+data class CellSumSpec(
+    override val id: String? = null,
+    val groups: List<CellSumGroupSpec> = emptyList(),
+) : ConstraintSpec
+
+/**
+ * Each listed house contains exactly one repeated digit: one value appears twice,
+ * no value appears more than twice, and a full house is not all-different.
+ * [houses] entries are `rows`, `columns`, and `boxes`.
+ */
+@Serializable
+@SerialName("pseudoku")
+data class PseudokuSpec(
+    override val id: String? = null,
+    val houses: List<String> = listOf("rows", "columns", "boxes"),
 ) : ConstraintSpec
 
 object DigitEdgeSerializer : KSerializer<DigitEdge> {

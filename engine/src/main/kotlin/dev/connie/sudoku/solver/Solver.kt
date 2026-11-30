@@ -59,10 +59,13 @@ class Solver(
                 }
             }
             if (branch < 0 || best == 0) return
-            for (digit in loaded.grid.codec.digitsIn(state.candidates[branch])) {
+            var mask = state.candidates[branch]
+            while (mask != 0L) {
                 if (found.size >= limit) return
+                val bit = mask.countTrailingZeroBits()
+                mask = mask and (mask - 1)
                 val next = state.values.copyOf()
-                next[branch] = digit
+                next[branch] = loaded.grid.codec.digitAt(bit)
                 search(next)
             }
         }

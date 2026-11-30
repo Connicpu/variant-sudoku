@@ -14,23 +14,25 @@ class KillerConstraint(
 ) : Constraint {
     override val type: String = "killer"
 
-    private data class Cage(val cells: List<Int>, val sum: Int?)
+    private data class Cage(val cells: List<Int>, val sum: Int?, val op: String, val contains: List<Int>)
 
     private val cages: List<Cage> = cages.map { spec ->
-        Cage(spec.cells.map(grid::indexOf).distinct(), spec.sum)
+        Cage(spec.cells.map(grid::indexOf).distinct(), spec.sum, normalizeOp(spec.op), spec.contains.distinct())
     }
 
     override fun validate(board: BoardView): List<Conflict> = buildList {
         for (cage in cages) {
             addAll(distinctConflictsIf(cage, board))
+            addAll(containsConflicts(cage, board))
             val target = cage.sum ?: continue
             val (sum, unknown) = sumAndUnknown(board, cage.cells)
             if (unknown == 0) {
-                if (sum != target) {
-                    add(cageConflict(cage, "Cage sums to $sum, not $target."))
+                if (!compare(sum, cage.op, target)) {
+                    add(cageConflict(cage, "Cage total $sum does not satisfy ${cage.op} $target."))
                 }
                 continue
             }
+            if (cage.op != "=") continue
             val available = availableDigits(board, cage.cells)
             if (unique && available.size < unknown) {
                 add(cageConflict(cage, "Not enough distinct digits left for the cage."))
@@ -47,8 +49,13 @@ class KillerConstraint(
     override fun eliminate(state: SolveState) {
         for (cage in cages) {
             if (unique) distinctEliminate(cage.cells, state, permutation = false)
+            eliminateContains(state, cage)
             val target = cage.sum ?: continue
-            retainExactDistinctSum(state, cage.cells, target, unique)
+            if (cage.op == "=") {
+                retainExactDistinctSum(state, cage.cells, target, unique)
+            } else {
+                eliminateInequality(state, cage, target)
+            }
         }
     }
 
@@ -81,6 +88,91 @@ class KillerConstraint(
         val used = cells.map { board.value(it) }.filter { it != EMPTY }.toSet()
         return grid.digits.filter { it !in used }
     }
+
+    private fun containsConflicts(cage: Cage, board: BoardView): List<Conflict> {
+        if (cage.contains.isEmpty()) return emptyList()
+        val filled = cage.cells.map { board.value(it) }.filter { it != EMPTY }
+        val unknown = cage.cells.size - filled.size
+        val missing = cage.contains.filter { digit -> filled.count { it == digit } == 0 }
+        if (missing.size > unknown) {
+            return listOf(cageConflict(cage, "Cage is missing ${missing.joinToString()}."))
+        }
+        return emptyList()
+    }
+
+    private fun eliminateContains(state: SolveState, cage: Cage) {
+        for (digit in cage.contains) {
+            if (cage.cells.any { state.value(it) == digit }) continue
+            val homes = cage.cells.filter { state.value(it) == EMPTY && state.allows(it, digit) }
+            if (homes.isEmpty()) {
+                state.wipe(cage.cells.first())
+                return
+            }
+            if (homes.size == 1) state.keepOnly(homes.first(), digit)
+        }
+    }
+
+    private fun eliminateInequality(state: SolveState, cage: Cage, target: Int) {
+        val bounds = relaxedBounds(state, cage.cells, null, null)
+        if (bounds == null || !compare(bounds.first, bounds.second, cage.op, target)) {
+            state.wipe(cage.cells.first())
+            return
+        }
+        for (cell in cage.cells) {
+            if (state.value(cell) != EMPTY) continue
+            for (digit in state.digitsAt(cell)) {
+                val next = relaxedBounds(state, cage.cells, cell, digit) ?: continue
+                if (!compare(next.first, next.second, cage.op, target)) state.remove(cell, digit)
+            }
+        }
+    }
+
+    /** Independent min and max. Uniqueness is enforced separately, so these bounds stay safe. */
+    private fun relaxedBounds(state: SolveState, cells: List<Int>, fixedCell: Int?, fixedDigit: Int?): Pair<Int, Int>? {
+        var low = 0
+        var high = 0
+        for (cell in cells) {
+            val value = if (cell == fixedCell) fixedDigit else state.value(cell)
+            if (value != null && value != EMPTY) {
+                low += value
+                high += value
+                continue
+            }
+            val options = state.digitsAt(cell)
+            if (options.isEmpty()) return null
+            low += options.min()
+            high += options.max()
+        }
+        return low to high
+    }
+}
+
+internal fun normalizeOp(op: String): String = when (op.trim()) {
+    "=", "==", "eq" -> "="
+    ">", "gt" -> ">"
+    ">=", "ge", "gte" -> ">="
+    "<", "lt" -> "<"
+    "<=", "le", "lte" -> "<="
+    "!=", "<>", "ne" -> "!="
+    else -> op.trim()
+}
+
+internal fun compare(sum: Int, op: String, target: Int): Boolean = when (op) {
+    ">" -> sum > target
+    ">=" -> sum >= target
+    "<" -> sum < target
+    "<=" -> sum <= target
+    "!=" -> sum != target
+    else -> sum == target
+}
+
+internal fun compare(low: Int, high: Int, op: String, target: Int): Boolean = when (op) {
+    ">" -> high > target
+    ">=" -> high >= target
+    "<" -> low < target
+    "<=" -> low <= target
+    "!=" -> low != target || high != target
+    else -> low <= target && high >= target
 }
 
 class ArrowConstraint(

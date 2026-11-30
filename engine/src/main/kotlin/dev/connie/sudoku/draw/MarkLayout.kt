@@ -10,6 +10,19 @@ const val CENTER_MARK_RATIO = 0.18f * 1.30f
 /** Corner pencil marks, about 30% larger than the previous 0.16 cell ratio. */
 const val CORNER_MARK_RATIO = 0.16f * 1.30f
 
+/** Centre marks never shrink below this, even when nine digits share the band. */
+const val CENTER_MARK_MIN_RATIO = CENTER_MARK_RATIO * 0.5f
+
+/**
+ * The free rectangle between the corner ring. A centre string keeps
+ * [CENTER_MARK_RATIO] when it fits here, and only then scales down.
+ */
+fun centerBand(cell: Float): Pair<Float, Float> {
+    val inset = 0.20f + CORNER_MARK_RATIO * 0.5f
+    val span = cell * (1f - 2f * inset).coerceAtLeast(0.24f)
+    return span to span
+}
+
 data class CenterMarkLayout(val lines: List<String>, val textSize: Float)
 
 fun layoutCenterMarks(
@@ -25,12 +38,27 @@ fun layoutCenterMarks(
     if (fits(single, preferred, measure, maxWidth, maxBlock)) return CenterMarkLayout(single, preferred)
     val mid = (digits.length + 1) / 2
     val lines = listOf(digits.substring(0, mid), digits.substring(mid)).filter { it.isNotEmpty() }
-    var size = preferred
-    val floor = preferred * 0.45f
-    while (size > floor && !fits(lines, size, measure, maxWidth, maxBlock)) {
-        size *= 0.92f
+    if (fits(lines, preferred, measure, maxWidth, maxBlock)) return CenterMarkLayout(lines, preferred)
+    return CenterMarkLayout(lines, shrinkToFit(lines, preferred, measure, maxWidth, maxBlock))
+}
+
+/** Largest size that fits, down to [CENTER_MARK_MIN_RATIO]. A hair larger must not fit. */
+private fun shrinkToFit(
+    lines: List<String>,
+    preferred: Float,
+    measure: (text: String, textSize: Float) -> Float,
+    maxWidth: Float,
+    maxBlock: Float,
+): Float {
+    val minimum = preferred * (CENTER_MARK_MIN_RATIO / CENTER_MARK_RATIO)
+    if (!fits(lines, minimum, measure, maxWidth, maxBlock)) return minimum
+    var low = minimum
+    var high = preferred
+    repeat(16) {
+        val mid = (low + high) / 2f
+        if (fits(lines, mid, measure, maxWidth, maxBlock)) low = mid else high = mid
     }
-    return CenterMarkLayout(lines, size)
+    return low
 }
 
 private fun fits(
@@ -48,7 +76,8 @@ private fun fits(
  * Where a corner mark is drawn, as a fraction of the cell.
  * Order matches SudokuPad's `.pm-0` … `.pm-9`: four corners, then the four
  * edge middles, then the two marks SudokuPad tucks just off the centre.
- * Those last two are lifted so they stay above the centre-mark band.
+ * The ninth and tenth sit on the top edge, between the corner and the middle,
+ * so a full-size centre digit in the band does not cross them.
  */
 enum class CornerSlot(val x: Float, val y: Float) {
     TopLeft(0.20f, 0.20f),
@@ -59,8 +88,8 @@ enum class CornerSlot(val x: Float, val y: Float) {
     Bottom(0.50f, 0.80f),
     Left(0.20f, 0.50f),
     Right(0.80f, 0.50f),
-    InnerLeft(0.38f, 0.32f),
-    InnerRight(0.62f, 0.32f),
+    InnerLeft(0.35f, 0.20f),
+    InnerRight(0.65f, 0.20f),
 }
 
 data class PlacedCorner(val digit: Int, val slot: CornerSlot)

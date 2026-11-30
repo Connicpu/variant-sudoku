@@ -10,6 +10,8 @@ import dev.connie.sudoku.model.FogTrigger
 import dev.connie.sudoku.model.OutsideFeature
 import dev.connie.sudoku.samples.SamplePuzzles
 import dev.connie.sudoku.state.PlayState
+import dev.connie.sudoku.state.cellsHoldingDigit
+import dev.connie.sudoku.state.selectionAfterStationaryLongPress
 import dev.connie.sudoku.io.PuzzleImporter
 import dev.connie.sudoku.model.ArrowFeature
 import dev.connie.sudoku.model.LineFeature
@@ -29,22 +31,33 @@ class SeesTest {
     }
 
     @Test
-    fun selectedDigitsRuleOutTheUnionAndEmptyCellsAddNothing() {
+    fun ruledOutHighlightNeedsEverySelectedCellToHoldTheSameDigit() {
         val loaded = SamplePuzzles.byId("classic-4").load()
         val values = MutableList(loaded.grid.cellCount) { EMPTY }
         values[0] = 1
-        values[15] = 4
-        val empty = (0 until loaded.grid.cellCount).first { index ->
-            index != 0 && index != 15 &&
-                (loaded.seenCells(index) - loaded.seenCells(0) - loaded.seenCells(15)).isNotEmpty()
-        }
-        val union = loaded.ruledOutBy(listOf(0, empty, 15), values)
-        assertEquals(loaded.seenCells(0) + loaded.seenCells(15), union)
-        assertEquals(loaded.seenCells(0), loaded.ruledOutBy(listOf(0, empty), values))
-        assertTrue(loaded.ruledOutBy(listOf(empty), values).isEmpty())
-        val hidden = loaded.seenCells(empty) - union
-        assertTrue(hidden.isNotEmpty())
-        assertTrue(hidden.none { it in union })
+        values[15] = 1
+        values[3] = 4
+        val same = loaded.ruledOutBy(listOf(0, 15), values)
+        assertEquals(loaded.seenCells(0) + loaded.seenCells(15), same)
+        assertEquals(loaded.seenCells(0), loaded.ruledOutBy(listOf(0), values))
+        assertTrue(loaded.ruledOutBy(listOf(0, 3), values).isEmpty())
+        assertTrue(loaded.ruledOutBy(listOf(0, 6), values).isEmpty())
+        assertTrue(loaded.ruledOutBy(listOf(6), values).isEmpty())
+    }
+
+    @Test
+    fun longPressOnAPlacedDigitSelectsEveryCellWithThatDigit() {
+        val values = MutableList(16) { EMPTY }
+        values[0] = 9
+        values[5] = 9
+        values[15] = 9
+        values[3] = 4
+        assertEquals(setOf(0, 5, 15), cellsHoldingDigit(values, 9))
+        assertEquals(setOf(0, 5, 15), selectionAfterStationaryLongPress(values, setOf(0), 5))
+        assertEquals(setOf(3), selectionAfterStationaryLongPress(values, setOf(0, 5), 3))
+        assertEquals(setOf(1), selectionAfterStationaryLongPress(values, emptySet(), 1))
+        assertEquals(emptySet(), selectionAfterStationaryLongPress(values, setOf(1), 1))
+        assertTrue(cellsHoldingDigit(values, EMPTY).isEmpty())
     }
 
     @Test

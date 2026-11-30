@@ -55,14 +55,24 @@ class LoadedPuzzle(val puzzle: Puzzle) {
     }
 
     /**
-     * Union of [seenCells] for every selected cell that already holds a digit.
-     * An empty cell adds nothing. [visible] drops fogged cells, matching the
-     * single-cell highlight: a covered cell neither contributes nor is tinted.
+     * Union of [seenCells] when every selected cell holds the same placed digit.
+     * A mix of digits, or any empty cell, rules nothing out. One placed cell
+     * matches the single-cell highlight. [visible] drops fogged cells: a covered
+     * cell neither contributes nor is tinted.
      */
     fun ruledOutBy(selected: Iterable<Int>, values: List<Int>, visible: (Int) -> Boolean = { true }): Set<Int> {
+        val indexes = selected.asSequence().distinct().toList()
+        if (indexes.isEmpty()) return emptySet()
+        var digit = EMPTY
+        for (index in indexes) {
+            if (index !in values.indices) return emptySet()
+            val value = values[index]
+            if (value == EMPTY) return emptySet()
+            if (digit == EMPTY) digit = value else if (value != digit) return emptySet()
+        }
         var seen: LinkedHashSet<Int>? = null
-        for (index in selected) {
-            if (index !in values.indices || values[index] == EMPTY || !visible(index)) continue
+        for (index in indexes) {
+            if (!visible(index)) continue
             val cells = seenCells(index)
             val into = seen ?: LinkedHashSet<Int>(cells.size).also { seen = it }
             for (other in cells) {

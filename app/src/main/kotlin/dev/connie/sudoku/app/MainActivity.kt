@@ -15,7 +15,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -97,6 +97,7 @@ import androidx.navigation.navArgument
 import dev.connie.sudoku.catalog.CatalogIndex
 import dev.connie.sudoku.draw.CORNER_MARK_RATIO
 import dev.connie.sudoku.draw.cellsCrossed
+import dev.connie.sudoku.draw.centerBand
 import dev.connie.sudoku.draw.placeCornerMarks
 import dev.connie.sudoku.draw.Readable
 import dev.connie.sudoku.draw.Srgb
@@ -128,6 +129,7 @@ import dev.connie.sudoku.progress.resumeClock
 import dev.connie.sudoku.progress.storedSession
 import dev.connie.sudoku.samples.SamplePuzzles
 import dev.connie.sudoku.state.PlayState
+import dev.connie.sudoku.state.selectionAfterStationaryLongPress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -586,6 +588,7 @@ private fun PuzzleScreen(
     var selected by remember(puzzle.id) { mutableStateOf(setOf<Int>()) }
     val selectionBridge = remember(puzzle.id) { SelectionBridge() }
     selectionBridge.cells = selected
+    selectionBridge.values = play.values
     var mode by remember { mutableStateOf(InputMode.Digit) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var confirmRestart by remember { mutableStateOf(false) }
@@ -995,6 +998,7 @@ private fun burstPieces(): List<ConfettiPiece> {
 
 private class SelectionBridge {
     var cells: Set<Int> = emptySet()
+    var values: List<Int> = emptyList()
 }
 
 @Composable
@@ -1051,35 +1055,41 @@ private fun PuzzleCanvas(
                             last = index
                             return changed
                         }
-                        val longPress = awaitLongPressOrCancellation(down.id)
-                        val held = currentEvent.changes.firstOrNull { it.id == down.id }
-                        if (held == null || !held.pressed) {
-                            if (longPress == null) publish(setOf(start))
-                            else {
-                                val toggled = base.toMutableSet()
-                                if (!toggled.add(start)) toggled.remove(start)
-                                publish(toggled)
+                        var extend = false
+                        var tapped = false
+                        try {
+                            withTimeout(viewConfiguration.longPressTimeoutMillis) {
+                                while (!moved) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val next = event.changes.firstOrNull { it.id == down.id }
+                                    if (next == null) {
+                                        tapped = true
+                                        break
+                                    }
+                                    next.consume()
+                                    if (!next.pressed) {
+                                        publish(setOf(start))
+                                        tapped = true
+                                        break
+                                    }
+                                    if ((next.position - down.position).getDistance() > slop) {
+                                        moved = true
+                                        cellAt(next.position)?.let { absorb(it) }
+                                        publish(path.toSet())
+                                    }
+                                }
                             }
-                            return@awaitEachGesture
+                        } catch (_: PointerEventTimeoutCancellationException) {
+                            extend = true
                         }
-                        held.consume()
-                        if ((held.position - down.position).getDistance() > slop) moved = true
-                        cellAt(held.position)?.let { absorb(it) }
-                        val extend = longPress != null
-                        if (moved) publish(if (extend) base + path else path.toSet())
+                        if (tapped) return@awaitEachGesture
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val next = event.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
                             next.consume()
                             if (!next.pressed) {
-                                if (!moved) {
-                                    if (extend) {
-                                        val toggled = base.toMutableSet()
-                                        if (!toggled.add(start)) toggled.remove(start)
-                                        publish(toggled)
-                                    } else {
-                                        publish(setOf(start))
-                                    }
+                                if (!moved && extend) {
+                                    publish(selectionAfterStationaryLongPress(selectionBridge.values, base, start))
                                 }
                                 return@awaitEachGesture
                             }
@@ -1544,8 +1554,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMarks(
                 paint.textSize = size
                 paint.measureText(text)
             },
-            maxWidth = if (corners.isEmpty()) cell * 0.86f else cell * 0.28f,
-            maxBlock = if (corners.isEmpty()) cell else cell * 0.22f,
+            maxWidth = centerBand(cell).first,
+            maxBlock = centerBand(cell).second,
         )
         paint.textSize = layout.textSize
         val lineHeight = layout.textSize * 1.15f

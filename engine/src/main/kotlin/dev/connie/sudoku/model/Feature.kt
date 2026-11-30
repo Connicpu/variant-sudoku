@@ -25,6 +25,8 @@ data class CageFeature(
     val cells: List<String>,
     val total: Int? = null,
     val color: String? = null,
+    /** Drawn instead of [total] when the clue is not a plain number, such as `>3` or `7`. */
+    val label: String? = null,
 ) : Feature
 
 /**

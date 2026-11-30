@@ -314,6 +314,11 @@ class ConstraintTest {
             MinMaxSpec(minimum = listOf("r5c5"), maximum = listOf("r5c6")),
             ExtraRegionSpec(regions = listOf((1..9).map { "r1c$it" })),
             CloneSpec(pairs = listOf(ClonePairSpec(listOf("r1c1"), listOf("r2c1")))),
+            dev.connie.sudoku.model.NegativeSumSpec(sums = listOf(15)),
+            dev.connie.sudoku.model.NonconsecutiveSpec(),
+            dev.connie.sudoku.model.DutchFlatMatesSpec(),
+            dev.connie.sudoku.model.CellSumSpec(groups = listOf(dev.connie.sudoku.model.CellSumGroupSpec(listOf("r1c1", "r1c2"), 9))),
+            dev.connie.sudoku.model.PseudokuSpec(houses = listOf("rows")),
         )
         val loaded = Puzzle(
             id = "catalog",

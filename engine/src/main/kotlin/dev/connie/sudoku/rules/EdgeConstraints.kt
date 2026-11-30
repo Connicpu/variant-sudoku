@@ -97,25 +97,32 @@ class XvConstraint(
     private val xSum: Int,
     private val vSum: Int,
     private val negative: Boolean,
+    forbiddenSums: List<Int> = emptyList(),
 ) : Constraint {
     override val type: String = "xv"
 
     private val xEdges: List<Pair<Int, Int>> = x.map { pair(it) }
     private val vEdges: List<Pair<Int, Int>> = v.map { pair(it) }
     private val marked: Set<Pair<Int, Int>> = (xEdges + vEdges).map { key(it.first, it.second) }.toSet()
+    private val forbidden: Set<Int> = buildSet {
+        if (negative) {
+            add(xSum)
+            add(vSum)
+        }
+        addAll(forbiddenSums)
+    }
 
     override fun validate(board: BoardView): List<Conflict> = buildList {
         for ((a, b) in xEdges) checkSum(board, a, b, xSum, "X")?.let { add(it) }
         for ((a, b) in vEdges) checkSum(board, a, b, vSum, "V")?.let { add(it) }
-        if (!negative) return@buildList
+        if (forbidden.isEmpty()) return@buildList
         for ((a, b) in grid.orthogonalEdges) {
             if (key(a, b) in marked) continue
             val av = board.value(a)
             val bv = board.value(b)
             if (av == EMPTY || bv == EMPTY) continue
-            val sum = av + bv
-            if (sum == xSum || sum == vSum) {
-                add(Conflict(id, type, setOf(grid.cellOf(a), grid.cellOf(b)), "Unmarked edge cannot sum to $xSum or $vSum."))
+            if (av + bv in forbidden) {
+                add(Conflict(id, type, setOf(grid.cellOf(a), grid.cellOf(b)), "Unmarked edge sums to a forbidden total."))
             }
         }
     }
@@ -125,13 +132,10 @@ class XvConstraint(
             var moved = false
             for ((a, b) in xEdges) moved = filter(state, a, b) { x, y -> x + y == xSum } || moved
             for ((a, b) in vEdges) moved = filter(state, a, b) { x, y -> x + y == vSum } || moved
-            if (negative) {
+            if (forbidden.isNotEmpty()) {
                 for ((a, b) in grid.orthogonalEdges) {
                     if (key(a, b) in marked) continue
-                    moved = filter(state, a, b) { x, y ->
-                        val sum = x + y
-                        sum != xSum && sum != vSum
-                    } || moved
+                    moved = filter(state, a, b) { x, y -> (x + y) !in forbidden } || moved
                 }
             }
             if (!moved) return
@@ -263,7 +267,7 @@ class AntiKingConstraint(override val id: String, private val grid: Grid) : Cons
     override fun sees(index: Int): List<Int> = grid.king(index)
 }
 
-private fun key(a: Int, b: Int): Pair<Int, Int> = if (a < b) a to b else b to a
+internal fun key(a: Int, b: Int): Pair<Int, Int> = if (a < b) a to b else b to a
 
 private fun ratio(a: Int, b: Int, factor: Int): Boolean {
     if (a <= 0 || b <= 0 || factor <= 1) return false
@@ -272,7 +276,7 @@ private fun ratio(a: Int, b: Int, factor: Int): Boolean {
     return high == low * factor
 }
 
-private fun filter(state: SolveState, a: Int, b: Int, ok: (Int, Int) -> Boolean): Boolean {
+internal fun filter(state: SolveState, a: Int, b: Int, ok: (Int, Int) -> Boolean): Boolean {
     var moved = false
     for (digit in state.digitsAt(a)) {
         val partner = options(state, b).any { ok(digit, it) }

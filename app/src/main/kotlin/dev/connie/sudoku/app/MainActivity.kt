@@ -1256,7 +1256,7 @@ private fun PuzzleCanvas(
                         feature.cells,
                         cell,
                         origin,
-                        feature.total,
+                        feature.label ?: feature.total?.toString(),
                         cageInk(feature, grid, ::ground),
                     )
                     is CellMarkFeature -> {
@@ -1552,7 +1552,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCage(
     cells: List<String>,
     cell: Float,
     origin: Offset,
-    total: Int?,
+    clue: String?,
     ink: Color,
 ) {
     val indexes = cells.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() }.toSet()
@@ -1573,10 +1573,10 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCage(
         if (border(-1, 0)) drawLine(ink, Offset(x + inset, y + inset), Offset(x + cell - inset, y + inset), 2f)
         if (border(1, 0)) drawLine(ink, Offset(x + inset, y + cell - inset), Offset(x + cell - inset, y + cell - inset), 2f)
     }
-    if (total != null) {
+    if (clue != null) {
         val first = indexes.minBy { grid.cellOf(it).row * grid.cols + grid.cellOf(it).col }
         val at = grid.cellOf(first)
-        drawLabel(total.toString(), Offset(origin.x + at.col * cell + cell * 0.22f, origin.y + at.row * cell + cell * 0.22f), cell * 0.22f, ink)
+        drawLabel(clue, Offset(origin.x + at.col * cell + cell * 0.22f, origin.y + at.row * cell + cell * 0.22f), cell * 0.22f, ink)
     }
 }
 
@@ -1598,6 +1598,25 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawOutside(
         else -> Offset(origin.x + cols * cell + cell * 0.4f, origin.y + (along + 0.5f) * cell)
     }
     drawLabel(feature.text, point, cell * 0.28f, GridInk)
+    if (feature.kind == "little-killer") {
+        val step = when (feature.direction) {
+            "DR" -> Offset(1f, 1f)
+            "DL" -> Offset(-1f, 1f)
+            "UR" -> Offset(1f, -1f)
+            "UL" -> Offset(-1f, -1f)
+            else -> null
+        }
+        if (step != null) {
+            val length = cell * 0.22f
+            val start = Offset(point.x - step.x * length * 0.15f, point.y - step.y * length * 0.15f)
+            val end = Offset(point.x + step.x * length, point.y + step.y * length)
+            drawLine(GridInk, start, end, strokeWidth = cell * 0.045f, cap = StrokeCap.Round)
+            val back = Offset(-step.y, step.x)
+            val head = length * 0.45f
+            drawLine(GridInk, end, Offset(end.x - step.x * head + back.x * head * 0.6f, end.y - step.y * head + back.y * head * 0.6f), strokeWidth = cell * 0.04f, cap = StrokeCap.Round)
+            drawLine(GridInk, end, Offset(end.x - step.x * head - back.x * head * 0.6f, end.y - step.y * head - back.y * head * 0.6f), strokeWidth = cell * 0.04f, cap = StrokeCap.Round)
+        }
+    }
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMarks(

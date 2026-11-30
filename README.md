@@ -90,19 +90,21 @@ Constraint `type` values:
 | type | Meaning |
 | --- | --- |
 | `rows`, `columns`, `boxes`, `regions` | The house rules. Irregular sudoku uses `regions` instead of `boxes`. |
-| `killer` | `cages: [{cells, sum}]`. Digits do not repeat unless `unique` is false. A missing sum is distinctness only. |
+| `killer` | `cages: [{cells, sum, op, contains}]`. Digits do not repeat unless `unique` is false. `op` is `=`, `>`, `>=`, `<`, `<=`, or `!=` and compares the cage with `sum`. `contains` lists digits that must each appear at least once. A missing sum is distinctness only. |
 | `thermometer` | Bulb is the first cell. Strictly increasing, or non-decreasing when `slow` is true. |
 | `arrow` | `arrows: [{bulb, lines}]`. Shaft cells outside the bulb sum to the bulb. One bulb cell is that digit. A pill reads its cells in order as a multi-digit number, so 1 then 2 is 12, not 3. Several shafts on one arrow add together. Separate arrows on the same bulb each sum to it. |
 | `german-whisper`, `dutch-whisper`, `whisper` | Adjacent cells on the line differ by at least `minDifference` (5, 4, or whatever `whisper` is given). |
 | `renban` | The line is a set of consecutive digits, any order, no repeats. |
 | `region-sum` | Each contiguous run of the line inside one region has the same sum. |
-| `palindrome` | The line reads the same forwards and backwards. |
+| `palindrome` | The line reads the same forwards and backwards. With `counting: true`, each digit on the line also appears that many times, so a 2 on the line occurs twice. |
 | `between` | Interior cells lie strictly between the two endpoints. |
 | `entropic` | Every three adjacent cells use three different bands. Bands default to three contiguous slices of the digit set (1–3, 4–6, 7–9 on a 9). |
 | `modular` | Every three adjacent cells have three different residues mod 3. |
 | `kropki` | White dots are an exact difference (default 1). Black dots are an exact ratio (default 2). `negativeWhite` / `negativeBlack` forbid that relation on every other orthogonal edge. |
-| `xv` | X sums to `xSum` (10), V sums to `vSum` (5). `negative` forbids both sums on unmarked orthogonal edges. |
+| `xv` | X sums to `xSum` (10), V sums to `vSum` (5). `negative` forbids both sums on unmarked orthogonal edges. `forbiddenSums` adds further totals, such as 15, that unmarked edges cannot make. |
+| `negative-sum` | Every orthogonal edge, except pairs listed in `except`, is forbidden from summing to any value in `sums`. `{ "type": "negative-sum", "sums": [3] }` means no adjacent pair sums to 3. |
 | `consecutive` | Marked edges differ by 1. `negative` forbids that on every other orthogonal edge. |
+| `nonconsecutive` | No two orthogonally adjacent cells differ by 1. An empty `cells` list covers the whole grid. A list limits the rule to pairs whose both cells are in it. |
 | `inequality` | Each pair is `[smaller, larger]`. |
 | `anti-knight`, `anti-king` | Equal digits cannot be a knight move or a king move apart. |
 | `diagonal` | `which` is `main` (top-left to bottom-right), `anti`, or `both`. |
@@ -116,10 +118,13 @@ Constraint `type` values:
 | `min-max` | A minimum is smaller than every orthogonal neighbour. A maximum is larger. |
 | `extra-region` | Extra all-different groups. |
 | `clone` | Corresponding cells of two regions are equal. |
+| `dutch-flat-mates` | Every `digit` has `above` directly above it or `below` directly below it, or both. Omitted values use the digit set: the upper median, the minimum, and the maximum. On 1–9 that is 5, 1, and 9. |
+| `cell-sum` | `groups: [{cells, sum}]`. Each listed set of cells sums to `sum`. Repeats are allowed, so a region perimeter or any other named set can carry a total. |
+| `pseudoku` | Each house in `houses` (`rows`, `columns`, `boxes`) contains exactly one repeated digit: one value appears twice, and no value appears more than twice. A finished house is not all-different. |
 
 Feature `type` values: `line` (styles include `plain`, `thermometer`, `whisper`, `renban`, `region-sum`, `palindrome`, `between`, `entropic`, `modular`), `arrow`, `cage`, `edge` (`kropki-white`, `kropki-black`, `xv-x`, `xv-v`, `consecutive`, `inequality`), `corner`, `outside`, `cell-mark` (`circle`, `square`, `dot`, `min`, `max`), `highlight`, `label`, `shape`, `raw`.
 
-Outside clues use `side` (`top`, `bottom`, `left`, `right`) and a 0-based `index`. Little killers also carry `direction` (`DR`, `DL`, `UR`, `UL`) and `start`.
+Outside clues use `side` (`top`, `bottom`, `left`, `right`) and a 0-based `index`. Little killers also carry `direction` (`DR`, `DL`, `UR`, `UL`) and `start`. The grid draws that direction as a short arrow beside the clue. A cage feature draws `label` when it is set, and otherwise draws `total`, so a comparison cage can show `>3` or a contained digit.
 
 `PlayState` is a second JSON document: values, corner marks, centre marks, colours, undo snapshots, and a timer. `elapsedMillis` is the accumulated time. While `timerRunning` is true, the displayed time adds `now - timerAnchorEpochMillis`. `freeze` bakes that in for a save. Undo stores full board snapshots (capped at 200). Entering a digit clears that cell's pencil marks. Givens are rejected by the edit functions.
 
@@ -229,7 +234,7 @@ The first run creates `.signing/release.keystore` and `.signing/keystore.propert
 adb install -r dist/variant-sudoku-release.apk
 ```
 
-`./gradlew :engine:test` runs the engine tests. `./gradlew :app:assembleDebug` builds only the debug APK.
+`./gradlew :engine:test` runs the engine tests. `./gradlew :app:assembleDebug` builds only the debug APK. `./gradlew :engine:checkUnique --args="catalog/puzzles/classic-9.json"` loads one puzzle JSON file and prints how many solutions it has, stopping at 2.
 
 ## Design choices
 
@@ -244,4 +249,7 @@ These are the calls a later puzzle is likely to bump into.
 - Region-sum segments are maximal contiguous runs that stay in one region. A line that leaves a region and comes back has two segments.
 - Entropic bands, when not listed, split the sorted digits into three contiguous groups as evenly as possible, extras going to the earlier groups.
 - Disjoint groups need a regular box tiling. An irregular grid that still has rectangular boxes keeps that box size so disjoint groups can apply.
-- The solver is a teaching and checking tool: propagate with the plug-in rules, then branch on the smallest candidate cell, and stop after two solutions when the question is uniqueness. Skyscraper candidate deletion is shallow; the contradiction check is not. Search has a node cap.
+- The solver is a teaching and checking tool: propagate with the plug-in rules, fill naked singles, claim naked pairs inside a full house, then branch on the cell with the fewest candidates. It stops after two solutions when the question is uniqueness. Skyscraper candidate deletion is shallow; the contradiction check is not. Search has a node cap.
+- A counting palindrome is a palindrome whose digits equal their own counts on that line.
+- Dutch flat mates look one cell up or down, not at a diagonal neighbour.
+- Pseudoku replaces all-different inside the houses it names. Those cells do not see each other.

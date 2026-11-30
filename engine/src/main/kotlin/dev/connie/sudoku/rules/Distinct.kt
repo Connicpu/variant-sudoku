@@ -50,6 +50,7 @@ internal fun distinctEliminate(cells: List<Int>, state: SolveState, permutation:
         }
     }
     if (!permutation) return
+    nakedPairs(cells, state)
     for (digit in state.grid.digits) {
         if (digit in placed) continue
         var only = -1
@@ -62,6 +63,27 @@ internal fun distinctEliminate(cells: List<Int>, state: SolveState, permutation:
             }
         }
         if (count == 1) state.keepOnly(only, digit)
+    }
+}
+
+/** Two cells that share a two-digit mask claim those digits for themselves. */
+private fun nakedPairs(cells: List<Int>, state: SolveState) {
+    val open = cells.filter { state.value(it) == EMPTY }
+    for (left in open.indices) {
+        val mask = state.candidates[open[left]]
+        if (mask.countOneBits() != 2) continue
+        for (right in left + 1 until open.size) {
+            if (state.candidates[open[right]] != mask) continue
+            for (other in open) {
+                if (other == open[left] || other == open[right]) continue
+                var bits = mask
+                while (bits != 0L) {
+                    val bit = bits.countTrailingZeroBits()
+                    bits = bits and (bits - 1)
+                    state.remove(other, state.grid.codec.digitAt(bit))
+                }
+            }
+        }
     }
 }
 

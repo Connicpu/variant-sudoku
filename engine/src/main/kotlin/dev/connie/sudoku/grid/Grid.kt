@@ -15,6 +15,10 @@ class Grid(val puzzle: Puzzle) {
     val digits: List<Int> = puzzle.digits
     val codec = DigitCodec(digits)
     val cellCount: Int = rows * cols
+    val rowCells: List<List<Int>> = List(rows) { r -> List(cols) { c -> index(r, c) } }
+    val columnCells: List<List<Int>> = List(cols) { c -> List(rows) { r -> index(r, c) } }
+    val knightPeers: List<List<Int>> = List(cellCount) { cell -> peers(cell, KNIGHT) }
+    val kingPeers: List<List<Int>> = List(cellCount) { cell -> peers(cell, KING) }
 
     val boxRows: Int?
     val boxCols: Int?
@@ -84,9 +88,9 @@ class Grid(val puzzle: Puzzle) {
 
     fun inGrid(row: Int, col: Int): Boolean = row in 0 until rows && col in 0 until cols
 
-    fun row(row: Int): List<Int> = List(cols) { col -> index(row, col) }
+    fun row(row: Int): List<Int> = rowCells[row]
 
-    fun column(col: Int): List<Int> = List(rows) { row -> index(row, col) }
+    fun column(col: Int): List<Int> = columnCells[col]
 
     fun orthogonal(index: Int): List<Int> {
         val cell = cellOf(index)
@@ -97,25 +101,15 @@ class Grid(val puzzle: Puzzle) {
         }
     }
 
-    fun king(index: Int): List<Int> {
-        val cell = cellOf(index)
-        val out = ArrayList<Int>(8)
-        for (dr in -1..1) {
-            for (dc in -1..1) {
-                if (dr == 0 && dc == 0) continue
-                val r = cell.row + dr
-                val c = cell.col + dc
-                if (inGrid(r, c)) out += index(r, c)
-            }
-        }
-        return out
-    }
+    fun king(index: Int): List<Int> = kingPeers[index]
 
-    fun knight(index: Int): List<Int> {
-        val cell = cellOf(index)
-        return KNIGHT.mapNotNull { (dr, dc) ->
-            val r = cell.row + dr
-            val c = cell.col + dc
+    fun knight(index: Int): List<Int> = knightPeers[index]
+
+    private fun peers(cell: Int, steps: List<Pair<Int, Int>>): List<Int> {
+        val at = cellOf(cell)
+        return steps.mapNotNull { (dr, dc) ->
+            val r = at.row + dr
+            val c = at.col + dc
             if (inGrid(r, c)) index(r, c) else null
         }
     }
@@ -165,6 +159,11 @@ class Grid(val puzzle: Puzzle) {
 
     companion object {
         private val NEIGHBORS = listOf(0 to 1, 0 to -1, 1 to 0, -1 to 0)
+        private val KING = listOf(
+            -1 to -1, -1 to 0, -1 to 1,
+            0 to -1, 0 to 1,
+            1 to -1, 1 to 0, 1 to 1,
+        )
         private val KNIGHT = listOf(
             1 to 2, 1 to -2, -1 to 2, -1 to -2,
             2 to 1, 2 to -1, -2 to 1, -2 to -1,

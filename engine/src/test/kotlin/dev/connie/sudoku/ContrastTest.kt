@@ -44,6 +44,13 @@ class ContrastTest {
     }
 
     @Test
+    fun dimmedDigitKeyStaysReadable() {
+        val label = Readable.dimmedKeyLabel()
+        assertEquals(Readable.dimKeyLabel, label)
+        assertAtLeast(Readable.LARGE_TEXT, label, Readable.dimKeyFill, "dimmed digit key")
+    }
+
+    @Test
     fun fogUsesLightInkAndCreamKeepsTheThemeColors() {
         val fogMark = Readable.markInk(Readable.fog)
         val paperMark = Readable.markInk(Readable.paper)

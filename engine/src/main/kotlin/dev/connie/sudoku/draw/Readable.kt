@@ -90,6 +90,10 @@ object Readable {
     const val selectAlpha = 0x55
 
     val playerColors = listOf("#F4D35E", "#EE964B", "#F95738", "#8AC926", "#1982C4", "#6A4C93")
+    /** Grey fill for a digit key whose digit is already placed N times. */
+    val dimKeyFill = Srgb.parse("#D9DDD8")
+    /** Grey label on [dimKeyFill]. Clears 3:1 and stays readable. */
+    val dimKeyLabel = Srgb.parse("#6A736C")
 
     /**
      * Prefer [preferred] when it already clears [minimum]. Otherwise black or [light],
@@ -116,6 +120,9 @@ object Readable {
     fun givenInk(background: Srgb): Srgb = ink(background, given, LARGE_TEXT)
 
     fun markInk(background: Srgb): Srgb = ink(background, given, SMALL_TEXT)
+
+    /** Label for a dimmed but still tappable digit key. Large-text contrast is enough. */
+    fun dimmedKeyLabel(background: Srgb = dimKeyFill): Srgb = ink(background, dimKeyLabel, LARGE_TEXT)
 
     /**
      * Red for a centre mark a placed digit rules out.

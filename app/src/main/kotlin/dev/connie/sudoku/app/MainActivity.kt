@@ -43,6 +43,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -130,6 +131,7 @@ import dev.connie.sudoku.progress.resumeClock
 import dev.connie.sudoku.progress.storedSession
 import dev.connie.sudoku.samples.SamplePuzzles
 import dev.connie.sudoku.state.PlayState
+import dev.connie.sudoku.state.digitExhausted
 import dev.connie.sudoku.state.selectionAfterDoubleTap
 import dev.connie.sudoku.state.selectionAfterStationaryLongPress
 import kotlinx.coroutines.Dispatchers
@@ -860,8 +862,12 @@ private fun PuzzleScreen(
                     }
                 }
             } else {
+                val exhausted = remember(play.values) {
+                    loaded.grid.digits.filter { digitExhausted(play.values, it, loaded.grid.rows) }.toSet()
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     loaded.grid.digits.forEach { digit ->
+                        val full = digit in exhausted
                         Button(
                             onClick = {
                                 if (selected.isEmpty()) return@Button
@@ -873,6 +879,14 @@ private fun PuzzleScreen(
                                 }
                             },
                             enabled = !solved,
+                            colors = if (full) {
+                                ButtonDefaults.buttonColors(
+                                    containerColor = Readable.dimKeyFill.compose(),
+                                    contentColor = Readable.dimmedKeyLabel().compose(),
+                                )
+                            } else {
+                                ButtonDefaults.buttonColors()
+                            },
                         ) { Text(digit.toString()) }
                     }
                     Button(

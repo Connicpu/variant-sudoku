@@ -64,7 +64,7 @@ object DifficultySerializer : KSerializer<Int?> {
     }
 }
 
-/** Home catalog. The in-app field can still be changed or cleared. */
+/** Home catalog. The app always uses this host. */
 const val DEFAULT_CATALOG_BASE_URL = "https://sudoku.cczhome.net"
 
 private val HOUSE_TAGS = setOf("rows", "columns", "boxes")

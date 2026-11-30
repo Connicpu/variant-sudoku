@@ -25,9 +25,13 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -40,8 +44,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -90,7 +94,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import dev.connie.sudoku.catalog.CatalogIndex
-import dev.connie.sudoku.catalog.DEFAULT_CATALOG_BASE_URL
 import dev.connie.sudoku.engine.LoadedPuzzle
 import dev.connie.sudoku.grid.FogCover
 import dev.connie.sudoku.engine.load
@@ -109,6 +112,7 @@ import dev.connie.sudoku.model.Puzzle
 import dev.connie.sudoku.model.RawFeature
 import dev.connie.sudoku.model.ShapeFeature
 import dev.connie.sudoku.progress.ProgressFiles
+import dev.connie.sudoku.progress.ProgressGlance
 import dev.connie.sudoku.progress.ProgressStatus
 import dev.connie.sudoku.progress.contentHash
 import dev.connie.sudoku.progress.isSolved
@@ -155,6 +159,24 @@ private val SelectTint = Color(0x553A7D5C)
 private val PeerTint = Color(0x33455A6A)
 private val SameDigitTint = Color(0x66547AA5)
 private val FogShade = Color(0xFF4A5C70)
+private val ProgressAmber = Color(0xFF8A5A12)
+private val ProgressAmberWash = Color(0xFFF6E7C8)
+private val ProgressNeutral = Color(0xFF3E4741)
+private val ProgressNeutralWash = Color(0xFFE7E4DC)
+private val SolvedWash = Color(0xFFE3F2EA)
+
+private data class Accent(val stripe: Color, val chip: Color, val ink: Color)
+
+/** Cool green through gold and terracotta to plum. Dark ink stays readable on the cream chips. */
+private val DifficultyAccents = listOf(
+    Accent(Color(0xFF1B5A40), Color(0xFFE4F2EA), Color(0xFF1B5A40)),
+    Accent(Color(0xFF1A4C5C), Color(0xFFE2F0F4), Color(0xFF1A4C5C)),
+    Accent(Color(0xFF6A4E10), Color(0xFFF8F0D8), Color(0xFF6A4E10)),
+    Accent(Color(0xFF7A3018), Color(0xFFF8E6DE), Color(0xFF7A3018)),
+    Accent(Color(0xFF5A2344), Color(0xFFF4E6EE), Color(0xFF5A2344)),
+)
+
+private fun difficultyAccent(level: Int): Accent = DifficultyAccents[(level - 1).coerceIn(0, DifficultyAccents.lastIndex)]
 
 private enum class InputMode { Digit, Corner, Center, Color }
 
@@ -177,8 +199,7 @@ private fun Modifier.systemSafePadding(): Modifier =
  * Held outside the navigation graph on purpose. Rebuilding that graph drops the
  * back stack, which would throw the solver off a puzzle on every save.
  */
-private class ShellState(baseUrl: String, catalog: CatalogIndex?) {
-    var baseUrl by mutableStateOf(baseUrl)
+private class ShellState(catalog: CatalogIndex?) {
     var catalog by mutableStateOf(catalog)
     var status by mutableStateOf<String?>(null)
     var refreshing by mutableStateOf(false)
@@ -192,15 +213,9 @@ private fun SudokuApp() {
     val scope = rememberCoroutineScope()
     val progressDir = remember { File(context.filesDir, "progress") }
     val nav = rememberNavController()
-    val shell = remember { ShellState(library.baseUrl(), library.cachedIndex()) }
+    val shell = remember { ShellState(library.cachedIndex()) }
 
     fun refreshCatalog() {
-        library.setBaseUrl(shell.baseUrl)
-        shell.baseUrl = library.baseUrl()
-        if (shell.baseUrl.isBlank()) {
-            shell.status = "Set a puzzle server address first."
-            return
-        }
         scope.launch {
             shell.refreshing = true
             try {
@@ -215,14 +230,8 @@ private fun SudokuApp() {
         }
     }
 
-    fun saveServer() {
-        library.setBaseUrl(shell.baseUrl)
-        shell.baseUrl = library.baseUrl()
-        shell.status = if (shell.baseUrl.isBlank()) "Server address cleared." else "Saved ${shell.baseUrl}"
-    }
-
     LaunchedEffect(Unit) {
-        if (library.baseUrl().isNotBlank()) refreshCatalog()
+        refreshCatalog()
     }
 
     // Built once. A new graph on a later composition clears the back stack.
@@ -233,13 +242,10 @@ private fun SudokuApp() {
                     library = library,
                     progressDir = progressDir,
                     catalog = shell.catalog,
-                    baseUrl = shell.baseUrl,
-                    onBaseUrlChange = { shell.baseUrl = it },
                     status = shell.status,
                     refreshing = shell.refreshing,
                     progressRevision = shell.progressRevision,
                     onRefresh = { refreshCatalog() },
-                    onSaveServer = { saveServer() },
                     onOpen = { row ->
                         nav.navigate("puzzle/${row.id}/${if (row.onServer) 1 else 0}") {
                             launchSingleTop = true
@@ -278,13 +284,10 @@ private fun CatalogScreen(
     library: PuzzleLibrary,
     progressDir: File,
     catalog: CatalogIndex?,
-    baseUrl: String,
-    onBaseUrlChange: (String) -> Unit,
     status: String?,
     refreshing: Boolean,
     progressRevision: Int,
     onRefresh: () -> Unit,
-    onSaveServer: () -> Unit,
     onOpen: (LibraryRow) -> Unit,
 ) {
     var tagText by rememberSaveable { mutableStateOf("") }
@@ -306,11 +309,11 @@ private fun CatalogScreen(
             } else {
                 SamplePuzzles.all.find { it.id == row.id }
             }
-            row.id to (body?.let { ProgressFiles.status(progressDir, it) } ?: ProgressStatus.NotStarted)
+            row.id to (body?.let { ProgressFiles.glance(progressDir, it) } ?: ProgressGlance(ProgressStatus.NotStarted))
         }
     }
     val visibleRows = rows.filter { row ->
-        val progress = progressById[row.id] ?: ProgressStatus.NotStarted
+        val progress = progressById[row.id]?.status ?: ProgressStatus.NotStarted
         (tagFilter.isEmpty() || row.tags.any { it in tagFilter }) &&
             (difficultyFilter < 0 || row.difficulty == difficultyFilter) &&
             (progressFilter == ProgressFilter.All || progressFilter.matches(progress))
@@ -330,16 +333,7 @@ private fun CatalogScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("Variant Sudoku", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = GridInk)
-            OutlinedTextField(
-                value = baseUrl,
-                onValueChange = onBaseUrlChange,
-                label = { Text("Puzzle server") },
-                placeholder = { Text(DEFAULT_CATALOG_BASE_URL) },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onSaveServer) { Text("Save") }
                 TextButton(onClick = onRefresh) { Text("Refresh") }
             }
             status?.let { Text(it, color = GridInk, fontSize = 13.sp) }
@@ -371,6 +365,8 @@ private fun CatalogScreen(
                         selected = progressFilter == filter,
                         onClick = { progressName = filter.name },
                         label = { Text(filter.label) },
+                        colors = progressChipColors(filter),
+                        border = accentChipBorder(progressFilter == filter, progressAccent(filter).ink),
                     )
                 }
             }
@@ -382,10 +378,19 @@ private fun CatalogScreen(
                     label = { Text("Any") },
                 )
                 (1..5).forEach { level ->
+                    val accent = difficultyAccent(level)
+                    val selected = difficultyFilter == level
                     FilterChip(
-                        selected = difficultyFilter == level,
-                        onClick = { difficultyFilter = if (difficultyFilter == level) -1 else level },
-                        label = { Text(level.toString()) },
+                        selected = selected,
+                        onClick = { difficultyFilter = if (selected) -1 else level },
+                        label = { Text("★ $level") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = accent.chip,
+                            labelColor = accent.ink,
+                            selectedContainerColor = accent.ink,
+                            selectedLabelColor = Color.White,
+                        ),
+                        border = accentChipBorder(selected, accent.ink),
                     )
                 }
             }
@@ -395,28 +400,118 @@ private fun CatalogScreen(
                 fontSize = 13.sp,
             )
             visibleRows.forEach { row ->
-                TextButton(
-                    onClick = { onOpen(row) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    val level = row.difficulty?.let { level ->
-                        row.rating?.let { "$level/5 ($it)" } ?: "$level/5"
-                    }
-                    // Completed is the saved mark. It stays after a restart, so it can be
-                    // true while the board on screen is not the finished grid.
-                    val progressLabel = when (progressById[row.id]) {
-                        ProgressStatus.Completed -> "Completed"
-                        ProgressStatus.InProgress -> "In progress"
-                        else -> null
-                    }
-                    val meta = listOfNotNull(row.author, level, progressLabel, row.detail).joinToString(" · ")
-                    val tags = if (row.tags.isEmpty()) "" else " · " + row.tags.joinToString(" ")
-                    Text(row.title + " — " + meta + tags, modifier = Modifier.fillMaxWidth())
-                }
+                CatalogRow(
+                    row = row,
+                    glance = progressById[row.id] ?: ProgressGlance(ProgressStatus.NotStarted),
+                    onOpen = { onOpen(row) },
+                )
             }
         }
     }
 }
+
+@Composable
+private fun CatalogRow(row: LibraryRow, glance: ProgressGlance, onOpen: () -> Unit) {
+    val accent = row.difficulty?.let { difficultyAccent(it) }
+    val progress = progressAccent(glance.status)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = Paper,
+    ) {
+        Row(
+            modifier = Modifier
+                .height(IntrinsicSize.Min)
+                .clickable(onClick = onOpen),
+        ) {
+            Box(
+                Modifier
+                    .width(6.dp)
+                    .fillMaxHeight()
+                    .background(accent?.stripe ?: ProgressNeutral.copy(alpha = 0.28f)),
+            )
+            Column(
+                modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        row.title,
+                        modifier = Modifier.weight(1f),
+                        color = GridInk,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (row.difficulty != null && accent != null) {
+                        Text(
+                            "★ ${row.difficulty}",
+                            color = accent.ink,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            modifier = Modifier
+                                .background(accent.chip, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+                val subtitle = listOfNotNull(row.author, row.rating?.takeIf { it.isNotBlank() })
+                if (subtitle.isNotEmpty()) {
+                    Text(subtitle.joinToString(" · "), color = GridInk.copy(alpha = 0.75f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (row.tags.isNotEmpty()) {
+                    Text(row.tags.joinToString(" "), color = GridInk.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                // Completed stays after a restart, so the check can outlive the finished grid.
+                // The clock is the stored elapsed time, and a restart leaves that at zero.
+                val time = glance.elapsedMillis.takeIf { it > 0 && glance.status != ProgressStatus.NotStarted }?.let { formatElapsed(it) }
+                val (mark, label) = when (glance.status) {
+                    ProgressStatus.Completed -> "✓" to "Solved"
+                    ProgressStatus.InProgress -> "●" to "In progress"
+                    ProgressStatus.NotStarted -> "○" to "Not started"
+                }
+                Text(
+                    listOfNotNull(mark, label, time).joinToString(" "),
+                    color = progress.ink,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .background(progress.chip, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+                Text(row.detail, color = GridInk.copy(alpha = 0.55f), fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+private fun progressAccent(status: ProgressStatus): Accent = when (status) {
+    ProgressStatus.Completed -> Accent(Ink, SolvedWash, Ink)
+    ProgressStatus.InProgress -> Accent(ProgressAmber, ProgressAmberWash, ProgressAmber)
+    ProgressStatus.NotStarted -> Accent(ProgressNeutral, ProgressNeutralWash, ProgressNeutral)
+}
+
+private fun progressAccent(filter: ProgressFilter): Accent = when (filter) {
+    ProgressFilter.Completed -> progressAccent(ProgressStatus.Completed)
+    ProgressFilter.InProgress -> progressAccent(ProgressStatus.InProgress)
+    ProgressFilter.NotStarted, ProgressFilter.All -> progressAccent(ProgressStatus.NotStarted)
+}
+
+@Composable
+private fun progressChipColors(filter: ProgressFilter) = FilterChipDefaults.filterChipColors(
+    containerColor = progressAccent(filter).chip,
+    labelColor = progressAccent(filter).ink,
+    selectedContainerColor = progressAccent(filter).ink,
+    selectedLabelColor = Color.White,
+)
+
+@Composable
+private fun accentChipBorder(selected: Boolean, ink: Color) = FilterChipDefaults.filterChipBorder(
+    enabled = true,
+    selected = selected,
+    borderColor = ink.copy(alpha = 0.35f),
+    selectedBorderColor = ink,
+)
 
 @Composable
 private fun PuzzleRoute(

@@ -55,6 +55,9 @@ class ProgressTest {
         assertNull(ProgressFiles.read(dir, republished))
         assertEquals(ProgressStatus.NotStarted, ProgressFiles.status(dir, republished))
         assertEquals(ProgressStatus.InProgress, ProgressFiles.status(dir, puzzle))
+        val glance = ProgressFiles.glance(dir, puzzle, nowEpochMillis = 10_000)
+        assertEquals(ProgressStatus.InProgress, glance.status)
+        assertEquals(3_000, glance.elapsedMillis)
     }
 
     @Test

@@ -30,6 +30,12 @@ enum class ProgressStatus {
     Completed,
 }
 
+/** What the catalog list needs from a saved session: the sticky state, and the clock if one was stored. */
+data class ProgressGlance(
+    val status: ProgressStatus,
+    val elapsedMillis: Long = 0,
+)
+
 /** SHA-256 of the fields that define the solve, not the title or rules prose. */
 fun Puzzle.contentHash(): String {
     val canonical = buildString {
@@ -108,13 +114,16 @@ fun PlayState.hasWork(puzzle: Puzzle): Boolean {
 }
 
 object ProgressFiles {
-    fun status(directory: File, puzzle: Puzzle): ProgressStatus {
-        val saved = read(directory, puzzle) ?: return ProgressStatus.NotStarted
-        return when {
+    fun status(directory: File, puzzle: Puzzle): ProgressStatus = glance(directory, puzzle).status
+
+    fun glance(directory: File, puzzle: Puzzle, nowEpochMillis: Long = System.currentTimeMillis()): ProgressGlance {
+        val saved = read(directory, puzzle) ?: return ProgressGlance(ProgressStatus.NotStarted)
+        val status = when {
             saved.completed -> ProgressStatus.Completed
             saved.inProgress -> ProgressStatus.InProgress
             else -> ProgressStatus.NotStarted
         }
+        return ProgressGlance(status, saved.state.displayedElapsed(nowEpochMillis))
     }
 
     fun read(directory: File, puzzle: Puzzle): SavedProgress? {

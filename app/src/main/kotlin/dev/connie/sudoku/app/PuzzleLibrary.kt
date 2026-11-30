@@ -6,7 +6,6 @@ import dev.connie.sudoku.catalog.DEFAULT_CATALOG_BASE_URL
 import dev.connie.sudoku.catalog.catalogIndexUrl
 import dev.connie.sudoku.catalog.catalogPuzzleUrl
 import dev.connie.sudoku.catalog.isCatalogId
-import dev.connie.sudoku.catalog.normalizeCatalogBase
 import dev.connie.sudoku.io.PuzzleJson
 import dev.connie.sudoku.model.Puzzle
 import dev.connie.sudoku.samples.SamplePuzzles
@@ -20,18 +19,20 @@ data class LoadedPuzzleFile(
 )
 
 /**
- * Read-only client for a static catalog, plus the on-device copy used when the
- * home server is unreachable. Bundled samples are the last fallback.
+ * Read-only client for the home catalog, plus the on-device copy used when that
+ * server is unreachable. Bundled samples are the last fallback.
+ *
+ * The host is fixed. An older build stored a user override under [PREFS]; that
+ * value is removed so it cannot keep pointing at a different server.
  */
 class PuzzleLibrary(context: Context) {
-    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val root = File(context.filesDir, "catalog")
 
-    fun baseUrl(): String = prefs.getString(KEY_BASE, DEFAULT_CATALOG_BASE_URL) ?: DEFAULT_CATALOG_BASE_URL
-
-    fun setBaseUrl(raw: String) {
-        prefs.edit().putString(KEY_BASE, normalizeCatalogBase(raw)).apply()
+    init {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_BASE).apply()
     }
+
+    fun baseUrl(): String = DEFAULT_CATALOG_BASE_URL
 
     fun cachedIndex(): CatalogIndex? {
         val file = File(root, "index.json")
@@ -42,9 +43,7 @@ class PuzzleLibrary(context: Context) {
     fun isCached(id: String): Boolean = isCatalogId(id) && File(root, "puzzles/$id.json").isFile
 
     fun refreshIndex(): CatalogIndex {
-        val base = baseUrl()
-        if (base.isBlank()) error("Set a puzzle server address first.")
-        val body = httpGet(catalogIndexUrl(base))
+        val body = httpGet(catalogIndexUrl(baseUrl()))
         val index = PuzzleJson.json.decodeFromString(CatalogIndex.serializer(), body)
         root.mkdirs()
         File(root, "index.json").writeText(body)
@@ -55,10 +54,9 @@ class PuzzleLibrary(context: Context) {
      * Prefer a fresh download, then the saved copy, then a bundled sample with the same id.
      */
     fun loadPuzzle(id: String): LoadedPuzzleFile {
-        val base = baseUrl()
-        if (base.isNotBlank() && isCatalogId(id)) {
+        if (isCatalogId(id)) {
             try {
-                val body = httpGet(catalogPuzzleUrl(base, id))
+                val body = httpGet(catalogPuzzleUrl(baseUrl(), id))
                 val puzzle = PuzzleJson.decode(body)
                 if (puzzle.id != id) error("Server puzzle id is '${puzzle.id}', expected '$id'.")
                 val puzzles = File(root, "puzzles")

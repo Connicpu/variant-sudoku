@@ -1,0 +1,130 @@
+package dev.connie.sudoku.progress
+
+import dev.connie.sudoku.engine.LoadedPuzzle
+import dev.connie.sudoku.io.PuzzleJson
+import dev.connie.sudoku.model.ConstraintSpec
+import dev.connie.sudoku.model.EMPTY
+import dev.connie.sudoku.model.Puzzle
+import dev.connie.sudoku.state.PlayState
+import kotlinx.serialization.Serializable
+import java.io.File
+import java.security.MessageDigest
+
+/**
+ * Local solve progress for one puzzle body. [contentHash] is part of the file
+ * name so a republished puzzle cannot reopen a session from different givens,
+ * rules, fog, or solution.
+ */
+@Serializable
+data class SavedProgress(
+    val puzzleId: String,
+    val contentHash: String,
+    val completed: Boolean = false,
+    val inProgress: Boolean = false,
+    val state: PlayState,
+)
+
+enum class ProgressStatus {
+    NotStarted,
+    InProgress,
+    Completed,
+}
+
+/** SHA-256 of the fields that define the solve, not the title or rules prose. */
+fun Puzzle.contentHash(): String {
+    val canonical = buildString {
+        append(rows).append('x').append(cols).append('\n')
+        append(digits.joinToString(",")).append('\n')
+        append(boxRows ?: "").append('x').append(boxCols ?: "").append('\n')
+        append(regions.orEmpty().joinToString(";") { it.joinToString(",") }).append('\n')
+        append(givens.entries.sortedBy { it.key }.joinToString(";") { "${it.key}=${it.value}" }).append('\n')
+        append(solution?.joinToString(",") ?: "").append('\n')
+        append(fog?.lights?.sorted()?.joinToString(",") ?: "").append('\n')
+        constraints.forEach { append(PuzzleJson.json.encodeToString(ConstraintSpec.serializer(), it)).append('\n') }
+    }
+    val digest = MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
+    return digest.joinToString("") { "%02x".format(it) }
+}
+
+/** Every cell is filled and the rules accept the grid. */
+fun PlayState.isSolved(loaded: LoadedPuzzle): Boolean {
+    if (values.size != loaded.grid.cellCount || values.any { it == EMPTY }) return false
+    return loaded.validate(valueArray()).isEmpty()
+}
+
+/**
+ * Freeze the on-screen elapsed time and clear the anchor so time the app spends
+ * closed is not counted. [PlayState.timerRunning] is kept so a resume can continue.
+ */
+fun PlayState.frozenForStorage(nowEpochMillis: Long): PlayState = copy(
+    elapsedMillis = displayedElapsed(nowEpochMillis),
+    timerAnchorEpochMillis = null,
+)
+
+/** Continue a timer that was running when the session was saved. */
+fun PlayState.resumeClock(nowEpochMillis: Long): PlayState =
+    if (timerRunning) copy(timerAnchorEpochMillis = nowEpochMillis) else this
+
+fun PlayState.hasWork(puzzle: Puzzle): Boolean {
+    val fresh = PlayState.start(puzzle)
+    return values != fresh.values ||
+        cornerMarks != fresh.cornerMarks ||
+        centerMarks != fresh.centerMarks ||
+        colors != fresh.colors ||
+        revealed != fresh.revealed ||
+        undo.isNotEmpty() ||
+        redo.isNotEmpty() ||
+        elapsedMillis > 0
+}
+
+object ProgressFiles {
+    fun status(directory: File, puzzle: Puzzle): ProgressStatus {
+        val saved = read(directory, puzzle) ?: return ProgressStatus.NotStarted
+        return when {
+            saved.completed -> ProgressStatus.Completed
+            saved.inProgress -> ProgressStatus.InProgress
+            else -> ProgressStatus.NotStarted
+        }
+    }
+
+    fun read(directory: File, puzzle: Puzzle): SavedProgress? {
+        val file = fileFor(directory, puzzle)
+        if (!file.isFile) return null
+        val saved = runCatching {
+            PuzzleJson.json.decodeFromString(SavedProgress.serializer(), file.readText())
+        }.getOrNull() ?: return null
+        if (saved.puzzleId != puzzle.id || saved.contentHash != puzzle.contentHash()) return null
+        if (saved.state.puzzleId != puzzle.id) return null
+        return saved
+    }
+
+    /**
+     * Writes the session. Completion sticks for this content hash: finishing once
+     * keeps the puzzle completed even if the board is later cleared.
+     */
+    fun write(directory: File, puzzle: Puzzle, state: PlayState, solvedNow: Boolean) {
+        val hash = puzzle.contentHash()
+        val previous = read(directory, puzzle)
+        val completed = solvedNow || previous?.completed == true
+        val inProgress = !completed && state.hasWork(puzzle)
+        val saved = SavedProgress(
+            puzzleId = puzzle.id,
+            contentHash = hash,
+            completed = completed,
+            inProgress = inProgress,
+            state = state.copy(puzzleId = puzzle.id),
+        )
+        directory.mkdirs()
+        fileFor(directory, puzzle).writeText(PuzzleJson.json.encodeToString(SavedProgress.serializer(), saved) + "\n")
+    }
+
+    fun restart(directory: File, puzzle: Puzzle, fresh: PlayState): PlayState {
+        write(directory, puzzle, fresh.frozenForStorage(fresh.timerAnchorEpochMillis ?: 0L), solvedNow = false)
+        return fresh
+    }
+
+    private fun fileFor(directory: File, puzzle: Puzzle): File {
+        val safeId = puzzle.id.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        return File(directory, "${safeId}__${puzzle.contentHash()}.json")
+    }
+}

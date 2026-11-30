@@ -35,6 +35,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,8 +57,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.connie.sudoku.catalog.DEFAULT_CATALOG_BASE_URL
 import dev.connie.sudoku.engine.LoadedPuzzle
+import dev.connie.sudoku.progress.ProgressFiles
+import dev.connie.sudoku.progress.ProgressStatus
+import dev.connie.sudoku.progress.contentHash
+import dev.connie.sudoku.progress.frozenForStorage
+import dev.connie.sudoku.progress.isSolved
+import dev.connie.sudoku.progress.resumeClock
 import dev.connie.sudoku.engine.load
-import dev.connie.sudoku.io.PuzzleJson
 import dev.connie.sudoku.model.ArrowFeature
 import dev.connie.sudoku.model.CageFeature
 import dev.connie.sudoku.model.CellMarkFeature
@@ -110,10 +116,11 @@ private fun PlayScreen() {
     val context = LocalContext.current
     val library = remember { PuzzleLibrary(context) }
     val scope = rememberCoroutineScope()
+    val progressDir = remember { File(context.filesDir, "progress") }
     var puzzle by remember { mutableStateOf(dev.connie.sudoku.samples.SamplePuzzles.all.first()) }
-    var loaded by remember(puzzle.id) { mutableStateOf(puzzle.load()) }
-    var play by remember(puzzle.id) {
-        mutableStateOf(readSession(context.filesDir, puzzle) ?: PlayState.start(puzzle, System.currentTimeMillis()))
+    var loaded by remember(puzzle.id, puzzle.contentHash()) { mutableStateOf(puzzle.load()) }
+    var play by remember(puzzle.id, puzzle.contentHash()) {
+        mutableStateOf(restoredPlay(progressDir, puzzle))
     }
     var selected by remember(puzzle.id) { mutableStateOf<CellRef?>(null) }
     var mode by remember { mutableStateOf(InputMode.Digit) }
@@ -124,12 +131,14 @@ private fun PlayScreen() {
     var refreshing by remember { mutableStateOf(false) }
     var tagFilter by remember { mutableStateOf(setOf<String>()) }
     var difficultyFilter by remember { mutableStateOf<Int?>(null) }
+    var progressFilter by remember { mutableStateOf(ProgressFilter.All) }
+    var progressTick by remember { mutableIntStateOf(0) }
     val rows = libraryRows(catalog, catalog?.puzzles.orEmpty().map { it.id }.filter { library.isCached(it) }.toSet())
 
     fun openPuzzle(next: Puzzle) {
         puzzle = next
         loaded = next.load()
-        play = readSession(context.filesDir, next) ?: PlayState.start(next, System.currentTimeMillis())
+        play = restoredPlay(progressDir, next)
         selected = null
         now = System.currentTimeMillis()
     }
@@ -165,9 +174,26 @@ private fun PlayScreen() {
             now = System.currentTimeMillis()
         }
     }
-    LaunchedEffect(play.values, play.cornerMarks, play.centerMarks, play.colors, play.undo.size, play.elapsedMillis) {
-        val file = sessionFile(context.filesDir, puzzle.id)
-        file.writeText(PuzzleJson.encode(play.copy(elapsedMillis = play.displayedElapsed(System.currentTimeMillis()), timerAnchorEpochMillis = if (play.timerRunning) System.currentTimeMillis() else null)))
+    LaunchedEffect(
+        puzzle.contentHash(),
+        play.values,
+        play.cornerMarks,
+        play.centerMarks,
+        play.colors,
+        play.revealed,
+        play.undo,
+        play.redo,
+        play.elapsedMillis,
+        play.timerRunning,
+    ) {
+        val savedAt = System.currentTimeMillis()
+        ProgressFiles.write(
+            progressDir,
+            puzzle,
+            play.frozenForStorage(savedAt),
+            solvedNow = play.isSolved(loaded),
+        )
+        progressTick++
     }
 
     val conflicts = remember(play.values, puzzle.id) {
@@ -226,6 +252,23 @@ private fun PlayScreen() {
                 }
             }
         }
+        Text("Progress", color = GridInk, fontWeight = FontWeight.Medium)
+        val progressById = remember(progressTick, rows.map { it.id }) {
+            rows.associate { row ->
+                val body = library.storedPuzzle(row.id)
+                    ?: dev.connie.sudoku.samples.SamplePuzzles.all.find { it.id == row.id }
+                row.id to (body?.let { ProgressFiles.status(progressDir, it) } ?: ProgressStatus.NotStarted)
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ProgressFilter.entries.forEach { filter ->
+                FilterChip(
+                    selected = progressFilter == filter,
+                    onClick = { progressFilter = filter },
+                    label = { Text(filter.label) },
+                )
+            }
+        }
         Text("Difficulty", color = GridInk, fontWeight = FontWeight.Medium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
@@ -242,8 +285,10 @@ private fun PlayScreen() {
             }
         }
         val visibleRows = rows.filter { row ->
+            val progress = progressById[row.id] ?: ProgressStatus.NotStarted
             (tagFilter.isEmpty() || row.tags.any { it in tagFilter }) &&
-                (difficultyFilter == null || row.difficulty == difficultyFilter)
+                (difficultyFilter == null || row.difficulty == difficultyFilter) &&
+                (progressFilter == ProgressFilter.All || progressFilter.matches(progress))
         }
         Text(
             "${visibleRows.size} of ${rows.size}",
@@ -276,7 +321,12 @@ private fun PlayScreen() {
                 val level = row.difficulty?.let { level ->
                 row.rating?.let { "$level/5 ($it)" } ?: "$level/5"
             }
-            val meta = listOfNotNull(row.author, level, row.detail).joinToString(" · ")
+            val progressLabel = when (progressById[row.id]) {
+                ProgressStatus.Completed -> "Completed"
+                ProgressStatus.InProgress -> "In progress"
+                else -> null
+            }
+            val meta = listOfNotNull(row.author, level, progressLabel, row.detail).joinToString(" · ")
                 val tags = if (row.tags.isEmpty()) "" else " · " + row.tags.joinToString(" ")
                 Text((if (selectedRow) "● " else "") + row.title + " — " + meta + tags)
             }
@@ -352,8 +402,9 @@ private fun PlayScreen() {
             }
         }
         TextButton(onClick = {
-            play = PlayState.start(puzzle, System.currentTimeMillis())
-            sessionFile(context.filesDir, puzzle.id).delete()
+            val fresh = PlayState.start(puzzle, System.currentTimeMillis())
+            play = ProgressFiles.restart(progressDir, puzzle, fresh)
+            progressTick++
         }) { Text("Restart puzzle") }
     }
     }
@@ -656,10 +707,23 @@ private fun formatElapsed(millis: Long): String {
     return "%d:%02d".format(seconds / 60, seconds % 60)
 }
 
-private fun sessionFile(dir: File, id: String) = File(dir, "session-$id.json")
+private fun restoredPlay(directory: File, puzzle: Puzzle): PlayState {
+    val now = System.currentTimeMillis()
+    val saved = ProgressFiles.read(directory, puzzle)?.state
+    return saved?.resumeClock(now) ?: PlayState.start(puzzle, now)
+}
 
-private fun readSession(dir: File, puzzle: Puzzle): PlayState? {
-    val file = sessionFile(dir, puzzle.id)
-    if (!file.exists()) return null
-    return runCatching { PuzzleJson.decodeState(file.readText()) }.getOrNull()?.takeIf { it.puzzleId == puzzle.id }
+private enum class ProgressFilter(val label: String) {
+    All("All"),
+    InProgress("In progress"),
+    Completed("Completed"),
+    NotStarted("Not started"),
+    ;
+
+    fun matches(status: ProgressStatus): Boolean = when (this) {
+        All -> true
+        InProgress -> status == ProgressStatus.InProgress
+        Completed -> status == ProgressStatus.Completed
+        NotStarted -> status == ProgressStatus.NotStarted
+    }
 }

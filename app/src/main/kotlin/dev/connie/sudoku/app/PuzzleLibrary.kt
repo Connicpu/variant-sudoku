@@ -80,6 +80,8 @@ class PuzzleLibrary(context: Context) {
         error("Puzzle '$id' is not on this phone.")
     }
 
+    fun storedPuzzle(id: String): Puzzle? = cachedPuzzle(id)
+
     private fun cachedPuzzle(id: String): Puzzle? {
         if (!isCatalogId(id)) return null
         val file = File(root, "puzzles/$id.json")

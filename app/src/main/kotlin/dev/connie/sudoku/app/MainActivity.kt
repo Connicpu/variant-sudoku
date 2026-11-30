@@ -30,39 +30,47 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.navigation.NavType
+import androidx.navigation.createGraph
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import dev.connie.sudoku.catalog.CatalogIndex
 import dev.connie.sudoku.catalog.DEFAULT_CATALOG_BASE_URL
 import dev.connie.sudoku.engine.LoadedPuzzle
-import dev.connie.sudoku.progress.ProgressFiles
-import dev.connie.sudoku.progress.ProgressStatus
-import dev.connie.sudoku.progress.contentHash
-import dev.connie.sudoku.progress.frozenForStorage
-import dev.connie.sudoku.progress.isSolved
-import dev.connie.sudoku.progress.resumeClock
 import dev.connie.sudoku.engine.load
 import dev.connie.sudoku.model.ArrowFeature
 import dev.connie.sudoku.model.CageFeature
@@ -78,6 +86,13 @@ import dev.connie.sudoku.model.OutsideFeature
 import dev.connie.sudoku.model.Puzzle
 import dev.connie.sudoku.model.RawFeature
 import dev.connie.sudoku.model.ShapeFeature
+import dev.connie.sudoku.progress.ProgressFiles
+import dev.connie.sudoku.progress.ProgressStatus
+import dev.connie.sudoku.progress.contentHash
+import dev.connie.sudoku.progress.frozenForStorage
+import dev.connie.sudoku.progress.isSolved
+import dev.connie.sudoku.progress.resumeClock
+import dev.connie.sudoku.samples.SamplePuzzles
 import dev.connie.sudoku.state.PlayState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -87,6 +102,7 @@ import java.io.File
 import kotlin.math.ceil
 import kotlin.math.min
 import kotlin.math.sqrt
+import kotlin.random.Random
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -94,7 +110,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = Ink, secondary = Ink)) {
                 Surface(modifier = Modifier.fillMaxSize(), color = Paper) {
-                    PlayScreen()
+                    SudokuApp()
                 }
             }
         }
@@ -111,64 +127,331 @@ private enum class InputMode { Digit, Corner, Center, Color }
 
 private val PlayerColors = listOf("#F4D35E", "#EE964B", "#F95738", "#8AC926", "#1982C4", "#6A4C93")
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+private const val CatalogRoute = "catalog"
+private const val PuzzleRoute = "puzzle/{puzzleId}/{onServer}"
+
+/**
+ * Held outside the navigation graph on purpose. Rebuilding that graph drops the
+ * back stack, which would throw the solver off a puzzle on every save.
+ */
+private class ShellState(baseUrl: String, catalog: CatalogIndex?) {
+    var baseUrl by mutableStateOf(baseUrl)
+    var catalog by mutableStateOf(catalog)
+    var status by mutableStateOf<String?>(null)
+    var refreshing by mutableStateOf(false)
+    var progressRevision by mutableIntStateOf(0)
+}
+
 @Composable
-private fun PlayScreen() {
+private fun SudokuApp() {
     val context = LocalContext.current
     val library = remember { PuzzleLibrary(context) }
     val scope = rememberCoroutineScope()
     val progressDir = remember { File(context.filesDir, "progress") }
-    var puzzle by remember { mutableStateOf(dev.connie.sudoku.samples.SamplePuzzles.all.first()) }
-    var loaded by remember(puzzle.id, puzzle.contentHash()) { mutableStateOf(puzzle.load()) }
-    var play by remember(puzzle.id, puzzle.contentHash()) {
-        mutableStateOf(restoredPlay(progressDir, puzzle))
-    }
-    var selected by remember(puzzle.id) { mutableStateOf<CellRef?>(null) }
-    var mode by remember { mutableStateOf(InputMode.Digit) }
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var baseUrl by remember { mutableStateOf(library.baseUrl()) }
-    var catalog by remember { mutableStateOf(library.cachedIndex()) }
-    var status by remember { mutableStateOf<String?>(null) }
-    var refreshing by remember { mutableStateOf(false) }
-    var tagFilter by remember { mutableStateOf(setOf<String>()) }
-    var difficultyFilter by remember { mutableStateOf<Int?>(null) }
-    var progressFilter by remember { mutableStateOf(ProgressFilter.All) }
-    var progressTick by remember { mutableIntStateOf(0) }
-    val rows = libraryRows(catalog, catalog?.puzzles.orEmpty().map { it.id }.filter { library.isCached(it) }.toSet())
-
-    fun openPuzzle(next: Puzzle) {
-        puzzle = next
-        loaded = next.load()
-        play = restoredPlay(progressDir, next)
-        selected = null
-        now = System.currentTimeMillis()
-    }
+    val nav = rememberNavController()
+    val shell = remember { ShellState(library.baseUrl(), library.cachedIndex()) }
 
     fun refreshCatalog() {
-        library.setBaseUrl(baseUrl)
-        baseUrl = library.baseUrl()
-        if (baseUrl.isBlank()) {
-            status = "Set a puzzle server address first."
+        library.setBaseUrl(shell.baseUrl)
+        shell.baseUrl = library.baseUrl()
+        if (shell.baseUrl.isBlank()) {
+            shell.status = "Set a puzzle server address first."
             return
         }
         scope.launch {
-            refreshing = true
+            shell.refreshing = true
             try {
                 val fresh = withContext(Dispatchers.IO) { library.refreshIndex() }
-                catalog = fresh
-                status = "Catalog has ${fresh.puzzles.size} puzzle${if (fresh.puzzles.size == 1) "" else "s"}."
+                shell.catalog = fresh
+                shell.status = "Catalog has ${fresh.puzzles.size} puzzle${if (fresh.puzzles.size == 1) "" else "s"}."
             } catch (error: Exception) {
-                status = error.message ?: "Could not refresh the catalog."
+                shell.status = error.message ?: "Could not refresh the catalog."
             } finally {
-                refreshing = false
+                shell.refreshing = false
             }
         }
+    }
+
+    fun saveServer() {
+        library.setBaseUrl(shell.baseUrl)
+        shell.baseUrl = library.baseUrl()
+        shell.status = if (shell.baseUrl.isBlank()) "Server address cleared." else "Saved ${shell.baseUrl}"
     }
 
     LaunchedEffect(Unit) {
         if (library.baseUrl().isNotBlank()) refreshCatalog()
     }
 
+    // Built once. A new graph on a later composition clears the back stack.
+    val graph = remember(nav) {
+        nav.createGraph(startDestination = CatalogRoute) {
+            composable(CatalogRoute) {
+                CatalogScreen(
+                    library = library,
+                    progressDir = progressDir,
+                    catalog = shell.catalog,
+                    baseUrl = shell.baseUrl,
+                    onBaseUrlChange = { shell.baseUrl = it },
+                    status = shell.status,
+                    refreshing = shell.refreshing,
+                    progressRevision = shell.progressRevision,
+                    onRefresh = { refreshCatalog() },
+                    onSaveServer = { saveServer() },
+                    onOpen = { row ->
+                        nav.navigate("puzzle/${row.id}/${if (row.onServer) 1 else 0}") {
+                            launchSingleTop = true
+                        }
+                    },
+                )
+            }
+            composable(
+                route = PuzzleRoute,
+                arguments = listOf(
+                    navArgument("puzzleId") { type = NavType.StringType },
+                    navArgument("onServer") { type = NavType.IntType },
+                ),
+            ) { entry ->
+                PuzzleRoute(
+                    puzzleId = entry.arguments?.getString("puzzleId").orEmpty(),
+                    onServer = entry.arguments?.getInt("onServer") == 1,
+                    library = library,
+                    progressDir = progressDir,
+                    onProgressSaved = { shell.progressRevision++ },
+                    onBack = { nav.popBackStack() },
+                )
+            }
+        }
+    }
+    NavHost(navController = nav, graph = graph, modifier = Modifier.fillMaxSize())
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun CatalogScreen(
+    library: PuzzleLibrary,
+    progressDir: File,
+    catalog: CatalogIndex?,
+    baseUrl: String,
+    onBaseUrlChange: (String) -> Unit,
+    status: String?,
+    refreshing: Boolean,
+    progressRevision: Int,
+    onRefresh: () -> Unit,
+    onSaveServer: () -> Unit,
+    onOpen: (LibraryRow) -> Unit,
+) {
+    var tagText by rememberSaveable { mutableStateOf("") }
+    var difficultyFilter by rememberSaveable { mutableStateOf(-1) }
+    var progressName by rememberSaveable { mutableStateOf(ProgressFilter.All.name) }
+    val tagFilter = remember(tagText) { tagText.split('\n').filter { it.isNotEmpty() }.toSet() }
+    val progressFilter = ProgressFilter.valueOf(progressName)
+    val scroll = rememberScrollState()
+    val rows = libraryRows(
+        catalog,
+        catalog?.puzzles.orEmpty().map { it.id }.filter { library.isCached(it) }.toSet(),
+    )
+    // The mark is stored with the puzzle body that row actually opens. A bundled row
+    // must not inherit a stale server file that happens to share its id.
+    val progressById = remember(progressRevision, rows.map { it.id to it.onServer }) {
+        rows.associate { row ->
+            val body = if (row.onServer) {
+                library.storedPuzzle(row.id) ?: SamplePuzzles.all.find { it.id == row.id }
+            } else {
+                SamplePuzzles.all.find { it.id == row.id }
+            }
+            row.id to (body?.let { ProgressFiles.status(progressDir, it) } ?: ProgressStatus.NotStarted)
+        }
+    }
+    val visibleRows = rows.filter { row ->
+        val progress = progressById[row.id] ?: ProgressStatus.NotStarted
+        (tagFilter.isEmpty() || row.tags.any { it in tagFilter }) &&
+            (difficultyFilter < 0 || row.difficulty == difficultyFilter) &&
+            (progressFilter == ProgressFilter.All || progressFilter.matches(progress))
+    }
+    val availableTags = rows.flatMap { it.tags }.distinct().sorted()
+
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scroll)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Variant Sudoku", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = GridInk)
+            OutlinedTextField(
+                value = baseUrl,
+                onValueChange = onBaseUrlChange,
+                label = { Text("Puzzle server") },
+                placeholder = { Text(DEFAULT_CATALOG_BASE_URL) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onSaveServer) { Text("Save") }
+                TextButton(onClick = onRefresh) { Text("Refresh") }
+            }
+            status?.let { Text(it, color = GridInk, fontSize = 13.sp) }
+            if (availableTags.isNotEmpty()) {
+                Text("Variant", color = GridInk, fontWeight = FontWeight.Medium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = tagFilter.isEmpty(),
+                        onClick = { tagText = "" },
+                        label = { Text("All") },
+                    )
+                    availableTags.forEach { tag ->
+                        FilterChip(
+                            selected = tag in tagFilter,
+                            onClick = {
+                                val next = tagFilter.toMutableSet()
+                                if (!next.add(tag)) next.remove(tag)
+                                tagText = next.sorted().joinToString("\n")
+                            },
+                            label = { Text(tag) },
+                        )
+                    }
+                }
+            }
+            Text("Progress", color = GridInk, fontWeight = FontWeight.Medium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ProgressFilter.entries.forEach { filter ->
+                    FilterChip(
+                        selected = progressFilter == filter,
+                        onClick = { progressName = filter.name },
+                        label = { Text(filter.label) },
+                    )
+                }
+            }
+            Text("Difficulty", color = GridInk, fontWeight = FontWeight.Medium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = difficultyFilter < 0,
+                    onClick = { difficultyFilter = -1 },
+                    label = { Text("Any") },
+                )
+                (1..5).forEach { level ->
+                    FilterChip(
+                        selected = difficultyFilter == level,
+                        onClick = { difficultyFilter = if (difficultyFilter == level) -1 else level },
+                        label = { Text(level.toString()) },
+                    )
+                }
+            }
+            Text(
+                "${visibleRows.size} of ${rows.size}",
+                color = GridInk.copy(alpha = 0.7f),
+                fontSize = 13.sp,
+            )
+            visibleRows.forEach { row ->
+                TextButton(
+                    onClick = { onOpen(row) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    val level = row.difficulty?.let { level ->
+                        row.rating?.let { "$level/5 ($it)" } ?: "$level/5"
+                    }
+                    // Completed is the saved mark. It stays after a restart, so it can be
+                    // true while the board on screen is not the finished grid.
+                    val progressLabel = when (progressById[row.id]) {
+                        ProgressStatus.Completed -> "Completed"
+                        ProgressStatus.InProgress -> "In progress"
+                        else -> null
+                    }
+                    val meta = listOfNotNull(row.author, level, progressLabel, row.detail).joinToString(" · ")
+                    val tags = if (row.tags.isEmpty()) "" else " · " + row.tags.joinToString(" ")
+                    Text(row.title + " — " + meta + tags, modifier = Modifier.fillMaxWidth())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PuzzleRoute(
+    puzzleId: String,
+    onServer: Boolean,
+    library: PuzzleLibrary,
+    progressDir: File,
+    onProgressSaved: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val bundled = if (onServer) null else SamplePuzzles.all.firstOrNull { it.id == puzzleId }
+    var puzzle by remember(puzzleId, onServer) { mutableStateOf(bundled) }
+    var warning by remember(puzzleId, onServer) { mutableStateOf<String?>(null) }
+    var failed by remember(puzzleId, onServer) {
+        mutableStateOf(if (!onServer && bundled == null) "Puzzle '$puzzleId' is not on this phone." else null)
+    }
+    LaunchedEffect(puzzleId, onServer) {
+        if (!onServer) return@LaunchedEffect
+        try {
+            val outcome = withContext(Dispatchers.IO) { library.loadPuzzle(puzzleId) }
+            puzzle = outcome.puzzle
+            warning = outcome.warning
+        } catch (error: Exception) {
+            failed = error.message ?: "Could not open $puzzleId."
+        }
+    }
+    val ready = puzzle
+    if (ready == null) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            PuzzleTopBar(title = "Variant Sudoku", onBack = onBack)
+            Text(
+                failed ?: "Loading…",
+                modifier = Modifier.padding(16.dp),
+                color = if (failed == null) GridInk else Color(0xFF9C3B2E),
+            )
+        }
+    } else {
+        PuzzleScreen(
+            puzzle = ready,
+            warning = warning,
+            progressDir = progressDir,
+            onProgressSaved = onProgressSaved,
+            onBack = onBack,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PuzzleScreen(
+    puzzle: Puzzle,
+    warning: String?,
+    progressDir: File,
+    onProgressSaved: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val loaded = remember(puzzle.id, puzzle.contentHash()) { puzzle.load() }
+    var play by remember(puzzle.id, puzzle.contentHash()) { mutableStateOf(restoredPlay(progressDir, puzzle)) }
+    var selected by remember(puzzle.id) { mutableStateOf<CellRef?>(null) }
+    var mode by remember { mutableStateOf(InputMode.Digit) }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var dismissSolved by rememberSaveable(puzzle.id) { mutableStateOf(false) }
+    // validate() stays empty on a legal but unfinished grid, so "No conflicts" is not a
+    // win. The previous screen stored isSolved and then ignored it, which left the clock running.
+    val solved = remember(play.values, puzzle.id) { play.isSolved(loaded) }
+    val conflicts = remember(play.values, puzzle.id) {
+        loaded.validate(play.valueArray()).flatMap { it.cells }.toSet()
+    }
+    val latestPlay by rememberUpdatedState(play)
+    val latestLoaded by rememberUpdatedState(loaded)
+    val latestPuzzle by rememberUpdatedState(puzzle)
+    val reportSaved by rememberUpdatedState(onProgressSaved)
+
+    LaunchedEffect(solved, play.timerRunning) {
+        if (solved && play.timerRunning) {
+            val at = System.currentTimeMillis()
+            play = play.pauseTimer(at)
+            now = at
+        } else if (!solved) {
+            dismissSolved = false
+        }
+    }
     LaunchedEffect(play.timerRunning, puzzle.id) {
         while (play.timerRunning) {
             delay(250)
@@ -194,220 +477,266 @@ private fun PlayScreen() {
             play.frozenForStorage(savedAt),
             solvedNow = play.isSolved(loaded),
         )
-        progressTick++
+        reportSaved()
     }
-
-    val conflicts = remember(play.values, puzzle.id) {
-        loaded.validate(play.valueArray()).flatMap { it.cells }.toSet()
-    }
-
-    PullToRefreshBox(
-        isRefreshing = refreshing,
-        onRefresh = { refreshCatalog() },
-        modifier = Modifier.fillMaxSize(),
-    ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text("Variant Sudoku", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = GridInk)
-        Text(puzzle.title, style = MaterialTheme.typography.titleMedium, color = Ink)
-        puzzle.author?.let { Text(it, color = GridInk.copy(alpha = 0.7f)) }
-        OutlinedTextField(
-            value = baseUrl,
-            onValueChange = { baseUrl = it },
-            label = { Text("Puzzle server") },
-            placeholder = { Text(DEFAULT_CATALOG_BASE_URL) },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = {
-                library.setBaseUrl(baseUrl)
-                baseUrl = library.baseUrl()
-                status = if (baseUrl.isBlank()) "Server address cleared." else "Saved $baseUrl"
-            }) { Text("Save") }
-            TextButton(onClick = { refreshCatalog() }) { Text("Refresh") }
-        }
-        status?.let { Text(it, color = GridInk, fontSize = 13.sp) }
-        val availableTags = rows.flatMap { it.tags }.distinct().sorted()
-        if (availableTags.isNotEmpty()) {
-            Text("Variant", color = GridInk, fontWeight = FontWeight.Medium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = tagFilter.isEmpty(),
-                    onClick = { tagFilter = emptySet() },
-                    label = { Text("All") },
-                )
-                availableTags.forEach { tag ->
-                    FilterChip(
-                        selected = tag in tagFilter,
-                        onClick = {
-                            tagFilter = if (tag in tagFilter) tagFilter - tag else tagFilter + tag
-                        },
-                        label = { Text(tag) },
-                    )
-                }
-            }
-        }
-        Text("Progress", color = GridInk, fontWeight = FontWeight.Medium)
-        val progressById = remember(progressTick, rows.map { it.id }) {
-            rows.associate { row ->
-                val body = library.storedPuzzle(row.id)
-                    ?: dev.connie.sudoku.samples.SamplePuzzles.all.find { it.id == row.id }
-                row.id to (body?.let { ProgressFiles.status(progressDir, it) } ?: ProgressStatus.NotStarted)
-            }
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ProgressFilter.entries.forEach { filter ->
-                FilterChip(
-                    selected = progressFilter == filter,
-                    onClick = { progressFilter = filter },
-                    label = { Text(filter.label) },
-                )
-            }
-        }
-        Text("Difficulty", color = GridInk, fontWeight = FontWeight.Medium)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = difficultyFilter == null,
-                onClick = { difficultyFilter = null },
-                label = { Text("Any") },
+    DisposableEffect(puzzle.id) {
+        onDispose {
+            val at = System.currentTimeMillis()
+            val snapshot = latestPlay
+            ProgressFiles.write(
+                progressDir,
+                latestPuzzle,
+                snapshot.frozenForStorage(at),
+                solvedNow = snapshot.isSolved(latestLoaded),
             )
-            (1..5).forEach { level ->
-                FilterChip(
-                    selected = difficultyFilter == level,
-                    onClick = { difficultyFilter = if (difficultyFilter == level) null else level },
-                    label = { Text(level.toString()) },
-                )
-            }
+            reportSaved()
         }
-        val visibleRows = rows.filter { row ->
-            val progress = progressById[row.id] ?: ProgressStatus.NotStarted
-            (tagFilter.isEmpty() || row.tags.any { it in tagFilter }) &&
-                (difficultyFilter == null || row.difficulty == difficultyFilter) &&
-                (progressFilter == ProgressFilter.All || progressFilter.matches(progress))
-        }
-        Text(
-            "${visibleRows.size} of ${rows.size}",
-            color = GridInk.copy(alpha = 0.7f),
-            fontSize = 13.sp,
-        )
-        visibleRows.forEach { row ->
-            val selectedRow = row.id == puzzle.id
-            TextButton(
-                onClick = {
-                if (!row.onServer) {
-                    val bundled = dev.connie.sudoku.samples.SamplePuzzles.all.first { it.id == row.id }
-                    openPuzzle(bundled)
-                    status = null
-                    return@TextButton
-                }
-                scope.launch {
-                    status = "Loading ${row.title}…"
-                    try {
-                        val outcome = withContext(Dispatchers.IO) { library.loadPuzzle(row.id) }
-                        openPuzzle(outcome.puzzle)
-                        status = outcome.warning
-                    } catch (error: Exception) {
-                        status = error.message ?: "Could not open ${row.title}."
+    }
+
+    val elapsed = formatElapsed(play.displayedElapsed(now))
+    if (solved && !dismissSolved) {
+        Dialog(
+            onDismissRequest = { dismissSolved = true },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Confetti(modifier = Modifier.fillMaxSize())
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 28.dp)
+                        .fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = Paper,
+                    shadowElevation = 8.dp,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text("Solved", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = Ink)
+                        Text("${puzzle.title} is complete in $elapsed.", color = GridInk)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = onBack) { Text("Back to list") }
+                            TextButton(onClick = { dismissSolved = true }) { Text("OK") }
+                        }
                     }
                 }
-            },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                val level = row.difficulty?.let { level ->
-                row.rating?.let { "$level/5 ($it)" } ?: "$level/5"
-            }
-            val progressLabel = when (progressById[row.id]) {
-                ProgressStatus.Completed -> "Completed"
-                ProgressStatus.InProgress -> "In progress"
-                else -> null
-            }
-            val meta = listOfNotNull(row.author, level, progressLabel, row.detail).joinToString(" · ")
-                val tags = if (row.tags.isEmpty()) "" else " · " + row.tags.joinToString(" ")
-                Text((if (selectedRow) "● " else "") + row.title + " — " + meta + tags)
             }
         }
-        puzzle.rules?.let { Text(it, color = GridInk) }
-        if (puzzle.notes.isNotEmpty()) {
-            Text(puzzle.notes.joinToString(" "), color = Color(0xFF8C4A32), fontSize = 13.sp)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(formatElapsed(play.displayedElapsed(now)), fontWeight = FontWeight.Medium)
-            TextButton(onClick = {
-                play = if (play.timerRunning) play.pauseTimer(System.currentTimeMillis()) else play.resumeTimer(System.currentTimeMillis())
-                now = System.currentTimeMillis()
-            }) { Text(if (play.timerRunning) "Pause" else "Resume") }
-            TextButton(onClick = { play = play.undo() }) { Text("Undo") }
-            TextButton(onClick = { play = play.redo() }) { Text("Redo") }
-            Text(
-                if (conflicts.isEmpty()) "No conflicts" else "${conflicts.size} conflicting cells",
-                color = if (conflicts.isEmpty()) Ink else Color(0xFF9C3B2E),
-            )
-        }
-        PuzzleCanvas(
-            loaded = loaded,
-            play = play,
-            conflicts = conflicts,
-            selected = selected,
-            onSelect = { selected = it },
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            InputMode.entries.forEach { choice ->
-                FilterChip(
-                    selected = mode == choice,
-                    onClick = { mode = choice },
-                    label = { Text(choice.name) },
-                )
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        PuzzleTopBar(title = puzzle.title, onBack = onBack)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            puzzle.author?.let { Text(it, color = GridInk.copy(alpha = 0.7f)) }
+            puzzle.rules?.let { Text(it, color = GridInk) }
+            if (puzzle.notes.isNotEmpty()) {
+                Text(puzzle.notes.joinToString(" "), color = Color(0xFF8C4A32), fontSize = 13.sp)
             }
-        }
-        if (mode == InputMode.Color) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PlayerColors.forEach { hex ->
-                    Box(
-                        modifier = Modifier
-                            .background(parseHex(hex), RoundedCornerShape(8.dp))
-                            .border(1.dp, GridInk, RoundedCornerShape(8.dp))
-                            .clickable {
-                                val cell = selected ?: return@clickable
-                                val index = loaded.grid.index(cell)
-                                val next = if (play.colors[index] == hex) null else hex
-                                play = play.setColor(loaded, index, next)
-                            }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+            warning?.let { Text(it, color = Color(0xFF8C4A32), fontSize = 13.sp) }
+            if (solved) {
+                Surface(color = Ink, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "Solved in $elapsed",
+                        color = Paper,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
-        } else {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                loaded.grid.digits.forEach { digit ->
-                    Button(onClick = {
-                        val cell = selected ?: return@Button
-                        val index = loaded.grid.index(cell)
-                        play = when (mode) {
-                            InputMode.Digit -> play.enterDigit(loaded, index, digit)
-                            InputMode.Corner -> play.toggleCorner(loaded, index, digit)
-                            InputMode.Center -> play.toggleCenter(loaded, index, digit)
-                            InputMode.Color -> play
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(elapsed, fontWeight = FontWeight.Medium, modifier = Modifier.align(Alignment.CenterVertically))
+                TextButton(
+                    onClick = {
+                        play = if (play.timerRunning) {
+                            play.pauseTimer(System.currentTimeMillis())
+                        } else {
+                            play.resumeTimer(System.currentTimeMillis())
                         }
-                    }) { Text(digit.toString()) }
+                        now = System.currentTimeMillis()
+                    },
+                    enabled = !solved,
+                ) { Text(if (solved) "Paused" else if (play.timerRunning) "Pause" else "Resume") }
+                TextButton(onClick = { play = play.undo() }, enabled = !solved) { Text("Undo") }
+                TextButton(onClick = { play = play.redo() }, enabled = !solved) { Text("Redo") }
+                Text(
+                    when {
+                        solved -> "Solved"
+                        conflicts.isEmpty() -> "No conflicts"
+                        else -> "${conflicts.size} conflicting cells"
+                    },
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                    color = if (solved || conflicts.isEmpty()) Ink else Color(0xFF9C3B2E),
+                    fontWeight = if (solved) FontWeight.SemiBold else FontWeight.Normal,
+                )
+            }
+            PuzzleCanvas(
+                loaded = loaded,
+                play = play,
+                conflicts = conflicts,
+                selected = selected,
+                onSelect = { selected = it },
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                InputMode.entries.forEach { choice ->
+                    FilterChip(
+                        selected = mode == choice,
+                        onClick = { if (!solved) mode = choice },
+                        label = { Text(choice.name) },
+                    )
                 }
-                Button(onClick = {
-                    val cell = selected ?: return@Button
-                    play = play.clearCell(loaded, loaded.grid.index(cell))
-                }) { Text("Clear") }
+            }
+            if (mode == InputMode.Color) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PlayerColors.forEach { hex ->
+                        Box(
+                            modifier = Modifier
+                                .background(parseHex(hex), RoundedCornerShape(8.dp))
+                                .border(1.dp, GridInk, RoundedCornerShape(8.dp))
+                                .clickable(enabled = !solved) {
+                                    val cell = selected ?: return@clickable
+                                    val index = loaded.grid.index(cell)
+                                    val next = if (play.colors[index] == hex) null else hex
+                                    play = play.setColor(loaded, index, next)
+                                }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                        )
+                    }
+                }
+            } else {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    loaded.grid.digits.forEach { digit ->
+                        Button(
+                            onClick = {
+                                val cell = selected ?: return@Button
+                                val index = loaded.grid.index(cell)
+                                play = when (mode) {
+                                    InputMode.Digit -> play.enterDigit(loaded, index, digit)
+                                    InputMode.Corner -> play.toggleCorner(loaded, index, digit)
+                                    InputMode.Center -> play.toggleCenter(loaded, index, digit)
+                                    InputMode.Color -> play
+                                }
+                            },
+                            enabled = !solved,
+                        ) { Text(digit.toString()) }
+                    }
+                    Button(
+                        onClick = {
+                            val cell = selected ?: return@Button
+                            play = play.clearCell(loaded, loaded.grid.index(cell))
+                        },
+                        enabled = !solved,
+                    ) { Text("Clear") }
+                }
+            }
+            TextButton(onClick = {
+                val fresh = PlayState.start(puzzle, System.currentTimeMillis())
+                play = ProgressFiles.restart(progressDir, puzzle, fresh)
+                selected = null
+                now = System.currentTimeMillis()
+            }) { Text("Restart puzzle") }
+        }
+    }
+}
+
+@Composable
+private fun PuzzleTopBar(title: String, onBack: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, end = 16.dp, top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TextButton(onClick = onBack) { Text("Back") }
+        Text(
+            title,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = GridInk,
+        )
+    }
+}
+
+private class ConfettiPiece(
+    val x0: Float,
+    val y0: Float,
+    val vx: Float,
+    val vy: Float,
+    val spin: Float,
+    val color: Color,
+    val width: Float,
+    val height: Float,
+    val circle: Boolean,
+    val delay: Float,
+)
+
+/** A short burst and a fall of paper, drawn in the solved dialog and then left alone. */
+@Composable
+private fun Confetti(modifier: Modifier = Modifier) {
+    val pieces = remember { burstPieces() }
+    var elapsed by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(pieces) {
+        val start = withFrameNanos { it }
+        while (true) {
+            val frame = withFrameNanos { it }
+            elapsed = (frame - start) / 1_000_000_000f
+            if (elapsed > 3.4f) break
+        }
+    }
+    if (elapsed > 3.4f) return
+    Canvas(modifier) {
+        for (piece in pieces) {
+            val age = elapsed - piece.delay
+            if (age <= 0f) continue
+            val x = (piece.x0 + piece.vx * age) * size.width
+            val y = (piece.y0 + piece.vy * age + 0.42f * age * age) * size.height
+            if (y > size.height + 48f) continue
+            val fade = if (age < 2.3f) 1f else (1f - (age - 2.3f) / 0.9f).coerceIn(0f, 1f)
+            if (fade <= 0f) continue
+            val color = piece.color.copy(alpha = fade)
+            rotate(piece.spin * age, Offset(x, y)) {
+                if (piece.circle) {
+                    drawCircle(color, radius = piece.width * 0.55f, center = Offset(x, y))
+                } else {
+                    drawRect(
+                        color,
+                        topLeft = Offset(x - piece.width / 2f, y - piece.height / 2f),
+                        size = Size(piece.width, piece.height),
+                    )
+                }
             }
         }
-        TextButton(onClick = {
-            val fresh = PlayState.start(puzzle, System.currentTimeMillis())
-            play = ProgressFiles.restart(progressDir, puzzle, fresh)
-            progressTick++
-        }) { Text("Restart puzzle") }
     }
+}
+
+private fun burstPieces(): List<ConfettiPiece> {
+    val colors = PlayerColors.map { parseHex(it) } + listOf(Ink, Color(0xFFE07A5F))
+    return List(80) { index ->
+        val burst = index < 28
+        ConfettiPiece(
+            x0 = if (burst) 0.5f else Random.nextFloat(),
+            y0 = if (burst) 0.4f else -0.08f - Random.nextFloat() * 0.5f,
+            vx = if (burst) (Random.nextFloat() - 0.5f) * 0.9f else (Random.nextFloat() - 0.5f) * 0.2f,
+            vy = if (burst) -0.08f - Random.nextFloat() * 0.4f else 0.2f + Random.nextFloat() * 0.45f,
+            spin = (Random.nextFloat() - 0.5f) * 520f,
+            color = colors[Random.nextInt(colors.size)],
+            width = 6f + Random.nextFloat() * 8f,
+            height = 10f + Random.nextFloat() * 12f,
+            circle = Random.nextFloat() < 0.3f,
+            delay = if (burst) Random.nextFloat() * 0.08f else Random.nextFloat() * 0.3f,
+        )
     }
 }
 

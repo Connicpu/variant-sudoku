@@ -53,6 +53,10 @@ fun Puzzle.contentHash(): String {
  * A puzzle with a solution is complete when every cell matches it, including cells
  * the solution leaves empty. Without a solution, every cell must be filled and the
  * rules must accept the grid.
+ *
+ * An empty conflict list is not a win. [dev.connie.sudoku.engine.LoadedPuzzle.validate]
+ * stays quiet while an unfinished grid is still legal, so a screen that only paints
+ * conflicts will not notice that the puzzle is solved.
  */
 fun PlayState.isSolved(loaded: LoadedPuzzle): Boolean {
     if (values.size != loaded.grid.cellCount) return false

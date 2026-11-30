@@ -1,6 +1,9 @@
 package dev.connie.sudoku.app
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.graphics.Paint
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -251,11 +254,15 @@ private fun SudokuApp() {
                     navArgument("onServer") { type = NavType.IntType },
                 ),
             ) { entry ->
+                val puzzleId = entry.arguments?.getString("puzzleId").orEmpty()
+                val listed = shell.catalog?.puzzles?.find { it.id == puzzleId }
                 PuzzleRoute(
-                    puzzleId = entry.arguments?.getString("puzzleId").orEmpty(),
+                    puzzleId = puzzleId,
                     onServer = entry.arguments?.getInt("onServer") == 1,
                     library = library,
                     progressDir = progressDir,
+                    videoUrl = listed?.videoUrl,
+                    sourceUrl = listed?.sourceUrl,
                     onProgressSaved = { shell.progressRevision++ },
                     onBack = { nav.popBackStack() },
                 )
@@ -417,6 +424,8 @@ private fun PuzzleRoute(
     onServer: Boolean,
     library: PuzzleLibrary,
     progressDir: File,
+    videoUrl: String?,
+    sourceUrl: String?,
     onProgressSaved: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -451,6 +460,8 @@ private fun PuzzleRoute(
             puzzle = ready,
             warning = warning,
             progressDir = progressDir,
+            videoUrl = videoUrl,
+            sourceUrl = sourceUrl,
             onProgressSaved = onProgressSaved,
             onBack = onBack,
         )
@@ -463,9 +474,12 @@ private fun PuzzleScreen(
     puzzle: Puzzle,
     warning: String?,
     progressDir: File,
+    videoUrl: String?,
+    sourceUrl: String?,
     onProgressSaved: () -> Unit,
     onBack: () -> Unit,
 ) {
+    val context = LocalContext.current
     val loaded = remember(puzzle.id, puzzle.contentHash()) { puzzle.load() }
     var play by remember(puzzle.id, puzzle.contentHash()) { mutableStateOf(restoredPlay(progressDir, puzzle)) }
     var selected by remember(puzzle.id) { mutableStateOf(setOf<Int>()) }
@@ -629,6 +643,18 @@ private fun PuzzleScreen(
         ) {
             puzzle.author?.let { Text(it, color = GridInk.copy(alpha = 0.7f)) }
             puzzle.rules?.let { Text(it, color = GridInk) }
+            val video = videoUrl?.takeIf { it.isNotBlank() }
+            val source = sourceUrl?.takeIf { it.isNotBlank() }
+            if (video != null || source != null) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (video != null) {
+                        TextButton(onClick = { openLink(context, video) }) { Text("Watch the video") }
+                    }
+                    if (source != null) {
+                        TextButton(onClick = { openLink(context, source) }) { Text("Original puzzle") }
+                    }
+                }
+            }
             if (puzzle.notes.isNotEmpty()) {
                 Text(puzzle.notes.joinToString(" "), color = Color(0xFF8C4A32), fontSize = 13.sp)
             }
@@ -984,13 +1010,6 @@ private fun PuzzleCanvas(
                 val at = grid.cellOf(index)
                 drawRect(SelectTint, Offset(origin.x + at.col * cell, origin.y + at.row * cell), Size(cell, cell))
             }
-            play.colors.forEachIndexed { index, color ->
-                if (color != null) {
-                    val at = topLeft(index)
-                    drawCircle(parseHex(color), cell * 0.12f, Offset(at.x + cell * 0.82f, at.y + cell * 0.18f))
-                }
-            }
-
             for (feature in loaded.puzzle.features) {
                 when (feature) {
                     is LineFeature -> drawPolyline(feature.cells.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() }, cell, ::center, parseHex(feature.color ?: "#8D99AE"), feature.style == "thermometer")
@@ -1101,8 +1120,15 @@ private fun PuzzleCanvas(
                     style = Stroke(width = (cell * 0.06f).coerceAtLeast(2f)),
                 )
             }
+            play.colors.forEachIndexed { index, color ->
+                if (color == null) return@forEachIndexed
+                val at = topLeft(index)
+                drawCircle(parseHex(color), cell * 0.12f, Offset(at.x + cell * 0.82f, at.y + cell * 0.18f))
+            }
             for (index in 0 until grid.cellCount) {
-                if (!visible(index)) continue
+                val seen = visible(index)
+                val given = loaded.isGiven(index)
+                if (!seen && given) continue
                 val value = play.values[index]
                 val at = center(index)
                 if (value != EMPTY) {
@@ -1337,6 +1363,14 @@ private fun parseHex(hex: String): Color = try {
     Color(android.graphics.Color.parseColor(if (hex.startsWith("#")) hex else "#$hex"))
 } catch (_: IllegalArgumentException) {
     Color(0xFFB0B7C3)
+}
+
+private fun openLink(context: android.content.Context, url: String) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    } catch (_: ActivityNotFoundException) {
+        // No browser or YouTube app can take this link.
+    }
 }
 
 private fun formatElapsed(millis: Long): String {

@@ -1,4 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.VariantSudoku" parent="android:Theme.Material.Light.NoActionBar" />
+    <!--
+      targetSdk 35 draws edge-to-edge. The bars are transparent so the cream
+      surface shows through, and the icons stay dark on that light ground.
+      API 27+ ignores nothing here; older devices skip attributes they lack.
+    -->
+    <style name="Theme.VariantSudoku" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:fitsSystemWindows">false</item>
+    </style>
 </resources>

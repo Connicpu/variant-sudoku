@@ -3,6 +3,7 @@ package dev.connie.sudoku.app
 import android.graphics.Paint
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Canvas
@@ -18,10 +19,14 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -115,13 +120,18 @@ import kotlin.random.Random
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // The UI is always the cream light theme, including when the phone is in
+        // night mode, so the bars stay light-style: dark icons on that ground.
+        // There is no dark app theme to switch to light icons for.
+        val transparent = android.graphics.Color.TRANSPARENT
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(transparent, transparent),
+            navigationBarStyle = SystemBarStyle.light(transparent, transparent),
+        )
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = Ink, secondary = Ink)) {
                 Surface(modifier = Modifier.fillMaxSize(), color = Paper) {
-                    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                        SudokuApp()
-                    }
+                    SudokuApp()
                 }
             }
         }
@@ -140,6 +150,16 @@ private val PlayerColors = listOf("#F4D35E", "#EE964B", "#F95738", "#8AC926", "#
 
 private const val CatalogRoute = "catalog"
 private const val PuzzleRoute = "puzzle/{puzzleId}/{onServer}"
+
+/** Status bar, navigation bar, and cutout. Applied on the list, the puzzle, and the loading screen. */
+@Composable
+private fun Modifier.systemSafePadding(): Modifier =
+    windowInsetsPadding(
+        WindowInsets.statusBars
+            .union(WindowInsets.navigationBars)
+            .union(WindowInsets.displayCutout)
+            .union(WindowInsets.ime),
+    )
 
 /**
  * Held outside the navigation graph on purpose. Rebuilding that graph drops the
@@ -284,7 +304,7 @@ private fun CatalogScreen(
     PullToRefreshBox(
         isRefreshing = refreshing,
         onRefresh = onRefresh,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().systemSafePadding(),
     ) {
         Column(
             modifier = Modifier
@@ -409,7 +429,7 @@ private fun PuzzleRoute(
     }
     val ready = puzzle
     if (ready == null) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().systemSafePadding()) {
             PuzzleTopBar(title = "Variant Sudoku", onBack = onBack)
             Text(
                 failed ?: "Loading…",
@@ -585,7 +605,7 @@ private fun PuzzleScreen(
         )
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize().systemSafePadding()) {
     Column(modifier = Modifier.fillMaxSize()) {
         PuzzleTopBar(title = puzzle.title, onBack = onBack, onRestart = { confirmRestart = true })
         Column(

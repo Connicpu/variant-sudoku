@@ -13,9 +13,29 @@ fun placedDigitCount(values: List<Int>, digit: Int): Int {
     return count
 }
 
-/** True once [digit] has been placed [gridSize] times, the side length of the grid. */
-fun digitExhausted(values: List<Int>, digit: Int, gridSize: Int): Boolean =
-    gridSize > 0 && placedDigitCount(values, digit) >= gridSize
+/**
+ * How many times each digit should be placed.
+ * Counts come from the stored solution. A digit the solution never uses is
+ * omitted, so it is not treated as already finished. With no solution at all,
+ * every [digits] entry falls back to [fallbackRows].
+ */
+fun placementTargets(digits: Iterable<Int>, solution: List<Int>?, fallbackRows: Int): Map<Int, Int> {
+    if (solution == null) {
+        val rows = fallbackRows.coerceAtLeast(1)
+        return digits.associateWith { rows }
+    }
+    val counts = HashMap<Int, Int>()
+    for (value in solution) {
+        if (value != EMPTY) counts[value] = (counts[value] ?: 0) + 1
+    }
+    return counts.filterValues { it > 0 }
+}
+
+/** True once [digit] has been placed as many times as [targets] asks. An unknown digit stays active. */
+fun digitExhausted(values: List<Int>, digit: Int, targets: Map<Int, Int>): Boolean {
+    val target = targets[digit] ?: return false
+    return placedDigitCount(values, digit) >= target
+}
 
 /** Every cell that already holds [digit], given or entered. An empty digit matches nothing. */
 fun cellsHoldingDigit(values: List<Int>, digit: Int): Set<Int> {

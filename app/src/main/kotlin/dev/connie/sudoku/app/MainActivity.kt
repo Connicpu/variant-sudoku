@@ -303,7 +303,9 @@ private fun CatalogScreen(
     onOpen: (LibraryRow) -> Unit,
 ) {
     var tagText by rememberSaveable { mutableStateOf("") }
+    var tagsExpanded by rememberSaveable { mutableStateOf(false) }
     var difficultyFilter by rememberSaveable { mutableStateOf(-1) }
+    var progressTouched by rememberSaveable { mutableStateOf(false) }
     var progressName by rememberSaveable { mutableStateOf(ProgressFilter.All.name) }
     val tagFilter = remember(tagText) { tagText.split('\n').filter { it.isNotEmpty() }.toSet() }
     val progressFilter = ProgressFilter.valueOf(progressName)
@@ -323,6 +325,10 @@ private fun CatalogScreen(
             }
             row.id to (body?.let { ProgressFiles.glance(progressDir, it) } ?: ProgressGlance(ProgressStatus.NotStarted))
         }
+    }
+    val anyInProgress = progressById.values.any { it.status == ProgressStatus.InProgress }
+    if (!progressTouched && anyInProgress && progressName != ProgressFilter.InProgress.name) {
+        progressName = ProgressFilter.InProgress.name
     }
     val visibleRows = rows.filter { row ->
         val progress = progressById[row.id]?.status ?: ProgressStatus.NotStarted
@@ -350,8 +356,25 @@ private fun CatalogScreen(
             }
             status?.let { Text(it, color = GridInk, fontSize = 13.sp) }
             if (availableTags.isNotEmpty()) {
-                Text("Variant", color = GridInk, fontWeight = FontWeight.Medium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { tagsExpanded = !tagsExpanded },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("Variant", color = GridInk, fontWeight = FontWeight.Medium)
+                    Text(
+                        variantSummary(tagFilter),
+                        modifier = Modifier.weight(1f),
+                        color = GridInk.copy(alpha = 0.7f),
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(if (tagsExpanded) "Hide" else "Show", color = Ink, fontSize = 13.sp)
+                }
+                if (tagsExpanded) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = tagFilter.isEmpty(),
                         onClick = { tagText = "" },
@@ -375,7 +398,10 @@ private fun CatalogScreen(
                 ProgressFilter.entries.forEach { filter ->
                     FilterChip(
                         selected = progressFilter == filter,
-                        onClick = { progressName = filter.name },
+                        onClick = {
+                            progressTouched = true
+                            progressName = filter.name
+                        },
                         label = { Text(filter.label) },
                         colors = progressChipColors(filter),
                         border = accentChipBorder(progressFilter == filter, progressAccent(filter).ink),
@@ -862,8 +888,8 @@ private fun PuzzleScreen(
                     }
                 }
             } else {
-                val exhausted = remember(play.values) {
-                    loaded.grid.digits.filter { digitExhausted(play.values, it, loaded.grid.rows) }.toSet()
+                val exhausted = remember(play.values, loaded.placementTargets) {
+                    loaded.grid.digits.filter { digitExhausted(play.values, it, loaded.placementTargets) }.toSet()
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     loaded.grid.digits.forEach { digit ->
@@ -1693,11 +1719,17 @@ private fun restoredPlay(directory: File, puzzle: Puzzle): PlayState {
     return saved?.resumeClock(now) ?: PlayState.start(puzzle, now)
 }
 
+private fun variantSummary(tags: Set<String>): String = when {
+    tags.isEmpty() -> "All"
+    tags.size <= 2 -> tags.sorted().joinToString(", ")
+    else -> "${tags.size} selected"
+}
+
 private enum class ProgressFilter(val label: String) {
     All("All"),
     InProgress("In progress"),
-    Completed("Completed"),
     NotStarted("Not started"),
+    Completed("Solved"),
     ;
 
     fun matches(status: ProgressStatus): Boolean = when (this) {

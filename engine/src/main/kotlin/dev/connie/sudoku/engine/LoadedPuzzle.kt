@@ -8,6 +8,7 @@ import dev.connie.sudoku.model.Puzzle
 import dev.connie.sudoku.rules.Conflict
 import dev.connie.sudoku.rules.Constraint
 import dev.connie.sudoku.rules.ConstraintRegistry
+import dev.connie.sudoku.state.placementTargets
 
 /**
  * A [Puzzle] with its geometry parsed and its rules instantiated.
@@ -29,6 +30,13 @@ class LoadedPuzzle(val puzzle: Puzzle) {
     }
 
     fun isGiven(index: Int): Boolean = givenValues[index] != EMPTY
+
+    /**
+     * Per-digit placement totals for this puzzle body. Built once: the solution
+     * does not change while the puzzle is open.
+     */
+    val placementTargets: Map<Int, Int> =
+        placementTargets(puzzle.digits, puzzle.solution, grid.rows)
 
     fun validate(values: IntArray): List<Conflict> {
         val board = ValueBoard(grid, values)

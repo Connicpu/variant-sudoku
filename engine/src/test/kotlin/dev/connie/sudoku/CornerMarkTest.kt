@@ -1,7 +1,10 @@
 package dev.connie.sudoku
 
+import dev.connie.sudoku.draw.CENTER_MARK_MIN_RATIO
+import dev.connie.sudoku.draw.CENTER_MARK_RATIO
 import dev.connie.sudoku.draw.CornerSlot
 import dev.connie.sudoku.draw.cellsCrossed
+import dev.connie.sudoku.draw.centerBand
 import dev.connie.sudoku.draw.layoutCenterMarks
 import dev.connie.sudoku.draw.placeCornerMarks
 import org.junit.jupiter.api.Test
@@ -70,12 +73,20 @@ class CornerMarkTest {
     }
 
     @Test
-    fun centerMarksShrinkToStayClearOfTheRing() {
+    fun centerMarksKeepFullSizeUntilTheStringExceedsTheBand() {
         val cell = 100f
         val width = { text: String, size: Float -> text.length * size * 0.6f }
-        val open = layoutCenterMarks("123456789", cell, width)
-        val besideCorners = layoutCenterMarks("123456789", cell, width, maxWidth = cell * 0.30f, maxBlock = cell * 0.22f)
-        assertTrue(besideCorners.textSize < open.textSize)
-        assertEquals(2, besideCorners.lines.size)
+        val (bandWidth, bandHeight) = centerBand(cell)
+        val short = layoutCenterMarks("12", cell, width, bandWidth, bandHeight)
+        assertEquals(listOf("12"), short.lines)
+        assertEquals(cell * CENTER_MARK_RATIO, short.textSize)
+
+        val long = layoutCenterMarks("123456789", cell, width, bandWidth, bandHeight)
+        assertTrue(long.textSize < cell * CENTER_MARK_RATIO)
+        assertTrue(long.textSize + 0.05f >= cell * CENTER_MARK_MIN_RATIO)
+        val longest = long.lines.maxBy { it.length }
+        val bigger = long.textSize * 1.08f
+        val overflows = longest.length * bigger * 0.6f > bandWidth || bigger * 1.15f * long.lines.size > bandHeight
+        assertTrue(overflows)
     }
 }

@@ -9,6 +9,10 @@ import dev.connie.sudoku.model.ArrowFeature
 import dev.connie.sudoku.model.ArrowsSpec
 import dev.connie.sudoku.model.CageFeature
 import dev.connie.sudoku.model.ConsecutiveSpec
+import dev.connie.sudoku.model.DiagonalSpec
+import dev.connie.sudoku.model.LittleKillerSpec
+import dev.connie.sudoku.model.ParitySpec
+import dev.connie.sudoku.model.RowsSpec
 import dev.connie.sudoku.model.EdgeFeature
 import dev.connie.sudoku.model.EMPTY
 import dev.connie.sudoku.model.Fog
@@ -19,6 +23,7 @@ import dev.connie.sudoku.model.LabelFeature
 import dev.connie.sudoku.model.LineFeature
 import dev.connie.sudoku.model.ModularSpec
 import dev.connie.sudoku.model.RegionSumSpec
+import dev.connie.sudoku.model.RenbanSpec
 import dev.connie.sudoku.model.ShapeFeature
 import dev.connie.sudoku.model.ThermometerSpec
 import dev.connie.sudoku.model.XvSpec
@@ -206,6 +211,92 @@ class SclImportTest {
         assertUnique("2236.fpuz")
         val millis = (System.nanoTime() - started) / 1_000_000
         assertTrue(millis < 20_000, "batch uniqueness took ${millis}ms")
+    }
+
+    @Test
+    fun olderArrowPuzzlesKeepTheirArrows() {
+        val even = PuzzleImporter.import(
+            resource("155.scl"),
+            tags = listOf("anti-knight", "arrow", "odd-even"),
+        ).puzzle
+        assertTrue(even.features.count { it is ArrowFeature } >= 8)
+        assertTrue(even.constraints.any { it is ArrowsSpec })
+        assertTrue(even.constraints.filterIsInstance<ParitySpec>().any { it.even.isNotEmpty() })
+        assertTrue(even.constraints.any { it is AntiKnightSpec })
+
+        val thermoArrow = PuzzleImporter.import(resource("168.scl")).puzzle
+        assertTrue(thermoArrow.features.count { it is ArrowFeature } >= 10)
+        assertTrue(thermoArrow.constraints.any { it is ArrowsSpec })
+        assertTrue(thermoArrow.constraints.any { it is ThermometerSpec })
+    }
+
+    @Test
+    fun lineInferenceKeepsRenbanWhispersBetweenAndOffCentreThermos() {
+        val thermos = PuzzleImporter.import(resource("1578.scl"), tags = listOf("thermo", "anti-knight")).puzzle
+        val thermo = thermos.constraints.filterIsInstance<ThermometerSpec>().single()
+        assertTrue(thermo.lines.size >= 5, "lines=${thermo.lines.size}")
+
+        val between = PuzzleImporter.import(
+            resource("353.scl"),
+            tags = listOf("between-line", "anti-knight"),
+        ).puzzle
+        assertTrue(between.constraints.any { it is dev.connie.sudoku.model.BetweenSpec })
+
+        val both = PuzzleImporter.import(resource("1630.scl"), tags = listOf("renban", "region-sum", "thermo")).puzzle
+        assertTrue(both.constraints.filterIsInstance<RenbanSpec>().single().lines.size >= 8)
+        assertTrue(both.constraints.filterIsInstance<RegionSumSpec>().single().lines.size >= 8)
+
+        val whispers = PuzzleImporter.import(resource("561.scl"), tags = listOf("german-whispers")).puzzle
+        val whisperLines = whispers.constraints.filterIsInstance<GermanWhisperSpec>().flatMap { it.lines }
+        assertEquals(6, whisperLines.size, "kept=${whisperLines.size} notes=${whispers.notes}")
+    }
+
+    @Test
+    fun littleKillersDiagonalsSandwichAndRepeatCages() {
+        val little = PuzzleImporter.import(resource("351.scl"), tags = listOf("little-killer", "thermo", "anti-knight")).puzzle
+        assertTrue(little.constraints.filterIsInstance<LittleKillerSpec>().single().clues.size >= 2)
+
+        val diagonals = PuzzleImporter.import(resource("531.scl")).puzzle
+        assertTrue(diagonals.constraints.any { it is DiagonalSpec })
+
+        val killer = PuzzleImporter.import(resource("2143.scl"), tags = listOf("killer", "arrow", "kropki")).puzzle
+        assertTrue(killer.constraints.filterIsInstance<KillerSpec>().single().cages.isNotEmpty())
+
+        val repeats = PuzzleImporter.import(resource("1454.scl"), tags = listOf("killer", "kropki", "thermo")).puzzle
+        val cages = repeats.constraints.filterIsInstance<KillerSpec>().single()
+        assertTrue(cages.cages.size >= 4)
+        assertFalse(cages.unique)
+        assertTrue(repeats.features.count { it is EdgeFeature } >= 2)
+    }
+
+    @Test
+    fun drawingsAndFogTriggersStayWithTheOtherRules() {
+        val chaos = PuzzleImporter.import(resource("2253.scl"), tags = listOf("kropki")).puzzle
+        val drawn = chaos.features.count { it is LineFeature || it is EdgeFeature || it is ShapeFeature }
+        assertTrue(drawn >= 8, "drawn=$drawn types=${chaos.features.groupingBy { it::class.simpleName }.eachCount()}")
+
+        val wrogn = PuzzleImporter.import(resource("1074.scl")).puzzle
+        assertTrue(wrogn.features.count { it is ArrowFeature } >= 5, "arrows=${wrogn.features.count { it is ArrowFeature }}")
+
+        val detail = PuzzleImporter.import(resource("2091.scl"), tags = listOf("killer", "modular", "region-sum")).puzzle
+        assertTrue(detail.features.any { it is LabelFeature }, "labels=${detail.features.count { it is LabelFeature }}")
+        assertTrue(detail.features.count { it is LineFeature } >= 6, "lines=${detail.features.count { it is LineFeature }}")
+
+        val roots = PuzzleImporter.import(
+            resource("2851.scl"),
+            tags = listOf("killer", "german-whispers", "renban", "thermo"),
+        ).puzzle
+        assertTrue(roots.fog?.triggers?.isNotEmpty() == true)
+        assertTrue(
+            roots.constraints.any { it is KillerSpec || it is GermanWhisperSpec || it is RenbanSpec },
+            roots.constraints.map { it::class.simpleName }.toString() + roots.notes,
+        )
+
+        val wide = PuzzleImporter.import(resource("2608.scl")).puzzle
+        assertTrue(wide.constraints.none { it is RowsSpec }, wide.constraints.map { it::class.simpleName }.toString())
+        assertTrue(wide.solution != null)
+        val conflicts = wide.load().validate(wide.solution!!.toIntArray())
+        assertTrue(conflicts.isEmpty(), conflicts.joinToString { it.message })
     }
 
     private fun assertUnique(name: String, tags: List<String> = emptyList(), title: String? = null) {

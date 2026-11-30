@@ -15,9 +15,11 @@ import dev.connie.sudoku.model.CellRef
 import dev.connie.sudoku.model.ColumnsSpec
 import dev.connie.sudoku.model.ConsecutiveSpec
 import dev.connie.sudoku.model.ConstraintSpec
+import dev.connie.sudoku.model.DiagonalSpec
 import dev.connie.sudoku.model.DutchWhisperSpec
 import dev.connie.sudoku.model.EMPTY
 import dev.connie.sudoku.model.EdgeFeature
+import dev.connie.sudoku.model.ExtraRegionSpec
 import dev.connie.sudoku.model.EntropicSpec
 import dev.connie.sudoku.model.Feature
 import dev.connie.sudoku.model.Fog
@@ -26,9 +28,12 @@ import dev.connie.sudoku.model.GermanWhisperSpec
 import dev.connie.sudoku.model.KillerSpec
 import dev.connie.sudoku.model.KropkiSpec
 import dev.connie.sudoku.model.LabelFeature
+import dev.connie.sudoku.model.LittleKillerClueSpec
+import dev.connie.sudoku.model.LittleKillerSpec
 import dev.connie.sudoku.model.LineFeature
 import dev.connie.sudoku.model.ModularSpec
 import dev.connie.sudoku.model.OutsideFeature
+import dev.connie.sudoku.model.OutsideSpec
 import dev.connie.sudoku.model.ParitySpec
 import dev.connie.sudoku.model.PalindromeSpec
 import dev.connie.sudoku.model.Puzzle
@@ -36,6 +41,7 @@ import dev.connie.sudoku.model.RegionSumSpec
 import dev.connie.sudoku.model.RegionsSpec
 import dev.connie.sudoku.model.RenbanSpec
 import dev.connie.sudoku.model.RowsSpec
+import dev.connie.sudoku.model.SandwichSpec
 import dev.connie.sudoku.model.ShapeFeature
 import dev.connie.sudoku.model.ThermometerSpec
 import dev.connie.sudoku.model.XvSpec
@@ -101,18 +107,22 @@ object SudokuPadScl {
         } else {
             null
         }
-        if (root.bool("norowcol") != true) {
+        if (root.bool("norowcol") == true) {
+            warnings += "Rows and columns are not houses in this puzzle."
+        } else if (regions.isNotEmpty() && !full) {
+            val rowHouses = coveredStrips(covered, rows, cols, horizontal = true, address = address)
+            val columnHouses = coveredStrips(covered, rows, cols, horizontal = false, address = address)
+            if (rowHouses.isNotEmpty() || columnHouses.isNotEmpty()) {
+                constraints += ExtraRegionSpec(regions = rowHouses + columnHouses)
+            }
+            warnings += "Regions cover ${covered.size} of ${rows * cols} cells. Row and column houses use only the cells that belong to a region."
+        } else {
             constraints += RowsSpec()
             constraints += ColumnsSpec()
-        } else {
-            warnings += "Rows and columns are not houses in this puzzle."
         }
         when {
             classic || (regions.isEmpty() && standardBox != null) -> constraints += BoxesSpec()
             regionAddresses != null -> constraints += RegionsSpec()
-        }
-        if (regions.isNotEmpty() && !full) {
-            warnings += "Regions cover ${covered.size} of ${rows * cols} cells. Rows and columns still apply to the whole grid."
         }
 
         val givens = linkedMapOf<String, Int>()
@@ -138,8 +148,9 @@ object SudokuPadScl {
         val xvV = mutableListOf<List<String>>()
         val evenCells = mutableListOf<String>()
         val oddCells = mutableListOf<String>()
+        val blueSquares = mutableListOf<String>()
         for (shape in underlays + overlays) {
-            val drawn = drawShape(shape, rows, cols, ::next, kropkiWhite, kropkiBlack, xvX, xvV, evenCells, oddCells)
+            val drawn = drawShape(shape, rows, cols, ::next, kropkiWhite, kropkiBlack, xvX, xvV, evenCells, oddCells, blueSquares)
             if (drawn != null) features += drawn
         }
         if ((kropkiWhite.isNotEmpty() || kropkiBlack.isNotEmpty()) && hints.kropki) {
@@ -164,13 +175,25 @@ object SudokuPadScl {
             if (hints.circleOdd) odd += evenCells
             if (hints.squareEven) even += oddCells
             if (hints.squareOdd) odd += oddCells
-            if (even.isNotEmpty() || odd.isNotEmpty()) constraints += ParitySpec(even = even, odd = odd)
+            if (hints.blueSquareEven) even += blueSquares
+            if (even.isNotEmpty() || odd.isNotEmpty()) constraints += ParitySpec(even = even.distinct(), odd = odd.distinct())
         }
 
         val bulbs = (underlays + overlays).filter { it.rounded && it.size in 0.35..1.15 && it.text.isNullOrBlank() }
         val centerLines = readCenterLines(root["lines"], rows, cols, bulbs)
-        for ((cells, color) in cosmeticLines(root["lines"], rows, cols)) {
-            features += LineFeature(next("line"), cells, "plain", color)
+        features += cosmeticMarks(root["lines"], rows, cols, ::next)
+        val diagonals = diagonalLines(root["lines"], rows, cols)
+        if (diagonals.isNotEmpty()) {
+            for (which in diagonals) {
+                val cells = if (which == "main") {
+                    List(rows) { index -> CellRef(index, index).toAddress() }
+                } else {
+                    List(rows) { index -> CellRef(index, cols - 1 - index).toAddress() }
+                }
+                features += LineFeature(next("line"), cells, "plain", "#34BBE6")
+            }
+            val which = if (diagonals.size == 2) "both" else diagonals.first()
+            if (hints.diagonal) constraints += DiagonalSpec(which = which)
         }
         val assignments = assignLines(centerLines, hints)
         val grouped = mutableMapOf<String, MutableList<List<String>>>()
@@ -189,6 +212,9 @@ object SudokuPadScl {
             }
             features += LineFeature(next("line"), line.cells, style, line.color, slow = kind == "thermometer" && hints.slow)
             if (kind != null) grouped.getOrPut(kind) { mutableListOf() } += line.cells
+            for (extra in hints.universalLineKinds()) {
+                if (extra != kind) grouped.getOrPut(extra) { mutableListOf() } += line.cells
+            }
         }
         grouped["thermometer"]?.let { constraints += ThermometerSpec(lines = it, slow = hints.slow) }
         grouped["german-whisper"]?.let { constraints += GermanWhisperSpec(lines = it) }
@@ -200,12 +226,26 @@ object SudokuPadScl {
         grouped["entropic"]?.let { constraints += EntropicSpec(lines = it) }
         grouped["modular"]?.let { constraints += ModularSpec(lines = it) }
 
-        val arrows = readArrows(root["arrows"], rows, cols, overlays.filter { it.rounded })
+        val arrowBulbs = (underlays + overlays).filter { it.rounded && it.text.isNullOrBlank() && it.size >= 0.45 }
+        val (arrows, littleKillers) = readArrows(root["arrows"], rows, cols, arrowBulbs, underlays + overlays)
         if (arrows.isNotEmpty()) {
             val specs = arrows.map { ArrowSpec(it.bulb, listOf(it.shaft)) }
             for (arrow in arrows) features += ArrowFeature(next("arrow"), arrow.bulb, listOf(arrow.shaft), arrow.color)
-            if (hints.arrow) constraints += ArrowsSpec(arrows = specs)
+            if (hints.arrow || rules.isNullOrBlank()) constraints += ArrowsSpec(arrows = specs)
             else warnings += "Arrows were drawn but not enforced; the rules do not describe an arrow."
+        }
+        if (littleKillers.isNotEmpty()) {
+            for (clue in littleKillers) {
+                features += LineFeature(next("line"), clue.cells, "plain", "#000000")
+            }
+            if (hints.littleKiller) constraints += LittleKillerSpec(clues = littleKillers)
+        }
+        if (hints.sandwich) {
+            val clues = features.filterIsInstance<OutsideFeature>().mapNotNull { feature ->
+                val value = feature.text.trim().toIntOrNull() ?: return@mapNotNull null
+                OutsideSpec(feature.side, feature.index, value)
+            }
+            if (clues.isNotEmpty()) constraints += SandwichSpec(clues = clues)
         }
 
         val cages = mutableListOf<CageSpec>()
@@ -219,7 +259,7 @@ object SudokuPadScl {
                 features += LabelFeature(next("label"), valueText, cells.first())
             }
             features += CageFeature(next("cage"), cells, sum)
-            if (sum != null && cells.size >= 2) cages += CageSpec(cells, sum)
+            if (sum != null || (hints.killer && cells.size >= 2)) cages += CageSpec(cells, sum)
         }
         if (cages.isNotEmpty() && (hints.killer || cages.any { it.sum != null })) {
             constraints += KillerSpec(cages = cages, unique = !hints.killerRepeats)
@@ -318,14 +358,21 @@ private class RuleHints(text: String, rawTags: Set<String> = emptySet()) {
     val modular = "modular line" in rules || tagged("modular")
     val arrow = Regex("""\barrows?\b""").containsMatchIn(rules) || tagged("arrow")
     val killer = Regex("""\bcages?\b|\bkiller\b""").containsMatchIn(rules) || tagged("killer")
-    val killerRepeats = Regex("""digits (can|may) repeat (with)?in (a |the )?cage|digits can repeat within""").containsMatchIn(rules)
+    val killerRepeats = Regex("""digits\s+(can|may)\s+repeat""").containsMatchIn(rules)
+    val littleKiller = tagged("little-killer") || Regex("""little killer|indicated diagonal|along (its|the indicated) diagonal""").containsMatchIn(rules)
+    val diagonal = tagged("diagonal") || Regex("""diagonal""").containsMatchIn(rules)
+    val sandwich = tagged("sandwich") || "sandwich" in rules
+    val blueSquareEven = Regex("""blue square[^.]*even|square[^.]*even|even[^.]*blue square""").containsMatchIn(rules) || tagged("odd-even")
     val antiKnight = (
         tagged("anti-knight") || tagged("miracle") ||
             Regex("""anti-?knight|knight'?s move""").containsMatchIn(rules)
         ) && "not a knight" !in rules && "no anti-knight" !in rules
     val antiKing = tagged("anti-king") || tagged("miracle") || Regex("""anti-?king|king'?s move""").containsMatchIn(rules)
     val kropki = tagged("kropki") || "kropki" in rules || "white dot" in rules || "black dot" in rules || Regex("""\bdots?\b""").containsMatchIn(rules)
-    val kropkiNegative = ("all possible dots" in rules || "all dots are given" in rules || "every dot is given" in rules) && "not all" !in rules
+    val kropkiNegative = (
+        "all possible dots" in rules || "all dots are given" in rules || "every dot is given" in rules ||
+            Regex("""difference[^.]*\b1\b[^.]*white dot|must be separated by a white dot""").containsMatchIn(rules)
+        ) && "not all" !in rules
     val xv = tagged("xv") || Regex("""\bx\b|\bv\b""").containsMatchIn(rules)
     val xvNegative = Regex("""no (domino|two orthogonally adjacent cells)[^.]*sum(ming)? to (5 or 10|10 or 5)|all (possible )?(x|v|xv)[^.]*(shown|given)""").containsMatchIn(rules) && "not all" !in rules
     val nonconsecutive = tagged("nonconsecutive", "miracle") || Regex("""orthogonally adjacent cells (cannot|may not|must not) contain consecutive""").containsMatchIn(rules)
@@ -334,6 +381,49 @@ private class RuleHints(text: String, rawTags: Set<String> = emptySet()) {
     val squareEven = Regex("""square[^.]*\beven|\beven[^.]*square""").containsMatchIn(rules)
     val squareOdd = Regex("""square[^.]*\bodd|\bodd[^.]*square""").containsMatchIn(rules)
     val parity = (circleEven && !circleOdd) || (circleOdd && !circleEven) || (squareEven && !squareOdd) || (squareOdd && !squareEven) || tagged("odd-even", "parity")
+
+    fun universalLineKinds(): Set<String> {
+        val found = mutableSetOf<String>()
+        val phrases = listOf(
+            "renban" to "renban",
+            "region-sum" to "region sum",
+            "german-whisper" to "german whisper",
+            "dutch-whisper" to "dutch whisper",
+            "palindrome" to "palindrome",
+            "modular" to "modular",
+            "entropic" to "entropic",
+        )
+        for ((kind, phrase) in phrases) {
+            if (Regex("""all (the )?(\w+ )?lines (are|must be|act as)[^.]*$phrase""").containsMatchIn(rules)) found += kind
+        }
+        return found
+    }
+
+    fun kindForColor(family: String): String? {
+        val word = when (family) {
+            "red" -> "red"
+            "blue" -> "blue"
+            "green" -> "green"
+            "grey" -> "grey|gray"
+            "orange" -> "orange"
+            "purple" -> "purple|pink|lavender"
+            else -> return null
+        }
+        val pairs = listOf(
+            "thermometer" to "thermo",
+            "modular" to "modular",
+            "renban" to "renban",
+            "german-whisper" to "german whisper",
+            "dutch-whisper" to "dutch whisper",
+            "region-sum" to "region sum",
+            "between" to "between",
+            "palindrome" to "palindrome",
+        )
+        for ((kind, phrase) in pairs) {
+            if (Regex("""(?:$word)[^.]*$phrase|$phrase[^.]*(?:$word)""").containsMatchIn(rules)) return kind
+        }
+        return null
+    }
 
     val lineTypes: List<String> = listOfNotNull(
         "german-whispers".takeIf { german },
@@ -371,7 +461,7 @@ private fun readShapes(element: JsonElement?): List<SclShape> =
             centerCol = center[1],
             width = shape.double("width") ?: 1.0,
             height = shape.double("height") ?: 1.0,
-            rounded = shape.bool("rounded") == true,
+            rounded = shape.roundedFlag(),
             fill = normalizeColor(shape.string("backgroundColor")),
             stroke = normalizeColor(shape.string("borderColor") ?: shape.string("stroke")),
             text = shape.string("text") ?: shape.intFlexible("text")?.toString(),
@@ -389,6 +479,7 @@ private fun drawShape(
     xvV: MutableList<List<String>>,
     evenCells: MutableList<String>,
     oddCells: MutableList<String>,
+    blueSquares: MutableList<String>,
 ): Feature? {
     val edge = edgeBetween(shape.centerRow, shape.centerCol, rows, cols)
     val letter = shape.text?.trim()?.uppercase()
@@ -422,14 +513,16 @@ private fun drawShape(
         return OutsideFeature(next("outside"), outside.first, outside.second, shape.text, "clue")
     }
     val half = isHalf(shape.centerRow) && isHalf(shape.centerCol)
-    if (shape.text.isNullOrBlank() && half && shape.size in 0.4..0.95) {
-        val row = kotlin.math.floor(shape.centerRow).toInt()
-        val col = kotlin.math.floor(shape.centerCol).toInt()
-        if (row in 0 until rows && col in 0 until cols) {
-            val at = CellRef(row, col).toAddress()
-            if (shape.rounded) evenCells += at else oddCells += at
+        if (shape.text.isNullOrBlank() && half && shape.size in 0.4..1.05) {
+            val row = kotlin.math.floor(shape.centerRow).toInt()
+            val col = kotlin.math.floor(shape.centerCol).toInt()
+            if (row in 0 until rows && col in 0 until cols) {
+                val at = CellRef(row, col).toAddress()
+                val blueSquare = !shape.rounded && colorFamily(shape.fill) == "blue"
+                if (shape.rounded) evenCells += at else oddCells += at
+                if (blueSquare) blueSquares += at
+            }
         }
-    }
     val cells = cellsInside(shape, rows, cols)
     if (cells.isEmpty()) return null
     val kind = if (shape.rounded || abs(shape.width - shape.height) < 0.15 && shape.size <= 1.3) "circle" else "rectangle"
@@ -447,14 +540,8 @@ private data class CenterLine(
 private fun readCenterLines(element: JsonElement?, rows: Int, cols: Int, bulbs: List<SclShape>): List<CenterLine> =
     element.objects().mapNotNull { line ->
         val points = line.doublesList("wayPoints")
-        if (points.size < 2) return@mapNotNull null
-        val centred = points.all { isHalf(it[0]) && isHalf(it[1]) }
-        val inside = points.all { point ->
-            val row = kotlin.math.floor(point[0]).toInt()
-            val col = kotlin.math.floor(point[1]).toInt()
-            row in 0 until rows && col in 0 until cols
-        }
-        if (!centred || !inside) return@mapNotNull null
+        if (points.size < 2 || diagonalWhich(points, rows, cols) != null) return@mapNotNull null
+        if (!points.all { insideCell(it[0], it[1], rows, cols) }) return@mapNotNull null
         var cells = cellsAlong(points, rows, cols)
         if (cells.size < 2) return@mapNotNull null
         val start = bulbNear(points.first(), bulbs)
@@ -464,20 +551,27 @@ private fun readCenterLines(element: JsonElement?, rows: Int, cols: Int, bulbs: 
         CenterLine(cells, color, colorFamily(color), startBulb = start || end, endBulb = start && end)
     }
 
-private fun cosmeticLines(element: JsonElement?, rows: Int, cols: Int): List<Pair<List<String>, String?>> =
-    element.objects().mapNotNull { line ->
-        val points = line.doublesList("wayPoints")
-        if (points.size < 2) return@mapNotNull null
-        val centred = points.all { isHalf(it[0]) && isHalf(it[1]) }
-        val inside = points.all { point ->
-            val row = kotlin.math.floor(point[0]).toInt()
-            val col = kotlin.math.floor(point[1]).toInt()
-            row in 0 until rows && col in 0 until cols
-        }
-        if (centred && inside) return@mapNotNull null
-        val cells = cellsAlong(points, rows, cols)
-        if (cells.size < 2) null else cells to normalizeColor(line.string("color"))
+private fun cosmeticMarks(
+    element: JsonElement?,
+    rows: Int,
+    cols: Int,
+    next: (String) -> String,
+): List<Feature> = element.objects().mapNotNull { line ->
+    val points = line.doublesList("wayPoints")
+    if (points.size < 2 || diagonalWhich(points, rows, cols) != null) return@mapNotNull null
+    val color = normalizeColor(line.string("color"))
+    val cells = cellsAlong(points, rows, cols)
+    val throughCells = points.all { insideCell(it[0], it[1], rows, cols) }
+    if (throughCells && cells.size >= 2) return@mapNotNull null
+    if (cells.size >= 2) return@mapNotNull LineFeature(next("line"), cells, "plain", color)
+    if (cells.size == 1 && throughCells) {
+        return@mapNotNull ShapeFeature(next("shape"), "circle", cells, null, color, color)
     }
+    val midRow = points.map { it[0] }.average()
+    val midCol = points.map { it[1] }.average()
+    val edge = edgeBetween(midRow, midCol, rows, cols)
+    if (edge != null) EdgeFeature(next("edge"), edge, "tick", color = color) else null
+}
 
 private fun assignLines(lines: List<CenterLine>, hints: RuleHints): Map<CenterLine, String> {
     val assigned = mutableMapOf<CenterLine, String>()
@@ -486,8 +580,13 @@ private fun assignLines(lines: List<CenterLine>, hints: RuleHints): Map<CenterLi
             assigned[line] = "between"
             continue
         }
-        if ((hints.thermo || line.family == "grey") && line.startBulb && !line.endBulb) {
+        val colored = hints.kindForColor(line.family)
+        if (colored == "thermometer" || ((hints.thermo || line.family == "grey") && line.startBulb && !line.endBulb)) {
             assigned[line] = "thermometer"
+            continue
+        }
+        if (colored != null && colored != "thermometer") {
+            assigned[line] = colored
         }
     }
     val rest = lines.filter { it !in assigned }
@@ -534,29 +633,145 @@ private fun bulbNear(point: List<Double>, bulbs: List<SclShape>): Boolean {
 
 private fun isHalf(value: Double) = abs(value - kotlin.math.floor(value) - 0.5) < 1e-4
 
-private fun readArrows(element: JsonElement?, rows: Int, cols: Int, bulbs: List<SclShape>): List<SclArrow> =
-    element.objects().mapNotNull { arrow ->
+private fun onGridLine(value: Double) = abs(value - value.roundToInt()) < 0.08
+
+private fun insideCell(row: Double, col: Double, rows: Int, cols: Int): Boolean {
+    if (onGridLine(row) || onGridLine(col)) return false
+    val cellRow = kotlin.math.floor(row).toInt()
+    val cellCol = kotlin.math.floor(col).toInt()
+    return cellRow in 0 until rows && cellCol in 0 until cols
+}
+
+private fun inGridPoint(row: Double, col: Double, rows: Int, cols: Int): Boolean =
+    row >= -0.05 && col >= -0.05 && row < rows - 0.05 && col < cols - 0.05
+
+private fun diagonalWhich(points: List<List<Double>>, rows: Int, cols: Int): String? {
+    if (points.size != 2 || rows != cols) return null
+    fun near(point: List<Double>, row: Double, col: Double) =
+        abs(point[0] - row) < 0.8 && abs(point[1] - col) < 0.8
+    val start = points.first()
+    val end = points.last()
+    val main = (near(start, 0.0, 0.0) && near(end, rows.toDouble(), cols.toDouble())) ||
+        (near(end, 0.0, 0.0) && near(start, rows.toDouble(), cols.toDouble()))
+    val anti = (near(start, 0.0, cols.toDouble()) && near(end, rows.toDouble(), 0.0)) ||
+        (near(end, 0.0, cols.toDouble()) && near(start, rows.toDouble(), 0.0))
+    return when {
+        main -> "main"
+        anti -> "anti"
+        else -> null
+    }
+}
+
+private fun diagonalLines(element: JsonElement?, rows: Int, cols: Int): List<String> =
+    element.objects().mapNotNull { line ->
+        diagonalWhich(line.doublesList("wayPoints"), rows, cols)
+    }.distinct()
+
+private fun coveredStrips(
+    covered: Set<Int>,
+    rows: Int,
+    cols: Int,
+    horizontal: Boolean,
+    address: (Int, Int) -> String,
+): List<List<String>> {
+    val count = if (horizontal) rows else cols
+    return (0 until count).mapNotNull { index ->
+        val cells = if (horizontal) {
+            (0 until cols).filter { col -> index * cols + col in covered }.map { col -> address(index, col) }
+        } else {
+            (0 until rows).filter { row -> row * cols + index in covered }.map { row -> address(row, index) }
+        }
+        cells.takeIf { it.size >= 2 }
+    }
+}
+
+private fun JsonObject.roundedFlag(): Boolean {
+    val value = this["rounded"] ?: return false
+    val primitive = value as? JsonPrimitive ?: return false
+    return primitive.booleanOrNull == true || primitive.intOrNull == 1 || primitive.content == "1"
+}
+
+private fun readArrows(
+    element: JsonElement?,
+    rows: Int,
+    cols: Int,
+    bulbs: List<SclShape>,
+    shapes: List<SclShape>,
+): Pair<List<SclArrow>, List<LittleKillerClueSpec>> {
+    val arrows = mutableListOf<SclArrow>()
+    val littles = mutableListOf<LittleKillerClueSpec>()
+    for (arrow in element.objects()) {
         val points = arrow.doublesList("wayPoints")
-        if (points.size < 2) return@mapNotNull null
+        if (points.size < 2) continue
         val start = points.first()
-        val bulb = bulbs.minByOrNull { shape ->
+        if (!inGridPoint(start[0], start[1], rows, cols)) {
+            littleKillerClue(points, rows, cols, shapes)?.let { littles += it }
+            continue
+        }
+        val ranked = bulbs.map { shape ->
             val dr = shape.centerRow - start[0]
             val dc = shape.centerCol - start[1]
-            dr * dr + dc * dc
+            shape to (dr * dr + dc * dc)
+        }.filter { (shape, distance) ->
+            val reach = (shape.size / 2.0 + 0.45)
+            distance <= reach * reach
         }
-        val bulbCells = if (bulb != null) {
-            val dr = bulb.centerRow - start[0]
-            val dc = bulb.centerCol - start[1]
-            if (dr * dr + dc * dc <= 1.44) cellsInside(bulb, rows, cols) else emptyList()
-        } else {
-            emptyList()
+        val bulb = ranked.filter { (shape, _) -> luminance(shape.fill) > 200 }.minByOrNull { it.second }?.first
+            ?: ranked.minByOrNull { it.second }?.first
+        val bulbCells = when {
+            bulb != null -> cellsInside(bulb, rows, cols)
+            else -> {
+                val row = kotlin.math.floor(start[0]).toInt()
+                val col = kotlin.math.floor(start[1]).toInt()
+                if (row in 0 until rows && col in 0 until cols) listOf(CellRef(row, col).toAddress()) else emptyList()
+            }
         }
-        if (bulbCells.isEmpty()) return@mapNotNull null
-        val bulbSet = bulbCells.toSet()
-        val shaft = cellsAlong(points, rows, cols).filter { it !in bulbSet }
-        if (shaft.isEmpty()) return@mapNotNull null
-        SclArrow(bulbCells, shaft, normalizeColor(arrow.string("color")))
+        if (bulbCells.isEmpty()) continue
+        val shaft = cellsAlong(points, rows, cols).filter { it !in bulbCells }
+        if (shaft.isEmpty()) continue
+        arrows += SclArrow(bulbCells, shaft, normalizeColor(arrow.string("color")))
     }
+    return arrows to littles
+}
+
+private fun littleKillerClue(
+    points: List<List<Double>>,
+    rows: Int,
+    cols: Int,
+    shapes: List<SclShape>,
+): LittleKillerClueSpec? {
+    if (points.size < 2) return null
+    val start = points.first()
+    val next = points[1]
+    val rowStep = kotlin.math.sign(next[0] - start[0]).toInt()
+    val colStep = kotlin.math.sign(next[1] - start[1]).toInt()
+    if (rowStep == 0 || colStep == 0) return null
+    var row = kotlin.math.floor(next[0]).toInt()
+    var col = kotlin.math.floor(next[1]).toInt()
+    while (row - rowStep in 0 until rows && col - colStep in 0 until cols) {
+        row -= rowStep
+        col -= colStep
+    }
+    val cells = mutableListOf<String>()
+    while (row in 0 until rows && col in 0 until cols) {
+        cells += CellRef(row, col).toAddress()
+        row += rowStep
+        col += colStep
+    }
+    if (cells.isEmpty()) return null
+    val label = shapes.minByOrNull { shape ->
+        val dr = shape.centerRow - start[0]
+        val dc = shape.centerCol - start[1]
+        dr * dr + dc * dc
+    }?.takeIf { shape ->
+        val dr = shape.centerRow - start[0]
+        val dc = shape.centerCol - start[1]
+        shape.text?.toIntOrNull() != null && dr * dr + dc * dc < 1.0
+    }
+    val sum = label?.text?.trim()?.toIntOrNull() ?: return null
+    val direction = (if (rowStep > 0) "D" else "U") + if (colStep > 0) "R" else "L"
+    return LittleKillerClueSpec(cells, sum, direction, cells.first())
+}
 
 internal fun readFogTriggers(element: JsonElement?): List<FogTrigger> =
     element.objects().mapNotNull { effect ->
@@ -716,7 +931,13 @@ private fun Puzzle.withoutRulesTheSolutionBreaks(): Puzzle {
     for (spec in constraints) {
         when (spec) {
             is ThermometerSpec -> {
-                val ok = spec.lines.filter { holds(spec.copy(lines = listOf(it))) }
+                val ok = spec.lines.mapNotNull { line ->
+                    when {
+                        holds(spec.copy(lines = listOf(line))) -> line
+                        holds(spec.copy(lines = listOf(line.asReversed()))) -> line.asReversed()
+                        else -> null
+                    }
+                }
                 if (ok.size < spec.lines.size) drop(spec)
                 if (ok.isNotEmpty()) kept += spec.copy(lines = ok)
             }
@@ -764,6 +985,11 @@ private fun Puzzle.withoutRulesTheSolutionBreaks(): Puzzle {
                 val ok = spec.arrows.filter { holds(ArrowsSpec(arrows = listOf(it))) }
                 if (ok.size < spec.arrows.size) drop(spec)
                 if (ok.isNotEmpty()) kept += spec.copy(arrows = ok)
+            }
+            is ExtraRegionSpec -> {
+                val ok = spec.regions.filter { holds(ExtraRegionSpec(regions = listOf(it))) }
+                if (ok.size < spec.regions.size) drop(spec)
+                if (ok.isNotEmpty()) kept += spec.copy(regions = ok)
             }
             is KillerSpec -> {
                 val ok = spec.cages.filter { holds(KillerSpec(cages = listOf(it), unique = spec.unique)) }

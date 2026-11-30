@@ -308,7 +308,6 @@ private fun CatalogScreen(
     var progressTouched by rememberSaveable { mutableStateOf(false) }
     var progressName by rememberSaveable { mutableStateOf(ProgressFilter.All.name) }
     val tagFilter = remember(tagText) { tagText.split('\n').filter { it.isNotEmpty() }.toSet() }
-    val progressFilter = ProgressFilter.valueOf(progressName)
     val scroll = rememberScrollState()
     val rows = libraryRows(
         catalog,
@@ -327,9 +326,18 @@ private fun CatalogScreen(
         }
     }
     val anyInProgress = progressById.values.any { it.status == ProgressStatus.InProgress }
-    if (!progressTouched && anyInProgress && progressName != ProgressFilter.InProgress.name) {
-        progressName = ProgressFilter.InProgress.name
+    // An automatic In progress choice follows the list in this same pass. A tap locks it.
+    val progressFilter = if (progressTouched) {
+        ProgressFilter.valueOf(progressName)
+    } else if (anyInProgress) {
+        ProgressFilter.InProgress
+    } else {
+        ProgressFilter.All
     }
+    if (progressName != progressFilter.name) progressName = progressFilter.name
+    val userChoseEmptyProgress = progressTouched &&
+        progressFilter == ProgressFilter.InProgress &&
+        !anyInProgress
     val visibleRows = rows.filter { row ->
         val progress = progressById[row.id]?.status ?: ProgressStatus.NotStarted
         (tagFilter.isEmpty() || row.tags.any { it in tagFilter }) &&
@@ -437,6 +445,16 @@ private fun CatalogScreen(
                 color = GridInk.copy(alpha = 0.7f),
                 fontSize = 13.sp,
             )
+            if (visibleRows.isEmpty() && progressTouched && progressFilter == ProgressFilter.InProgress) {
+                Text(
+                    if (userChoseEmptyProgress) "Nothing in progress." else "No puzzles match these filters.",
+                    color = GridInk,
+                )
+                Button(onClick = {
+                    progressTouched = true
+                    progressName = ProgressFilter.All.name
+                }) { Text("Show all") }
+            }
             visibleRows.forEach { row ->
                 CatalogRow(
                     row = row,

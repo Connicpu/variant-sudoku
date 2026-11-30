@@ -29,6 +29,25 @@ class SeesTest {
     }
 
     @Test
+    fun selectedDigitsRuleOutTheUnionAndEmptyCellsAddNothing() {
+        val loaded = SamplePuzzles.byId("classic-4").load()
+        val values = MutableList(loaded.grid.cellCount) { EMPTY }
+        values[0] = 1
+        values[15] = 4
+        val empty = (0 until loaded.grid.cellCount).first { index ->
+            index != 0 && index != 15 &&
+                (loaded.seenCells(index) - loaded.seenCells(0) - loaded.seenCells(15)).isNotEmpty()
+        }
+        val union = loaded.ruledOutBy(listOf(0, empty, 15), values)
+        assertEquals(loaded.seenCells(0) + loaded.seenCells(15), union)
+        assertEquals(loaded.seenCells(0), loaded.ruledOutBy(listOf(0, empty), values))
+        assertTrue(loaded.ruledOutBy(listOf(empty), values).isEmpty())
+        val hidden = loaded.seenCells(empty) - union
+        assertTrue(hidden.isNotEmpty())
+        assertTrue(hidden.none { it in union })
+    }
+
+    @Test
     fun antiKnightSeesOnlyKnightMoves() {
         val puzzle = SamplePuzzles.byId("classic-9").copy(
             id = "knight-9",

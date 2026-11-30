@@ -57,6 +57,9 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -89,9 +92,9 @@ import dev.connie.sudoku.model.ShapeFeature
 import dev.connie.sudoku.progress.ProgressFiles
 import dev.connie.sudoku.progress.ProgressStatus
 import dev.connie.sudoku.progress.contentHash
-import dev.connie.sudoku.progress.frozenForStorage
 import dev.connie.sudoku.progress.isSolved
 import dev.connie.sudoku.progress.resumeClock
+import dev.connie.sudoku.progress.storedSession
 import dev.connie.sudoku.samples.SamplePuzzles
 import dev.connie.sudoku.state.PlayState
 import kotlinx.coroutines.Dispatchers
@@ -438,10 +441,11 @@ private fun PuzzleScreen(
     val conflicts = remember(play.values, puzzle.id) {
         loaded.validate(play.valueArray()).flatMap { it.cells }.toSet()
     }
-    val latestPlay by rememberUpdatedState(play)
-    val latestLoaded by rememberUpdatedState(loaded)
-    val latestPuzzle by rememberUpdatedState(puzzle)
     val reportSaved by rememberUpdatedState(onProgressSaved)
+    // True while the activity is stopped and the on-screen clock is paused, but the
+    // saved session is still marked running so coming back (or a process kill) resumes.
+    var heldForBackground by remember(puzzle.id) { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     LaunchedEffect(solved, play.timerRunning) {
         if (solved && play.timerRunning) {
@@ -469,12 +473,13 @@ private fun PuzzleScreen(
         play.redo,
         play.elapsedMillis,
         play.timerRunning,
+        heldForBackground,
     ) {
         val savedAt = System.currentTimeMillis()
         ProgressFiles.write(
             progressDir,
             puzzle,
-            play.frozenForStorage(savedAt),
+            play.storedSession(savedAt, resumeWhenForeground = heldForBackground),
             solvedNow = play.isSolved(loaded),
         )
         reportSaved()
@@ -482,15 +487,64 @@ private fun PuzzleScreen(
     DisposableEffect(puzzle.id) {
         onDispose {
             val at = System.currentTimeMillis()
-            val snapshot = latestPlay
+            // Read the state object, not the last composed value. A stop can pause the
+            // clock before the next frame, and dispose must not put that gap back in.
+            val snapshot = play
             ProgressFiles.write(
                 progressDir,
-                latestPuzzle,
-                snapshot.frozenForStorage(at),
-                solvedNow = snapshot.isSolved(latestLoaded),
+                puzzle,
+                snapshot.storedSession(at, resumeWhenForeground = heldForBackground),
+                solvedNow = snapshot.isSolved(loaded),
             )
             reportSaved()
         }
+    }
+    DisposableEffect(lifecycleOwner, puzzle.id) {
+        val observer = LifecycleEventObserver { _, event ->
+            val at = System.currentTimeMillis()
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    val snapshot = play
+                    // A second stop, after the clock is already parked, must not write
+                    // timerRunning false over the snapshot that says to resume.
+                    if (heldForBackground) {
+                        ProgressFiles.write(
+                            progressDir,
+                            puzzle,
+                            snapshot.storedSession(at, resumeWhenForeground = true),
+                            solvedNow = snapshot.isSolved(loaded),
+                        )
+                    } else {
+                        val resumeLater = snapshot.timerRunning && !snapshot.isSolved(loaded)
+                        ProgressFiles.write(
+                            progressDir,
+                            puzzle,
+                            snapshot.storedSession(at, resumeWhenForeground = resumeLater),
+                            solvedNow = snapshot.isSolved(loaded),
+                        )
+                        if (resumeLater) {
+                            heldForBackground = true
+                            play = snapshot.pauseTimer(at)
+                            now = at
+                        }
+                    }
+                    reportSaved()
+                }
+                Lifecycle.Event.ON_START -> {
+                    if (heldForBackground) {
+                        heldForBackground = false
+                        val snapshot = play
+                        if (!snapshot.isSolved(loaded) && !snapshot.timerRunning) {
+                            play = snapshot.resumeTimer(at)
+                        }
+                        now = at
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val elapsed = formatElapsed(play.displayedElapsed(now))

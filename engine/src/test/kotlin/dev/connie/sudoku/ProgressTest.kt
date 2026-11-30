@@ -8,6 +8,7 @@ import dev.connie.sudoku.progress.contentHash
 import dev.connie.sudoku.progress.frozenForStorage
 import dev.connie.sudoku.progress.isSolved
 import dev.connie.sudoku.progress.resumeClock
+import dev.connie.sudoku.progress.storedSession
 import dev.connie.sudoku.samples.SamplePuzzles
 import dev.connie.sudoku.state.PlayState
 import org.junit.jupiter.api.Test
@@ -70,5 +71,23 @@ class ProgressTest {
         assertEquals(ProgressStatus.Completed, ProgressFiles.status(dir, puzzle))
         assertEquals(fresh.values, ProgressFiles.read(dir, puzzle)?.state?.values)
         assertFalse(fresh.isSolved(puzzle.load()))
+    }
+
+    @Test
+    fun backgroundingBakesTheClockAndResumeSkipsTheGap() {
+        val started = PlayState.start(SamplePuzzles.byId("classic-4"), nowEpochMillis = 1_000)
+        val parked = started.storedSession(4_000, resumeWhenForeground = true)
+        assertEquals(3_000, parked.elapsedMillis)
+        assertTrue(parked.timerRunning)
+        assertNull(parked.timerAnchorEpochMillis)
+        val pausedOnScreen = started.pauseTimer(4_000)
+        assertFalse(pausedOnScreen.timerRunning)
+        assertEquals(parked, pausedOnScreen.storedSession(9_000, resumeWhenForeground = true))
+        val resumed = parked.resumeClock(20_000)
+        assertEquals(3_000, resumed.displayedElapsed(20_000))
+        assertEquals(4_000, resumed.displayedElapsed(21_000))
+        val leftPaused = pausedOnScreen.storedSession(9_000)
+        assertFalse(leftPaused.timerRunning)
+        assertEquals(3_000, leftPaused.elapsedMillis)
     }
 }

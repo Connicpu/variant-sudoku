@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Full-bleed green field. The grid lives in the foreground, inside the safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -7,10 +8,4 @@
     <path
         android:fillColor="#1F6B4A"
         android:pathData="M0,0h108v108h-108z" />
-    <path
-        android:fillColor="#F6F1E7"
-        android:pathData="M22,22h64v64h-64z" />
-    <path
-        android:fillColor="#1F6B4A"
-        android:pathData="M22,42h64v4h-64zM22,62h64v4h-64zM42,22h4v64h-4zM62,22h4v64h-4z" />
 </vector>

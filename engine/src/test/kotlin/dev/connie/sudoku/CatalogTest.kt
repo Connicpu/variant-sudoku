@@ -2,15 +2,20 @@ package dev.connie.sudoku
 
 import dev.connie.sudoku.catalog.CatalogFiles
 import dev.connie.sudoku.catalog.CatalogTool
+import dev.connie.sudoku.catalog.PuzzleSource
 import dev.connie.sudoku.catalog.catalogIndexUrl
 import dev.connie.sudoku.catalog.catalogPuzzleUrl
 import dev.connie.sudoku.catalog.normalizeCatalogBase
 import dev.connie.sudoku.catalog.variantTags
+import dev.connie.sudoku.io.PuzzleImporter
+import dev.connie.sudoku.io.PuzzleJson
 import dev.connie.sudoku.samples.SamplePuzzles
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class CatalogTest {
@@ -62,6 +67,8 @@ class CatalogTest {
                     "--difficulty", "gentle",
                     "--source-url", "https://sudokupad.app/example",
                     "--tag", "ctc",
+                    "--video-url", "https://www.youtube.com/watch?v=example",
+                    "--allow-non-unique",
                 ),
             ),
         )
@@ -74,11 +81,56 @@ class CatalogTest {
         assertEquals("https://sudokupad.app/example", entry.sourceUrl)
         assertTrue("classic" in entry.tags)
         assertTrue("ctc" in entry.tags)
+        assertEquals("https://www.youtube.com/watch?v=example", entry.videoUrl)
         val puzzle = CatalogFiles.readPuzzle(out, entry.id)
         assertEquals(1, puzzle.givens["r1c1"])
         assertFailsWith<IllegalArgumentException> {
             catalogPuzzleUrl("http://sudoku.home", "../secret")
         }
+    }
+
+    @Test
+    fun nonUniquePuzzleIsRefusedUnlessAllowed() {
+        val root = Files.createTempDirectory("nonunique").toFile()
+        val input = root.resolve("open.json")
+        input.writeText(PuzzleJson.encode(SamplePuzzles.byId("classic-4").copy(givens = mapOf("r1c1" to 1), solution = null)))
+        val out = root.resolve("cat")
+        assertEquals(CatalogTool.NOT_UNIQUE, CatalogTool.run(arrayOf("--out", out.path, "--puzzle", input.path)))
+        assertFalse(out.resolve("index.json").exists())
+        assertEquals(CatalogTool.OK, CatalogTool.run(arrayOf("--out", out.path, "--puzzle", input.path, "--allow-non-unique")))
+        assertEquals(1, CatalogFiles.read(out).puzzles.size)
+    }
+
+    @Test
+    fun uniquePuzzleIsAcceptedFromAFile() {
+        val root = Files.createTempDirectory("unique").toFile()
+        val input = root.resolve("classic.json")
+        input.writeText(PuzzleJson.encode(SamplePuzzles.byId("classic-4")))
+        val out = root.resolve("cat")
+        assertEquals(0, CatalogTool.run(arrayOf("--out", out.path, "--puzzle", input.path, "--node-limit", "50000")))
+        assertEquals("classic-4", CatalogFiles.read(out).puzzles.single().id)
+    }
+
+    @Test
+    fun sudokuPadShortLinkUsesThePublicApiAndFpuzPrefix() {
+        val payload = "N4IgzglgXgpiBcBOANCA5gJwgEwQbT1ADcBDAGwFc54BGVNCImAOwQBcMqBfZYHv3vyGCRfALrJCwgTOlyJU0XKVKFsles1c1yrRu2S9R+Yd1nVp/Vdk7r58WK5A"
+        assertEquals("2ceny7avjt", PuzzleSource.sudokuPadShortId("https://sudokupad.app/2ceny7avjt"))
+        assertNull(PuzzleSource.sudokuPadShortId("https://f-puzzles.com/?load=$payload"))
+        val fetched = mutableListOf<String>()
+        val text = PuzzleSource.resolve("https://sudokupad.app/2ceny7avjt") { url ->
+            fetched += url
+            "fpuz$payload"
+        }
+        assertEquals("https://sudokupad.app/api/puzzle/2ceny7avjt", fetched.single())
+        assertEquals(9, PuzzleImporter.import(text).puzzle.rows)
+        assertEquals(1, PuzzleImporter.import("fpuz$payload").puzzle.givens["r1c1"])
+    }
+
+    @Test
+    fun badPuzzleTextExitsWithImportCode() {
+        val out = Files.createTempDirectory("bad").toFile()
+        assertEquals(CatalogTool.IMPORT, CatalogTool.run(arrayOf("--out", out.path, "--puzzle", "{not json")))
+        assertEquals(CatalogTool.USAGE, CatalogTool.run(arrayOf("--nope")))
     }
 
     @Test

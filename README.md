@@ -171,17 +171,30 @@ Puzzles can be added by dropping files on any static web server (nginx, Caddy, o
 }
 ```
 
-`version` defaults to 1 when it is left out. `tags` are variant names (`thermometer`, `killer`, `kropki`, …). A plain sudoku is tagged `classic`. `difficulty` is free text; the sample catalog uses `gentle`, `moderate`, and `tricky`. `sourceUrl` is the SudokuPad or f-puzzles link the puzzle came from, and is omitted when there is none. `updatedAt` is ISO-8601 UTC. The top-level `updatedAt` is the newest puzzle timestamp.
+`version` defaults to 1 when it is left out. `tags` are variant names (`thermometer`, `killer`, `kropki`, …). A plain sudoku is tagged `classic`. `difficulty` is free text; the sample catalog uses `gentle`, `moderate`, and `tricky`. `sourceUrl` is the SudokuPad or f-puzzles link the puzzle came from, and is omitted when there is none. `videoUrl` is the video the puzzle was featured in, usually a Cracking the Cryptic link, and is also omitted when there is none. `updatedAt` is ISO-8601 UTC. The top-level `updatedAt` is the newest puzzle timestamp.
 
-`catalog/` in this repo is that layout, filled with the bundled samples, ready to copy onto the server. The app's Puzzle server field is the base URL with no path, for example `http://sudoku.tailnet.ts.net`. Plain `http://` is allowed so a home server does not need TLS. Refresh downloads `index.json`. Opening a server puzzle downloads `puzzles/<id>.json` and keeps it under the app's private files. Later opens use that file when the server is down. Samples bundled in the app remain available either way, and a server puzzle with the same id replaces the bundled copy while the server or the saved file is present.
+`catalog/` in this repo is that layout, filled with the bundled samples, ready to copy onto the server. The app's Puzzle server field is the base URL with no path, for example `http://sudoku.tailnet.ts.net`. Plain `http://` is allowed so a home server does not need TLS. The app downloads `index.json` on launch and when the list is pulled down, so a puzzle added on the server shows up without reinstalling. Opening a server puzzle downloads `puzzles/<id>.json` and keeps it under the app's private files. Later opens use that file when the server is down. Samples bundled in the app remain available either way, and a server puzzle with the same id replaces the bundled copy while the server or the saved file is present.
 
-Import a shared puzzle into the catalog directory:
+Add one puzzle with a single command. The source can be a SudokuPad short link, an f-puzzles link, a file, or the puzzle text:
 
 ```
-./gradlew :engine:importCatalog --args="--out catalog --input path/to/puzzle.txt --difficulty gentle --source-url https://sudokupad.app/example --tag ctc"
+./gradlew :engine:importCatalog --args="--out catalog --puzzle https://sudokupad.app/2ceny7avjt --difficulty tricky --tag ctc --video-url https://www.youtube.com/watch?v=example"
 ```
 
-`--input` is a text file containing internal JSON, f-puzzles JSON, a SudokuPad cells object, or the compressed payload from a link. Repeat the command for each puzzle; an existing id is replaced. Rebuild the sample catalog with:
+A short `sudokupad.app/<id>` link is fetched from SudokuPad's public puzzle API. An f-puzzles `?load=` link, a `?puzzleid=fpuzzles…` link, and a `fpuz…` payload are decoded locally. The command converts the puzzle, checks that the rules load, checks a supplied solution, and runs the uniqueness solver. It then writes `puzzles/<id>.json` and rewrites `index.json`. An existing id is replaced.
+
+```
+0  written
+1  usage error
+2  the source could not be read or converted
+3  the rules do not load, or a supplied solution is illegal
+4  the solver finished and the puzzle has no solution, or more than one
+5  --require-unique was set and the solver hit its node limit
+```
+
+`--allow-non-unique` writes a puzzle the solver has shown is not unique. `--skip-solver` skips the search. `--require-unique` refuses to write when the search stops at `--node-limit` (default 200000). `--puzzle -` reads the puzzle text from stdin.
+
+Rebuild the sample catalog, without the solver, with:
 
 ```
 ./gradlew :engine:exportSampleCatalog

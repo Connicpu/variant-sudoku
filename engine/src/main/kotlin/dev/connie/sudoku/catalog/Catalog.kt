@@ -18,6 +18,7 @@ data class CatalogEntry(
     val tags: List<String> = emptyList(),
     val difficulty: String? = null,
     val sourceUrl: String? = null,
+    val videoUrl: String? = null,
     val updatedAt: String,
 )
 

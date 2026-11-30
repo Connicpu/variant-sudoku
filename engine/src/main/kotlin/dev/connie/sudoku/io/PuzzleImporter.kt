@@ -164,7 +164,13 @@ object PuzzleImporter {
     }
 
     private fun toJsonText(payload: String): String {
-        val trimmed = payload.trim().removePrefix("fpuzzles")
+        var trimmed = payload.trim().removePrefix("\uFEFF")
+        trimmed = when {
+            trimmed.startsWith("fpuzzles") -> trimmed.removePrefix("fpuzzles")
+            trimmed.startsWith("fpuz") -> trimmed.removePrefix("fpuz")
+            trimmed.startsWith("scl") -> trimmed.removePrefix("scl")
+            else -> trimmed
+        }
         if (trimmed.startsWith("{") || trimmed.startsWith("[")) return trimmed
         val lz = LzString.decompress(trimmed)
         if (lz != null && lz.trimStart().startsWith("{")) return lz

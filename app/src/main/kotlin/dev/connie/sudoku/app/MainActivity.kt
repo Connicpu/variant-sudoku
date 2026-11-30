@@ -23,12 +23,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -101,7 +103,7 @@ private enum class InputMode { Digit, Corner, Center, Color }
 
 private val PlayerColors = listOf("#F4D35E", "#EE964B", "#F95738", "#8AC926", "#1982C4", "#6A4C93")
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun PlayScreen() {
     val context = LocalContext.current
@@ -118,6 +120,7 @@ private fun PlayScreen() {
     var baseUrl by remember { mutableStateOf(library.baseUrl()) }
     var catalog by remember { mutableStateOf(library.cachedIndex()) }
     var status by remember { mutableStateOf<String?>(null) }
+    var refreshing by remember { mutableStateOf(false) }
     val rows = libraryRows(catalog, catalog?.puzzles.orEmpty().map { it.id }.filter { library.isCached(it) }.toSet())
 
     fun openPuzzle(next: Puzzle) {
@@ -126,6 +129,31 @@ private fun PlayScreen() {
         play = readSession(context.filesDir, next) ?: PlayState.start(next, System.currentTimeMillis())
         selected = null
         now = System.currentTimeMillis()
+    }
+
+    fun refreshCatalog() {
+        library.setBaseUrl(baseUrl)
+        baseUrl = library.baseUrl()
+        if (baseUrl.isBlank()) {
+            status = "Set a puzzle server address first."
+            return
+        }
+        scope.launch {
+            refreshing = true
+            try {
+                val fresh = withContext(Dispatchers.IO) { library.refreshIndex() }
+                catalog = fresh
+                status = "Catalog has ${fresh.puzzles.size} puzzle${if (fresh.puzzles.size == 1) "" else "s"}."
+            } catch (error: Exception) {
+                status = error.message ?: "Could not refresh the catalog."
+            } finally {
+                refreshing = false
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (library.baseUrl().isNotBlank()) refreshCatalog()
     }
 
     LaunchedEffect(play.timerRunning, puzzle.id) {
@@ -143,6 +171,11 @@ private fun PlayScreen() {
         loaded.validate(play.valueArray()).flatMap { it.cells }.toSet()
     }
 
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = { refreshCatalog() },
+        modifier = Modifier.fillMaxSize(),
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -167,20 +200,7 @@ private fun PlayScreen() {
                 baseUrl = library.baseUrl()
                 status = if (baseUrl.isBlank()) "Server address cleared." else "Saved $baseUrl"
             }) { Text("Save") }
-            TextButton(onClick = {
-                library.setBaseUrl(baseUrl)
-                baseUrl = library.baseUrl()
-                scope.launch {
-                    status = "Refreshing catalog…"
-                    try {
-                        val fresh = withContext(Dispatchers.IO) { library.refreshIndex() }
-                        catalog = fresh
-                        status = "Catalog has ${fresh.puzzles.size} puzzle${if (fresh.puzzles.size == 1) "" else "s"}."
-                    } catch (error: Exception) {
-                        status = error.message ?: "Could not refresh the catalog."
-                    }
-                }
-            }) { Text("Refresh") }
+            TextButton(onClick = { refreshCatalog() }) { Text("Refresh") }
         }
         status?.let { Text(it, color = GridInk, fontSize = 13.sp) }
         rows.forEach { row ->
@@ -285,6 +305,7 @@ private fun PlayScreen() {
             play = PlayState.start(puzzle, System.currentTimeMillis())
             sessionFile(context.filesDir, puzzle.id).delete()
         }) { Text("Restart puzzle") }
+    }
     }
 }
 

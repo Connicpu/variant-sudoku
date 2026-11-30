@@ -94,6 +94,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import dev.connie.sudoku.catalog.CatalogIndex
+import dev.connie.sudoku.draw.CORNER_MARK_RATIO
+import dev.connie.sudoku.draw.Readable
+import dev.connie.sudoku.draw.Srgb
+import dev.connie.sudoku.draw.arrowHeadVisible
+import dev.connie.sudoku.draw.layoutCenterMarks
 import dev.connie.sudoku.engine.LoadedPuzzle
 import dev.connie.sudoku.grid.FogCover
 import dev.connie.sudoku.engine.load
@@ -180,7 +185,7 @@ private fun difficultyAccent(level: Int): Accent = DifficultyAccents[(level - 1)
 
 private enum class InputMode { Digit, Corner, Center, Color }
 
-private val PlayerColors = listOf("#F4D35E", "#EE964B", "#F95738", "#8AC926", "#1982C4", "#6A4C93")
+private val PlayerColors = Readable.playerColors
 
 private const val CatalogRoute = "catalog"
 private const val PuzzleRoute = "puzzle/{puzzleId}/{onServer}"
@@ -1057,6 +1062,17 @@ private fun PuzzleCanvas(
             }
             fun topLeft(index: Int) = Offset(origin.x + grid.cellOf(index).col * cell, origin.y + grid.cellOf(index).row * cell)
             fun visible(index: Int) = play.showsCell(loaded.puzzle, index)
+            fun ground(index: Int): Srgb = Readable.cellBackground(
+                fogged = !visible(index),
+                peer = index in peers,
+                sameDigit = index in sameDigits,
+                conflict = conflicts.any { grid.index(it) == index },
+                selected = index in selected,
+            )
+            val cageLabels = loaded.puzzle.features.filterIsInstance<CageFeature>().mapNotNull { feature ->
+                if (feature.total == null) return@mapNotNull null
+                feature.cells.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() }.minOrNull()
+            }.toSet()
             val hasFog = loaded.puzzle.fog != null
             val arrowBulbs = loaded.puzzle.features.filterIsInstance<ArrowFeature>().map { it.bulb.toSet() }
             fun clipToRevealed(block: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit) {
@@ -1113,9 +1129,18 @@ private fun PuzzleCanvas(
                         feature.lines.map { line -> line.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() } },
                         cell,
                         ::center,
-                        parseHex(feature.color ?: "#6B7280"),
+                    arrowInk(feature.color),
+                    heads = false,
+                    visible = ::visible,
+                )
+                    is CageFeature -> drawCage(
+                        grid,
+                        feature.cells,
+                        cell,
+                        origin,
+                        feature.total,
+                        cageInk(feature, grid, ::ground),
                     )
-                    is CageFeature -> drawCage(grid, feature.cells, cell, origin, feature.total, feature.color)
                     is CellMarkFeature -> {
                         val index = runCatching { grid.indexOf(feature.cell) }.getOrNull()
                         if (index != null) {
@@ -1182,6 +1207,18 @@ private fun PuzzleCanvas(
                     drawRect(FogShade, topLeft(index), Size(cell, cell))
                 }
             }
+            for (feature in loaded.puzzle.features) {
+                if (feature !is ArrowFeature) continue
+                drawArrow(
+                    feature.bulb.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() },
+                    feature.lines.map { line -> line.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() } },
+                    cell,
+                    ::center,
+                    arrowInk(feature.color),
+                    heads = true,
+                    visible = ::visible,
+                )
+            }
 
             val regionOf = grid.regionOf
             for (row in 0 until grid.rows) {
@@ -1209,10 +1246,10 @@ private fun PuzzleCanvas(
                 if (visible(index)) continue
                 val tl = topLeft(index)
                 drawRect(
-                    GridInk,
+                    Readable.light.compose(),
                     tl,
                     Size(cell, cell),
-                    style = Stroke(width = (cell * 0.06f).coerceAtLeast(2f)),
+                    style = Stroke(width = (cell * 0.08f).coerceAtLeast(2.5f)),
                 )
             }
             play.colors.forEachIndexed { index, color ->
@@ -1226,13 +1263,23 @@ private fun PuzzleCanvas(
                 if (!seen && given) continue
                 val value = play.values[index]
                 val at = center(index)
+                val background = ground(index)
                 if (value != EMPTY) {
-                    digitPaint.color = if (loaded.isGiven(index)) android.graphics.Color.parseColor("#24312C") else android.graphics.Color.parseColor("#1F6B4A")
+                    val ink = if (loaded.isGiven(index)) Readable.givenInk(background) else Readable.enteredInk(background)
+                    digitPaint.color = ink.argb()
                     digitPaint.textSize = cell * 0.55f
                     digitPaint.isFakeBoldText = loaded.isGiven(index)
                     drawContext.canvas.nativeCanvas.drawText(value.toString(), at.x, at.y + cell * 0.18f, digitPaint)
                 } else {
-                    drawMarks(play.cornerMarks[index], play.centerMarks[index], grid.digits, topLeft(index), cell)
+                    drawMarks(
+                        play.cornerMarks[index],
+                        play.centerMarks[index],
+                        grid.digits,
+                        topLeft(index),
+                        cell,
+                        Readable.markInk(background).argb(),
+                        avoidCage = index in cageLabels,
+                    )
                 }
             }
         }
@@ -1249,57 +1296,90 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawArrow(
     cell: Float,
     center: (Int) -> Offset,
     color: Color,
+    heads: Boolean,
+    visible: (Int) -> Boolean = { true },
 ) {
     if (bulb.isEmpty()) return
     val radius = cell * 0.36f
     val stroke = (cell * 0.045f).coerceAtLeast(1.6f)
-    bulb.forEach { index ->
-        drawCircle(color, radius, center(index), style = Stroke(width = stroke))
+    if (!heads) {
+        bulb.forEach { index ->
+            drawCircle(color, radius, center(index), style = Stroke(width = stroke))
+        }
     }
     for (shaft in shafts) {
         if (shaft.isEmpty()) continue
-        val first = center(shaft.first())
-        val originIndex = bulb.minBy { index ->
-            val at = center(index)
-            val dx = at.x - first.x
-            val dy = at.y - first.y
-            dx * dx + dy * dy
-        }
-        val bulbCenter = center(originIndex)
-        val toFirst = Offset(first.x - bulbCenter.x, first.y - bulbCenter.y)
-        val dist = toFirst.getDistance()
-        val start = if (dist > radius + 0.5f) {
-            Offset(
-                bulbCenter.x + toFirst.x / dist * radius,
-                bulbCenter.y + toFirst.y / dist * radius,
-            )
-        } else {
-            first
-        }
-        val points = ArrayList<Offset>(shaft.size + 1)
-        points += start
-        shaft.forEach { points += center(it) }
+        val points = arrowPoints(bulb, shaft, center, radius)
         if (points.size < 2) continue
-        val head = cell * 0.28f
-        val tip = points.last()
-        val prev = points[points.lastIndex - 1]
-        val back = Offset(tip.x - prev.x, tip.y - prev.y)
-        val length = back.getDistance().coerceAtLeast(0.001f)
-        val unit = Offset(back.x / length, back.y / length)
-        val neck = Offset(tip.x - unit.x * head, tip.y - unit.y * head)
-        val path = Path()
-        path.moveTo(points[0].x, points[0].y)
-        for (index in 1 until points.lastIndex) path.lineTo(points[index].x, points[index].y)
-        path.lineTo(neck.x, neck.y)
-        drawPath(path, color, style = Stroke(width = stroke, cap = StrokeCap.Round))
-        val side = Offset(-unit.y, unit.x) * (head * 0.55f)
-        val arrowHead = Path()
-        arrowHead.moveTo(tip.x, tip.y)
-        arrowHead.lineTo(neck.x + side.x, neck.y + side.y)
-        arrowHead.lineTo(neck.x - side.x, neck.y - side.y)
-        arrowHead.close()
-        drawPath(arrowHead, color)
+        val showHead = arrowHeadVisible(shaft, visible)
+        if (!heads) {
+            val path = Path()
+            path.moveTo(points[0].x, points[0].y)
+            val lastLine = if (showHead) points.lastIndex else points.size
+            for (index in 1 until lastLine) path.lineTo(points[index].x, points[index].y)
+            if (showHead) {
+                val neck = arrowNeck(points, cell)
+                path.lineTo(neck.x, neck.y)
+            }
+            drawPath(path, color, style = Stroke(width = stroke, cap = StrokeCap.Round))
+        } else if (showHead) {
+            drawArrowHead(points, cell, color)
+        }
     }
+}
+
+private fun arrowPoints(
+    bulb: List<Int>,
+    shaft: List<Int>,
+    center: (Int) -> Offset,
+    radius: Float,
+): List<Offset> {
+    val first = center(shaft.first())
+    val originIndex = bulb.minBy { index ->
+        val at = center(index)
+        val dx = at.x - first.x
+        val dy = at.y - first.y
+        dx * dx + dy * dy
+    }
+    val bulbCenter = center(originIndex)
+    val toFirst = Offset(first.x - bulbCenter.x, first.y - bulbCenter.y)
+    val dist = toFirst.getDistance()
+    val start = if (dist > radius + 0.5f) {
+        Offset(
+            bulbCenter.x + toFirst.x / dist * radius,
+            bulbCenter.y + toFirst.y / dist * radius,
+        )
+    } else {
+        first
+    }
+    val points = ArrayList<Offset>(shaft.size + 1)
+    points += start
+    shaft.forEach { points += center(it) }
+    return points
+}
+
+private fun arrowNeck(points: List<Offset>, cell: Float): Offset {
+    val head = cell * 0.34f
+    val tip = points.last()
+    val prev = points[points.lastIndex - 1]
+    val back = Offset(tip.x - prev.x, tip.y - prev.y)
+    val length = back.getDistance().coerceAtLeast(0.001f)
+    return Offset(tip.x - back.x / length * head, tip.y - back.y / length * head)
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawArrowHead(points: List<Offset>, cell: Float, color: Color) {
+    val head = cell * 0.34f
+    val tip = points.last()
+    val neck = arrowNeck(points, cell)
+    val back = Offset(tip.x - neck.x, tip.y - neck.y)
+    val length = back.getDistance().coerceAtLeast(0.001f)
+    val side = Offset(-back.y / length, back.x / length) * (head * 0.62f)
+    val arrowHead = Path()
+    arrowHead.moveTo(tip.x, tip.y)
+    arrowHead.lineTo(neck.x + side.x, neck.y + side.y)
+    arrowHead.lineTo(neck.x - side.x, neck.y - side.y)
+    arrowHead.close()
+    drawPath(arrowHead, color)
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPolyline(
@@ -1353,11 +1433,10 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCage(
     cell: Float,
     origin: Offset,
     total: Int?,
-    color: String?,
+    ink: Color,
 ) {
     val indexes = cells.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() }.toSet()
     if (indexes.isEmpty()) return
-    val ink = parseHex(color ?: "#5C6B64")
     val inset = cell * 0.08f
     for (index in indexes) {
         val at = grid.cellOf(index)
@@ -1407,32 +1486,56 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMarks(
     digits: List<Int>,
     topLeft: Offset,
     cell: Float,
+    ink: Int,
+    avoidCage: Boolean,
 ) {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.parseColor("#5C6B64")
+        color = ink
         textAlign = Paint.Align.CENTER
-        textSize = cell * 0.16f
     }
     if (corners.isNotEmpty()) {
         val cols = ceil(sqrt(digits.size.toDouble())).toInt().coerceAtLeast(1)
+        val rows = ceil(digits.size / cols.toDouble()).toInt().coerceAtLeast(1)
+        val left = if (avoidCage) cell * 0.42f else cell * 0.16f
+        val top = if (avoidCage) cell * 0.46f else cell * 0.18f
+        val right = cell * 0.84f
+        val bottom = cell * 0.84f
+        val colPitch = if (cols == 1) 0f else (right - left) / (cols - 1)
+        val rowPitch = if (rows == 1) 0f else (bottom - top) / (rows - 1)
+        val pitch = when {
+            cols == 1 && rows == 1 -> cell
+            cols == 1 -> rowPitch
+            rows == 1 -> colPitch
+            else -> min(colPitch, rowPitch)
+        }
+        paint.textSize = min(cell * CORNER_MARK_RATIO, pitch * 0.92f)
         corners.forEach { digit ->
             val slot = digits.indexOf(digit).coerceAtLeast(0)
             val row = slot / cols
             val col = slot % cols
-            val x = topLeft.x + cell * (col + 1f) / (cols + 1f)
-            val y = topLeft.y + cell * (row + 1f) / (cols + 1f)
-            drawContext.canvas.nativeCanvas.drawText(digit.toString(), x, y, paint)
+            val x = topLeft.x + left + colPitch * col
+            val y = topLeft.y + top + rowPitch * row
+            drawContext.canvas.nativeCanvas.drawText(digit.toString(), x, baseline(paint, y), paint)
         }
     }
     if (centers.isNotEmpty()) {
-        paint.textSize = cell * 0.18f
-        drawContext.canvas.nativeCanvas.drawText(
-            centers.joinToString(""),
-            topLeft.x + cell / 2f,
-            topLeft.y + cell * 0.58f,
-            paint,
-        )
+        val layout = layoutCenterMarks(centers.joinToString(""), cell) { text, size ->
+            paint.textSize = size
+            paint.measureText(text)
+        }
+        paint.textSize = layout.textSize
+        val lineHeight = layout.textSize * 1.15f
+        val blockTop = topLeft.y + (cell - lineHeight * layout.lines.size) / 2f
+        layout.lines.forEachIndexed { index, line ->
+            val centerY = blockTop + lineHeight * index + lineHeight / 2f
+            drawContext.canvas.nativeCanvas.drawText(line, topLeft.x + cell / 2f, baseline(paint, centerY), paint)
+        }
     }
+}
+
+private fun baseline(paint: Paint, centerY: Float): Float {
+    val metrics = paint.fontMetrics
+    return centerY - (metrics.ascent + metrics.descent) / 2f
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLabel(text: String, at: Offset, size: Float, color: Color) {
@@ -1453,6 +1556,23 @@ private fun metrics(width: Float, height: Float, rows: Int, cols: Int, outside: 
     val origin = Offset((width - gridWidth) / 2f, cell * margin)
     return Metrics(cell, origin)
 }
+
+private fun arrowInk(hex: String?): Color =
+    Readable.graphic(Srgb.parse(hex ?: "#6B7280"), Readable.paper).compose()
+
+private fun cageInk(
+    feature: CageFeature,
+    grid: dev.connie.sudoku.grid.Grid,
+    ground: (Int) -> Srgb,
+): Color {
+    val label = feature.cells.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() }.minOrNull()
+    val background = if (label == null) Readable.paper else ground(label)
+    return Readable.ink(background, Srgb.parse(feature.color ?: "#24312C"), Readable.SMALL_TEXT).compose()
+}
+
+private fun Srgb.compose(): Color = Color(red / 255f, green / 255f, blue / 255f)
+
+private fun Srgb.argb(): Int = android.graphics.Color.rgb(red, green, blue)
 
 private fun parseHex(hex: String): Color = try {
     Color(android.graphics.Color.parseColor(if (hex.startsWith("#")) hex else "#$hex"))

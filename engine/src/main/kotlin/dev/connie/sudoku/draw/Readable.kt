@@ -1,0 +1,162 @@
+package dev.connie.sudoku.draw
+
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** sRGB colour. Channels are 0–255. */
+data class Srgb(val red: Int, val green: Int, val blue: Int) {
+    init {
+        require(red in 0..255 && green in 0..255 && blue in 0..255)
+    }
+
+    /** WCAG relative luminance. */
+    fun luminance(): Double {
+        fun channel(value: Int): Double {
+            val s = value / 255.0
+            return if (s <= 0.04045) s / 12.92 else Math.pow((s + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue)
+    }
+
+    /** This colour painted over [base] with [alpha] in 0–1. */
+    fun over(base: Srgb, alpha: Double): Srgb {
+        fun mix(front: Int, back: Int) = (front * alpha + back * (1.0 - alpha)).roundToInt().coerceIn(0, 255)
+        return Srgb(mix(red, base.red), mix(green, base.green), mix(blue, base.blue))
+    }
+
+    companion object {
+        /**
+         * Accepts `#RGB`, `#ARGB`, `#RRGGBB`, and `#AARRGGBB`.
+         * A short or broken value becomes a mid gray rather than throwing.
+         */
+        fun parse(hex: String): Srgb {
+            val body = hex.trim().removePrefix("#")
+            val rgb = when (body.length) {
+                3 -> body.flatMap { listOf(it, it) }.joinToString("")
+                4 -> body.flatMap { listOf(it, it) }.joinToString("").substring(2)
+                6 -> body
+                8 -> body.substring(2)
+                else -> "B0B7C3"
+            }
+            val red = rgb.substring(0, 2).toIntOrNull(16)
+            val green = rgb.substring(2, 4).toIntOrNull(16)
+            val blue = rgb.substring(4, 6).toIntOrNull(16)
+            if (red == null || green == null || blue == null) return Srgb(0xB0, 0xB7, 0xC3)
+            return Srgb(red, green, blue)
+        }
+    }
+}
+
+fun contrastRatio(foreground: Srgb, background: Srgb): Double {
+    val lighter = max(foreground.luminance(), background.luminance())
+    val darker = min(foreground.luminance(), background.luminance())
+    return (lighter + 0.05) / (darker + 0.05)
+}
+
+/**
+ * Ink chosen from the luminance of the cell it sits on.
+ * Small text (pencil marks, cage sums) needs [SMALL_TEXT]. Large digits need [LARGE_TEXT].
+ */
+object Readable {
+    const val SMALL_TEXT = 4.5
+    const val LARGE_TEXT = 3.0
+    const val GRAPHIC = 3.0
+
+    val black = Srgb(0, 0, 0)
+    val light = Srgb(0xF7, 0xF4, 0xEC)
+    val paper = Srgb.parse("#F6F1E7")
+    val fog = Srgb.parse("#4A5C70")
+    val given = Srgb.parse("#24312C")
+    val entered = Srgb.parse("#1F6B4A")
+    val enteredOnDark = Srgb.parse("#D8F3E4")
+
+    val peer = Srgb.parse("#455A6A")
+    val sameDigit = Srgb.parse("#547AA5")
+    val conflict = Srgb.parse("#E07A5F")
+    val select = Srgb.parse("#3A7D5C")
+    const val peerAlpha = 0x33
+    const val sameAlpha = 0x66
+    const val conflictAlpha = 0x66
+    const val selectAlpha = 0x55
+
+    val playerColors = listOf("#F4D35E", "#EE964B", "#F95738", "#8AC926", "#1982C4", "#6A4C93")
+
+    /**
+     * Prefer [preferred] when it already clears [minimum]. Otherwise black or [light],
+     * whichever contrasts more, so a dark cell gets light ink and a light cell gets dark ink.
+     */
+    fun ink(background: Srgb, preferred: Srgb, minimum: Double): Srgb {
+        if (contrastRatio(preferred, background) >= minimum) return preferred
+        val darkRatio = contrastRatio(black, background)
+        val lightRatio = contrastRatio(light, background)
+        return when {
+            darkRatio >= minimum && darkRatio >= lightRatio -> black
+            lightRatio >= minimum -> light
+            darkRatio >= lightRatio -> black
+            else -> light
+        }
+    }
+
+    /** User digits stay green on a light cell and a light green on a dark one. */
+    fun enteredInk(background: Srgb): Srgb {
+        val preferred = if (background.luminance() < 0.45) enteredOnDark else entered
+        return ink(background, preferred, LARGE_TEXT)
+    }
+
+    fun givenInk(background: Srgb): Srgb = ink(background, given, LARGE_TEXT)
+
+    fun markInk(background: Srgb): Srgb = ink(background, given, SMALL_TEXT)
+
+    /**
+     * What a revealed or fogged cell actually is, after the highlight tints drawn over it.
+     * Highlights are not painted on fog.
+     */
+    fun cellBackground(
+        fogged: Boolean,
+        peer: Boolean = false,
+        sameDigit: Boolean = false,
+        conflict: Boolean = false,
+        selected: Boolean = false,
+    ): Srgb {
+        if (fogged) return fog
+        var color = paper
+        if (peer) color = this.peer.over(color, peerAlpha / 255.0)
+        if (sameDigit) color = this.sameDigit.over(color, sameAlpha / 255.0)
+        if (conflict) color = this.conflict.over(color, conflictAlpha / 255.0)
+        if (selected) color = this.select.over(color, selectAlpha / 255.0)
+        return color
+    }
+
+    /**
+     * Move [color] toward black or white until it clears [minimum] against [background].
+     * Used for strokes such as arrows, which are not text but still have to be visible.
+     */
+    fun graphic(color: Srgb, background: Srgb, minimum: Double = GRAPHIC): Srgb {
+        if (contrastRatio(color, background) >= minimum) return color
+        val toward = if (contrastRatio(black, background) >= contrastRatio(light, background)) black else light
+        var best = toward
+        var lo = 0.0
+        var hi = 1.0
+        repeat(16) {
+            val mid = (lo + hi) / 2.0
+            val mixed = mix(color, toward, mid)
+            if (contrastRatio(mixed, background) >= minimum) {
+                best = mixed
+                hi = mid
+            } else {
+                lo = mid
+            }
+        }
+        return best
+    }
+
+    private fun mix(from: Srgb, to: Srgb, amount: Double): Srgb {
+        fun channel(start: Int, end: Int) = (start + (end - start) * amount).roundToInt().coerceIn(0, 255)
+        return Srgb(channel(from.red, to.red), channel(from.green, to.green), channel(from.blue, to.blue))
+    }
+}
+
+/** The arrowhead is drawn on the last shaft cell, so it shows only when that cell is revealed. */
+fun <T> arrowHeadVisible(shaft: List<T>, visible: (T) -> Boolean): Boolean =
+    shaft.isNotEmpty() && visible(shaft.last())

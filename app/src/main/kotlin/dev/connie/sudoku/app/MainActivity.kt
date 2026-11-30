@@ -1,0 +1,524 @@
+package dev.connie.sudoku.app
+
+import android.graphics.Paint
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.connie.sudoku.engine.LoadedPuzzle
+import dev.connie.sudoku.engine.load
+import dev.connie.sudoku.io.PuzzleJson
+import dev.connie.sudoku.model.ArrowFeature
+import dev.connie.sudoku.model.CageFeature
+import dev.connie.sudoku.model.CellMarkFeature
+import dev.connie.sudoku.model.CellRef
+import dev.connie.sudoku.model.CornerFeature
+import dev.connie.sudoku.model.EMPTY
+import dev.connie.sudoku.model.EdgeFeature
+import dev.connie.sudoku.model.HighlightFeature
+import dev.connie.sudoku.model.LabelFeature
+import dev.connie.sudoku.model.LineFeature
+import dev.connie.sudoku.model.OutsideFeature
+import dev.connie.sudoku.model.Puzzle
+import dev.connie.sudoku.model.RawFeature
+import dev.connie.sudoku.samples.SamplePuzzles
+import dev.connie.sudoku.state.PlayState
+import kotlinx.coroutines.delay
+import java.io.File
+import kotlin.math.ceil
+import kotlin.math.min
+import kotlin.math.sqrt
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            MaterialTheme(colorScheme = lightColorScheme(primary = Ink, secondary = Ink)) {
+                Surface(modifier = Modifier.fillMaxSize(), color = Paper) {
+                    PlayScreen()
+                }
+            }
+        }
+    }
+}
+
+private val Paper = Color(0xFFF6F1E7)
+private val Ink = Color(0xFF1F6B4A)
+private val GridInk = Color(0xFF24312C)
+private val ConflictTint = Color(0x66E07A5F)
+private val SelectTint = Color(0x553A7D5C)
+
+private enum class InputMode { Digit, Corner, Center, Color }
+
+private val PlayerColors = listOf("#F4D35E", "#EE964B", "#F95738", "#8AC926", "#1982C4", "#6A4C93")
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PlayScreen() {
+    val context = LocalContext.current
+    var puzzle by remember { mutableStateOf(SamplePuzzles.all.first()) }
+    var loaded by remember(puzzle.id) { mutableStateOf(puzzle.load()) }
+    var play by remember(puzzle.id) {
+        mutableStateOf(readSession(context.filesDir, puzzle) ?: PlayState.start(puzzle, System.currentTimeMillis()))
+    }
+    var selected by remember(puzzle.id) { mutableStateOf<CellRef?>(null) }
+    var mode by remember { mutableStateOf(InputMode.Digit) }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(play.timerRunning, puzzle.id) {
+        while (play.timerRunning) {
+            delay(250)
+            now = System.currentTimeMillis()
+        }
+    }
+    LaunchedEffect(play.values, play.cornerMarks, play.centerMarks, play.colors, play.undo.size, play.elapsedMillis) {
+        val file = sessionFile(context.filesDir, puzzle.id)
+        file.writeText(PuzzleJson.encode(play.copy(elapsedMillis = play.displayedElapsed(System.currentTimeMillis()), timerAnchorEpochMillis = if (play.timerRunning) System.currentTimeMillis() else null)))
+    }
+
+    val conflicts = remember(play.values, puzzle.id) {
+        loaded.validate(play.valueArray()).flatMap { it.cells }.toSet()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("Variant Sudoku", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = GridInk)
+        Text(puzzle.title, style = MaterialTheme.typography.titleMedium, color = Ink)
+        puzzle.author?.let { Text(it, color = GridInk.copy(alpha = 0.7f)) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SamplePuzzles.all.forEach { sample ->
+                FilterChip(
+                    selected = sample.id == puzzle.id,
+                    onClick = {
+                        puzzle = sample
+                        loaded = sample.load()
+                        play = readSession(context.filesDir, sample) ?: PlayState.start(sample, System.currentTimeMillis())
+                        selected = null
+                    },
+                    label = { Text(sample.title) },
+                )
+            }
+        }
+        puzzle.rules?.let { Text(it, color = GridInk) }
+        if (puzzle.notes.isNotEmpty()) {
+            Text(puzzle.notes.joinToString(" "), color = Color(0xFF8C4A32), fontSize = 13.sp)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(formatElapsed(play.displayedElapsed(now)), fontWeight = FontWeight.Medium)
+            TextButton(onClick = {
+                play = if (play.timerRunning) play.pauseTimer(System.currentTimeMillis()) else play.resumeTimer(System.currentTimeMillis())
+                now = System.currentTimeMillis()
+            }) { Text(if (play.timerRunning) "Pause" else "Resume") }
+            TextButton(onClick = { play = play.undo() }) { Text("Undo") }
+            TextButton(onClick = { play = play.redo() }) { Text("Redo") }
+            Text(
+                if (conflicts.isEmpty()) "No conflicts" else "${conflicts.size} conflicting cells",
+                color = if (conflicts.isEmpty()) Ink else Color(0xFF9C3B2E),
+            )
+        }
+        PuzzleCanvas(
+            loaded = loaded,
+            play = play,
+            conflicts = conflicts,
+            selected = selected,
+            onSelect = { selected = it },
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            InputMode.entries.forEach { choice ->
+                FilterChip(
+                    selected = mode == choice,
+                    onClick = { mode = choice },
+                    label = { Text(choice.name) },
+                )
+            }
+        }
+        if (mode == InputMode.Color) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PlayerColors.forEach { hex ->
+                    Box(
+                        modifier = Modifier
+                            .background(parseHex(hex), RoundedCornerShape(8.dp))
+                            .border(1.dp, GridInk, RoundedCornerShape(8.dp))
+                            .clickable {
+                                val cell = selected ?: return@clickable
+                                val index = loaded.grid.index(cell)
+                                val next = if (play.colors[index] == hex) null else hex
+                                play = play.setColor(loaded, index, next)
+                            }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                    )
+                }
+            }
+        } else {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                loaded.grid.digits.forEach { digit ->
+                    Button(onClick = {
+                        val cell = selected ?: return@Button
+                        val index = loaded.grid.index(cell)
+                        play = when (mode) {
+                            InputMode.Digit -> play.enterDigit(loaded, index, digit)
+                            InputMode.Corner -> play.toggleCorner(loaded, index, digit)
+                            InputMode.Center -> play.toggleCenter(loaded, index, digit)
+                            InputMode.Color -> play
+                        }
+                    }) { Text(digit.toString()) }
+                }
+                Button(onClick = {
+                    val cell = selected ?: return@Button
+                    play = play.clearCell(loaded, loaded.grid.index(cell))
+                }) { Text("Clear") }
+            }
+        }
+        TextButton(onClick = {
+            play = PlayState.start(puzzle, System.currentTimeMillis())
+            sessionFile(context.filesDir, puzzle.id).delete()
+        }) { Text("Restart puzzle") }
+    }
+}
+
+@Composable
+private fun PuzzleCanvas(
+    loaded: LoadedPuzzle,
+    play: PlayState,
+    conflicts: Set<CellRef>,
+    selected: CellRef?,
+    onSelect: (CellRef) -> Unit,
+) {
+    val grid = loaded.grid
+    val outside = loaded.puzzle.features.any { it is OutsideFeature }
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(if (outside) 0.86f else 1f)
+                .padding(4.dp)
+                .pointerInput(grid.rows, grid.cols) {
+                    detectTapGestures { offset ->
+                        val metrics = metrics(size.width.toFloat(), size.height.toFloat(), grid.rows, grid.cols, outside)
+                        val col = ((offset.x - metrics.origin.x) / metrics.cell).toInt()
+                        val row = ((offset.y - metrics.origin.y) / metrics.cell).toInt()
+                        if (row in 0 until grid.rows && col in 0 until grid.cols) onSelect(CellRef(row, col))
+                    }
+                },
+        ) {
+            val metrics = metrics(size.width, size.height, grid.rows, grid.cols, outside)
+            val cell = metrics.cell
+            val origin = metrics.origin
+            fun center(index: Int): Offset {
+                val at = grid.cellOf(index)
+                return Offset(origin.x + (at.col + 0.5f) * cell, origin.y + (at.row + 0.5f) * cell)
+            }
+            fun topLeft(index: Int) = Offset(origin.x + grid.cellOf(index).col * cell, origin.y + grid.cellOf(index).row * cell)
+
+            for (feature in loaded.puzzle.features) {
+                if (feature is HighlightFeature) {
+                    val index = runCatching { grid.indexOf(feature.cell) }.getOrNull() ?: continue
+                    drawRect(parseHex(feature.color).copy(alpha = 0.45f), topLeft(index), Size(cell, cell))
+                }
+            }
+            conflicts.forEach { at ->
+                drawRect(ConflictTint, Offset(origin.x + at.col * cell, origin.y + at.row * cell), Size(cell, cell))
+            }
+            selected?.let { at ->
+                drawRect(SelectTint, Offset(origin.x + at.col * cell, origin.y + at.row * cell), Size(cell, cell))
+            }
+            play.colors.forEachIndexed { index, color ->
+                if (color != null) {
+                    val at = topLeft(index)
+                    drawCircle(parseHex(color), cell * 0.12f, Offset(at.x + cell * 0.82f, at.y + cell * 0.18f))
+                }
+            }
+
+            for (feature in loaded.puzzle.features) {
+                when (feature) {
+                    is LineFeature -> drawPolyline(feature.cells.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() }, cell, ::center, parseHex(feature.color ?: "#8D99AE"), feature.style == "thermometer")
+                    is ArrowFeature -> {
+                        feature.bulb.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() }.forEach { index ->
+                            drawCircle(GridInk, cell * 0.28f, center(index), style = Stroke(width = cell * 0.06f))
+                        }
+                        feature.lines.forEach { line ->
+                            drawPolyline(line.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() }, cell, ::center, GridInk, bulb = false)
+                        }
+                    }
+                    is CageFeature -> drawCage(grid, feature.cells, cell, origin, feature.total, feature.color)
+                    is CellMarkFeature -> {
+                        val index = runCatching { grid.indexOf(feature.cell) }.getOrNull()
+                        if (index != null) {
+                        val c = center(index)
+                        when (feature.kind) {
+                            "square", "min", "max" -> drawRect(
+                                GridInk,
+                                Offset(c.x - cell * 0.22f, c.y - cell * 0.22f),
+                                Size(cell * 0.44f, cell * 0.44f),
+                                style = Stroke(cell * 0.04f),
+                            )
+                            else -> drawCircle(GridInk, cell * 0.22f, c, style = Stroke(cell * 0.045f))
+                        }
+                        }
+                    }
+                    is EdgeFeature -> {
+                        if (feature.cells.size == 2) {
+                            val a = runCatching { grid.indexOf(feature.cells[0]) }.getOrNull()
+                            val b = runCatching { grid.indexOf(feature.cells[1]) }.getOrNull()
+                            if (a != null && b != null) {
+                                val mid = Offset((center(a).x + center(b).x) / 2f, (center(a).y + center(b).y) / 2f)
+                                val fill = if (feature.kind == "kropki-black") GridInk else Paper
+                                drawCircle(fill, cell * 0.09f, mid)
+                                drawCircle(GridInk, cell * 0.09f, mid, style = Stroke(1.5f))
+                            }
+                        }
+                    }
+                    is OutsideFeature -> drawOutside(feature, grid.rows, grid.cols, cell, origin)
+                    is CornerFeature -> {
+                        val points = feature.cells.mapNotNull { runCatching { center(grid.indexOf(it)) }.getOrNull() }
+                        if (points.isNotEmpty()) {
+                            val mid = Offset(points.map { it.x }.average().toFloat(), points.map { it.y }.average().toFloat())
+                            drawLabel(feature.values.joinToString(""), mid, cell * 0.22f, GridInk)
+                        }
+                    }
+                    is LabelFeature -> feature.cell?.let { address ->
+                        runCatching { grid.indexOf(address) }.getOrNull()?.let { index ->
+                            drawLabel(feature.text, center(index), cell * 0.28f, parseHex(feature.color ?: "#24312C"))
+                        }
+                    }
+                    is RawFeature -> feature.polylines().forEach { line ->
+                        drawPolyline(line.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() }, cell, ::center, Color(0xFF9AA0A6), bulb = false)
+                    }
+                    else -> Unit
+                }
+            }
+
+            val regionOf = grid.regionOf
+            for (row in 0 until grid.rows) {
+                for (col in 0 until grid.cols) {
+                    val index = grid.index(row, col)
+                    val x = origin.x + col * cell
+                    val y = origin.y + row * cell
+                    fun thick(neighbor: Int?): Boolean = neighbor == null || regionOf[index] != regionOf[neighbor] || regionOf[index] < 0 && neighbor < 0
+                    val left = if (col == 0) null else index - 1
+                    val right = if (col == grid.cols - 1) null else index + 1
+                    val up = if (row == 0) null else index - grid.cols
+                    val down = if (row == grid.rows - 1) null else index + grid.cols
+                    drawEdge(x, y, x, y + cell, thick(up).let { false }, thick(left))
+                    drawEdge(x, y, x + cell, y, false, thick(up))
+                    if (col == grid.cols - 1) drawEdge(x + cell, y, x + cell, y + cell, false, thick(right))
+                    if (row == grid.rows - 1) drawEdge(x, y + cell, x + cell, y + cell, false, thick(down))
+                }
+            }
+
+            val digitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.parseColor("#24312C")
+                textAlign = Paint.Align.CENTER
+            }
+            for (index in 0 until grid.cellCount) {
+                val value = play.values[index]
+                val at = center(index)
+                if (value != EMPTY) {
+                    digitPaint.color = if (loaded.isGiven(index)) android.graphics.Color.parseColor("#24312C") else android.graphics.Color.parseColor("#1F6B4A")
+                    digitPaint.textSize = cell * 0.55f
+                    digitPaint.isFakeBoldText = loaded.isGiven(index)
+                    drawContext.canvas.nativeCanvas.drawText(value.toString(), at.x, at.y + cell * 0.18f, digitPaint)
+                } else {
+                    drawMarks(play.cornerMarks[index], play.centerMarks[index], grid.digits, topLeft(index), cell)
+                }
+            }
+        }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawEdge(x1: Float, y1: Float, x2: Float, y2: Float, unused: Boolean, thick: Boolean) {
+    drawLine(GridInk, Offset(x1, y1), Offset(x2, y2), strokeWidth = if (thick) 4f else 1.2f)
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPolyline(
+    indexes: List<Int>,
+    cell: Float,
+    center: (Int) -> Offset,
+    color: Color,
+    bulb: Boolean,
+) {
+    if (indexes.size < 2) return
+    val path = Path()
+    indexes.forEachIndexed { i, index ->
+        val point = center(index)
+        if (i == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
+    }
+    drawPath(path, color, style = Stroke(cell * 0.16f))
+    if (bulb) drawCircle(color, cell * 0.22f, center(indexes.first()))
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCage(
+    grid: dev.connie.sudoku.grid.Grid,
+    cells: List<String>,
+    cell: Float,
+    origin: Offset,
+    total: Int?,
+    color: String?,
+) {
+    val indexes = cells.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() }.toSet()
+    if (indexes.isEmpty()) return
+    val ink = parseHex(color ?: "#5C6B64")
+    val inset = cell * 0.08f
+    for (index in indexes) {
+        val at = grid.cellOf(index)
+        val x = origin.x + at.col * cell
+        val y = origin.y + at.row * cell
+        fun border(dr: Int, dc: Int): Boolean {
+            val r = at.row + dr
+            val c = at.col + dc
+            if (!grid.inGrid(r, c)) return true
+            return grid.index(r, c) !in indexes
+        }
+        if (border(0, -1)) drawLine(ink, Offset(x + inset, y + inset), Offset(x + inset, y + cell - inset), 2f)
+        if (border(0, 1)) drawLine(ink, Offset(x + cell - inset, y + inset), Offset(x + cell - inset, y + cell - inset), 2f)
+        if (border(-1, 0)) drawLine(ink, Offset(x + inset, y + inset), Offset(x + cell - inset, y + inset), 2f)
+        if (border(1, 0)) drawLine(ink, Offset(x + inset, y + cell - inset), Offset(x + cell - inset, y + cell - inset), 2f)
+    }
+    if (total != null) {
+        val first = indexes.minBy { grid.cellOf(it).row * grid.cols + grid.cellOf(it).col }
+        val at = grid.cellOf(first)
+        drawLabel(total.toString(), Offset(origin.x + at.col * cell + cell * 0.22f, origin.y + at.row * cell + cell * 0.22f), cell * 0.22f, ink)
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawOutside(
+    feature: OutsideFeature,
+    rows: Int,
+    cols: Int,
+    cell: Float,
+    origin: Offset,
+) {
+    val along = when (feature.side) {
+        "top", "bottom" -> feature.index
+        else -> feature.index
+    }
+    val point = when (feature.side) {
+        "top" -> Offset(origin.x + (along + 0.5f) * cell, origin.y - cell * 0.35f)
+        "bottom" -> Offset(origin.x + (along + 0.5f) * cell, origin.y + rows * cell + cell * 0.35f)
+        "left" -> Offset(origin.x - cell * 0.4f, origin.y + (along + 0.5f) * cell)
+        else -> Offset(origin.x + cols * cell + cell * 0.4f, origin.y + (along + 0.5f) * cell)
+    }
+    drawLabel(feature.text, point, cell * 0.28f, GridInk)
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMarks(
+    corners: List<Int>,
+    centers: List<Int>,
+    digits: List<Int>,
+    topLeft: Offset,
+    cell: Float,
+) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.parseColor("#5C6B64")
+        textAlign = Paint.Align.CENTER
+        textSize = cell * 0.16f
+    }
+    if (corners.isNotEmpty()) {
+        val cols = ceil(sqrt(digits.size.toDouble())).toInt().coerceAtLeast(1)
+        corners.forEach { digit ->
+            val slot = digits.indexOf(digit).coerceAtLeast(0)
+            val row = slot / cols
+            val col = slot % cols
+            val x = topLeft.x + cell * (col + 1f) / (cols + 1f)
+            val y = topLeft.y + cell * (row + 1f) / (cols + 1f)
+            drawContext.canvas.nativeCanvas.drawText(digit.toString(), x, y, paint)
+        }
+    }
+    if (centers.isNotEmpty()) {
+        paint.textSize = cell * 0.18f
+        drawContext.canvas.nativeCanvas.drawText(
+            centers.joinToString(""),
+            topLeft.x + cell / 2f,
+            topLeft.y + cell * 0.58f,
+            paint,
+        )
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLabel(text: String, at: Offset, size: Float, color: Color) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = android.graphics.Color.argb((color.alpha * 255).toInt(), (color.red * 255).toInt(), (color.green * 255).toInt(), (color.blue * 255).toInt())
+        textAlign = Paint.Align.CENTER
+        textSize = size
+    }
+    drawContext.canvas.nativeCanvas.drawText(text, at.x, at.y + size * 0.3f, paint)
+}
+
+private data class Metrics(val cell: Float, val origin: Offset)
+
+private fun metrics(width: Float, height: Float, rows: Int, cols: Int, outside: Boolean): Metrics {
+    val margin = if (outside) 0.7f else 0.08f
+    val cell = min(width / (cols + margin * 2), if (height > 0f) height / (rows + margin * 2) else width / cols)
+    val gridWidth = cell * cols
+    val origin = Offset((width - gridWidth) / 2f, cell * margin)
+    return Metrics(cell, origin)
+}
+
+private fun parseHex(hex: String): Color = try {
+    Color(android.graphics.Color.parseColor(if (hex.startsWith("#")) hex else "#$hex"))
+} catch (_: IllegalArgumentException) {
+    Color(0xFFB0B7C3)
+}
+
+private fun formatElapsed(millis: Long): String {
+    val seconds = millis / 1000
+    return "%d:%02d".format(seconds / 60, seconds % 60)
+}
+
+private fun sessionFile(dir: File, id: String) = File(dir, "session-$id.json")
+
+private fun readSession(dir: File, puzzle: Puzzle): PlayState? {
+    val file = sessionFile(dir, puzzle.id)
+    if (!file.exists()) return null
+    return runCatching { PuzzleJson.decodeState(file.readText()) }.getOrNull()?.takeIf { it.puzzleId == puzzle.id }
+}

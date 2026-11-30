@@ -1,0 +1,74 @@
+package dev.connie.sudoku.engine
+
+import dev.connie.sudoku.grid.Grid
+import dev.connie.sudoku.grid.SolveState
+import dev.connie.sudoku.grid.ValueBoard
+import dev.connie.sudoku.model.EMPTY
+import dev.connie.sudoku.model.Puzzle
+import dev.connie.sudoku.rules.Conflict
+import dev.connie.sudoku.rules.Constraint
+import dev.connie.sudoku.rules.ConstraintRegistry
+
+/**
+ * A [Puzzle] with its geometry parsed and its rules instantiated.
+ * This is the object the validator, the solver, and the grid view share.
+ */
+class LoadedPuzzle(val puzzle: Puzzle) {
+    val grid: Grid = Grid(puzzle)
+    val constraints: List<Constraint> = puzzle.constraints.mapIndexed { index, spec ->
+        ConstraintRegistry.create(spec, grid, index)
+    }
+
+    /** Givens only. In-progress digits stay on the play state. */
+    val givenValues: IntArray = IntArray(grid.cellCount) { EMPTY }.also { values ->
+        for ((address, digit) in puzzle.givens) {
+            val index = grid.indexOf(address)
+            require(grid.codec.supports(digit)) { "Given $digit at $address is not in the digit set." }
+            values[index] = digit
+        }
+    }
+
+    fun isGiven(index: Int): Boolean = givenValues[index] != EMPTY
+
+    fun validate(values: IntArray): List<Conflict> {
+        val board = ValueBoard(grid, values)
+        return constraints.flatMap { it.validate(board) }
+    }
+
+    fun solveState(values: IntArray, record: Boolean = false): SolveState =
+        SolveState.initial(grid, values, record)
+
+    /**
+     * One propagation pass: every rule deletes candidates, naked singles are filled,
+     * and the loop repeats until nothing changes. The returned state is a copy.
+     */
+    fun propagate(values: IntArray, record: Boolean = false): SolveState {
+        val state = SolveState.initial(grid, values, record)
+        repeat(grid.cellCount * grid.digits.size + 1) {
+            state.changed = false
+            for (constraint in constraints) {
+                state.constraintId = constraint.id
+                constraint.eliminate(state)
+            }
+            assignNakedSingles(state)
+            if (!state.changed || state.contradiction()) return state
+        }
+        return state
+    }
+
+    private fun assignNakedSingles(state: SolveState) {
+        for (index in state.values.indices) {
+            if (state.values[index] != EMPTY) {
+                state.keepOnly(index, state.values[index])
+                continue
+            }
+            val mask = state.candidates[index]
+            if (mask == 0L || (mask and (mask - 1)) != 0L) continue
+            val bit = mask.countTrailingZeroBits()
+            state.values[index] = grid.codec.digitAt(bit)
+            state.changed = true
+        }
+    }
+}
+
+fun Puzzle.load(): LoadedPuzzle = LoadedPuzzle(this)

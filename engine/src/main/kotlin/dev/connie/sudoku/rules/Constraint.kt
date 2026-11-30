@@ -1,0 +1,30 @@
+package dev.connie.sudoku.rules
+
+import dev.connie.sudoku.grid.BoardView
+import dev.connie.sudoku.grid.SolveState
+import dev.connie.sudoku.model.CellRef
+
+/**
+ * One variant rule.
+ *
+ * [validate] reports a conflict only when the filled digits already make the rule
+ * impossible, so an unfinished but still-legal grid stays quiet. [eliminate] may
+ * remove candidates. Removals must be sound: a removed digit cannot occur in any
+ * completion that satisfies this rule given the other candidates. Skipping a
+ * removal is allowed; deleting a digit that still works is not.
+ */
+interface Constraint {
+    val id: String
+    val type: String
+
+    fun validate(board: BoardView): List<Conflict>
+
+    fun eliminate(state: SolveState)
+}
+
+data class Conflict(
+    val constraintId: String,
+    val constraintType: String,
+    val cells: Set<CellRef>,
+    val message: String,
+)

@@ -1,3 +1,165 @@
-# New repo
+# Variant Sudoku
 
-This repo was created by a Cursor cloud agent.
+A Kotlin framework for variant sudoku, aimed at the range of puzzles featured on Cracking the Cryptic and shared as SudokuPad or f-puzzles links.
+
+The rules engine is a plain JVM library with no Android dependencies, so it is unit-tested on its own. The Android app is a thin Jetpack Compose shell: it loads the bundled samples, draws the grid (regions, thermos, arrows, cages, kropki dots, outside clues, pencil marks), and accepts digits. There are no ads, no analytics, and the app does not request a network permission.
+
+## Layout
+
+```
+engine/     Puzzle model, rules, importer, solver, samples. Pure Kotlin/JVM.
+app/        Compose UI. Depends on :engine.
+```
+
+Packages inside `engine`:
+
+| Package | Role |
+| --- | --- |
+| `model` | `Puzzle`, geometric `Feature`s, and serializable `ConstraintSpec`s. No rule behaviour. |
+| `grid` | Parsed geometry, digit masks, and the candidate grid a rule mutates. |
+| `rules` | One class per variant, plus `ConstraintRegistry`. |
+| `engine` | `LoadedPuzzle`, which binds a puzzle to its rules. |
+| `state` | `PlayState`: digits, corner and centre pencil marks, colours, undo, timer. |
+| `io` | JSON codec, lz-string decompression, f-puzzles and SudokuPad import. |
+| `solver` | Backtracking search that calls the same rules. |
+| `samples` | Six bundled puzzles with known solutions. |
+
+A drawing and a rule are different objects. A thermometer line can be drawn without enforcing the increase, and an anti-knight rule can be declared with nothing on the grid. The importer usually emits both: a feature for the pen, and a constraint for the logic. Custom rule text lives on `Puzzle.rules` and is never parsed into constraints.
+
+## Adding a variant
+
+1. Add a `@Serializable` subtype of `ConstraintSpec` in `model/ConstraintSpec.kt`, with a `@SerialName` that is the JSON `type`.
+2. Implement `Constraint` (`validate` and `eliminate`).
+3. Add a branch in `ConstraintRegistry`. Both `when` expressions are exhaustive, so a new spec does not compile until it is registered.
+
+Nothing else has to change. `LoadedPuzzle` and `Solver` walk the registry. If the rule also has a new drawing, add a `Feature` subtype; the grid painter switches on features, not on rules.
+
+`validate` should report a conflict only when the filled digits already make the rule impossible, so an unfinished grid stays quiet. `eliminate` may delete candidates. A deletion must be sound: that digit cannot occur in any completion of this rule. Skipping a deletion is fine; the solver will branch.
+
+```kotlin
+class GermanWhisperConstraint(...) : Constraint {
+    override fun validate(board: BoardView): List<Conflict> { /* adjacent gap already too small */ }
+    override fun eliminate(state: SolveState) { /* drop digits with no legal neighbour */ }
+}
+```
+
+## Puzzle format
+
+Version 1 JSON. `type` discriminates features and constraints. Omitted fields use their defaults (`version` defaults to 1). Cell addresses are 1-indexed, `r1c1` at the top left. An empty solution cell is `-1`. Digits are an explicit list (normally `1..n`) and may include `0`; at most 62 symbols.
+
+`regions` omitted means "use the regular boxes". An empty list means no region borders. `boxRows` / `boxCols` describe the boxes used by `boxes` and `disjoint-groups`. On a square grid with neither regions nor a box size, the usual factorization is assumed: 9 is 3×3, 6 is 2×3, 8 is 2×4, other squares are √n × √n. A 6×6 with 3×2 boxes sets the box size explicitly.
+
+```json
+{
+  "id": "thermo-4",
+  "title": "Short thermos",
+  "author": "Variant Sudoku",
+  "rules": "Standard 4×4 sudoku. Digits on a thermometer increase from the bulb.",
+  "rows": 4,
+  "cols": 4,
+  "digits": [1, 2, 3, 4],
+  "boxRows": 2,
+  "boxCols": 2,
+  "givens": { "r2c1": 3, "r4c1": 4, "r3c4": 3 },
+  "solution": [1, 2, 3, 4, 3, 4, 1, 2, 2, 1, 4, 3, 4, 3, 2, 1],
+  "features": [
+    { "type": "line", "id": "thermo-0", "cells": ["r1c1", "r1c2", "r1c3", "r1c4"], "style": "thermometer", "color": "#b0b7c3" }
+  ],
+  "constraints": [
+    { "type": "rows" },
+    { "type": "columns" },
+    { "type": "boxes" },
+    { "type": "thermometer", "lines": [["r1c1", "r1c2", "r1c3", "r1c4"]] }
+  ]
+}
+```
+
+Other fields worth knowing:
+
+- `entered`, `startingCornerMarks`, `startingCenterMarks`, `startingColors` seed a resumed session. Givens cannot be edited.
+- `notes` holds importer warnings.
+- `features` of type `raw` keep an f-puzzles object the importer does not understand (`source` plus the original JSON).
+- A kropki edge is either `["r1c1","r1c2"]` or `{"cells":["r1c1","r1c2"],"value":2}`.
+
+Constraint `type` values:
+
+| type | Meaning |
+| --- | --- |
+| `rows`, `columns`, `boxes`, `regions` | The house rules. Irregular sudoku uses `regions` instead of `boxes`. |
+| `killer` | `cages: [{cells, sum}]`. Digits do not repeat unless `unique` is false. A missing sum is distinctness only. |
+| `thermometer` | Bulb is the first cell. Strictly increasing, or non-decreasing when `slow` is true. |
+| `arrow` | `arrows: [{bulb, lines}]`. The bulb digits sum to every shaft cell that is not part of the bulb. Several shafts on one arrow add together. A multi-cell bulb is a pill. |
+| `german-whisper`, `dutch-whisper`, `whisper` | Adjacent cells on the line differ by at least `minDifference` (5, 4, or whatever `whisper` is given). |
+| `renban` | The line is a set of consecutive digits, any order, no repeats. |
+| `region-sum` | Each contiguous run of the line inside one region has the same sum. |
+| `palindrome` | The line reads the same forwards and backwards. |
+| `between` | Interior cells lie strictly between the two endpoints. |
+| `entropic` | Every three adjacent cells use three different bands. Bands default to three contiguous slices of the digit set (1–3, 4–6, 7–9 on a 9). |
+| `modular` | Every three adjacent cells have three different residues mod 3. |
+| `kropki` | White dots are an exact difference (default 1). Black dots are an exact ratio (default 2). `negativeWhite` / `negativeBlack` forbid that relation on every other orthogonal edge. |
+| `xv` | X sums to `xSum` (10), V sums to `vSum` (5). `negative` forbids both sums on unmarked orthogonal edges. |
+| `consecutive` | Marked edges differ by 1. `negative` forbids that on every other orthogonal edge. |
+| `inequality` | Each pair is `[smaller, larger]`. |
+| `anti-knight`, `anti-king` | Equal digits cannot be a knight move or a king move apart. |
+| `diagonal` | `which` is `main` (top-left to bottom-right), `anti`, or `both`. |
+| `disjoint-groups` | Cells in the same position within each box are a house. Needs a regular box size. |
+| `sandwich` | Outside clue. Digits strictly between the lowest and highest digit (1 and 9 on a standard grid) sum to the clue. |
+| `little-killer` | The listed diagonal sums to the clue. |
+| `x-sum` | From that side, if the first digit is X, the first X cells sum to the clue. |
+| `skyscraper` | Count of buildings visible from that side. Taller than everything in front. |
+| `quadruple` | The listed digits appear at least that many times in the cells. Other digits may appear too. |
+| `parity` | `even` and `odd` cells. |
+| `min-max` | A minimum is smaller than every orthogonal neighbour. A maximum is larger. |
+| `extra-region` | Extra all-different groups. |
+| `clone` | Corresponding cells of two regions are equal. |
+
+Feature `type` values: `line` (styles include `plain`, `thermometer`, `whisper`, `renban`, `region-sum`, `palindrome`, `between`, `entropic`, `modular`), `arrow`, `cage`, `edge` (`kropki-white`, `kropki-black`, `xv-x`, `xv-v`, `consecutive`, `inequality`), `corner`, `outside`, `cell-mark` (`circle`, `square`, `dot`, `min`, `max`), `highlight`, `label`, `shape`, `raw`.
+
+Outside clues use `side` (`top`, `bottom`, `left`, `right`) and a 0-based `index`. Little killers also carry `direction` (`DR`, `DL`, `UR`, `UL`) and `start`.
+
+`PlayState` is a second JSON document: values, corner marks, centre marks, colours, undo snapshots, and a timer. `elapsedMillis` is the accumulated time. While `timerRunning` is true, the displayed time adds `now - timerAnchorEpochMillis`. `freeze` bakes that in for a save. Undo stores full board snapshots (capped at 200). Entering a digit clears that cell's pencil marks. Givens are rejected by the edit functions.
+
+## Importing f-puzzles and SudokuPad
+
+`PuzzleImporter.import` accepts:
+
+- This project's JSON.
+- An f-puzzles JSON object (`size` + `grid`), including the fields documented by the community `fpuzzles-data` types: thermos, arrows, killer cages, kropki (`difference` / `ratio`), XV, whispers, renban, region-sum, palindrome, between, entropic, modular, sandwich, little killer, X-sum, skyscraper, quadruples, odd/even, min/max, diagonals, anti-knight, anti-king, disjoint groups, extra regions, clones, cosmetic lines, circles, rectangles, and text.
+- The same payload compressed the way f-puzzles and SudokuPad compress it: lz-string `compressToBase64` (the `?load=` and `?puzzleid=fpuzzles…` links) or `compressToEncodedURIComponent`. Raw-deflate base64 is accepted as a fallback.
+- A SudokuPad cells object (`cells` plus optional `metadata`, `cages`, `lines`, `arrows`). Lines are drawn and not assigned a rule, because that object does not say whether a line is a thermo or a whisper.
+
+`diagonal+` is the main diagonal (`r == c`). `diagonal-` is the other one. A `whispers` value of 5 becomes a German whisper, 4 a Dutch whisper, and anything else a generic whisper with that minimum gap. `nonconsecutive`, and `"difference"` / `"ratio"` / `"xv"` inside `negative`, become the negative forms. Cages with a non-numeric label stay as drawings. `fromConstraint` cages are drawings of a rule that already has its own entry.
+
+Anything else (`zipperline`, fog, indexers, nabner, lockout, …) is stored as a `raw` feature and mentioned in `notes`, and the rules text is kept. The grid can still draw a raw polyline. Those rules are not enforced yet.
+
+A SudokuPad short link such as `https://sudokupad.app/abc123` only names a puzzle on their server. The importer does not fetch it. Paste the f-puzzles JSON, or a link that actually contains `?load=` or `?puzzleid=fpuzzles`.
+
+## Bundled samples
+
+`SamplePuzzles` includes a classic 4×4, a classic 9×9, an irregular 4×4, a killer 4×4, a thermometer 4×4, and a 6×6 that combines a thermometer, an arrow, kropki dots, parity, and a cage. Tests check that each known solution validates, that a corrupted grid does not, and that the two classic puzzles have a single solution under the solver.
+
+## Building
+
+JDK 17 or newer, plus an Android SDK (the app module targets compileSdk 35). `local.properties` should contain `sdk.dir`, or set `ANDROID_HOME`.
+
+```
+./gradlew :engine:test
+./gradlew :app:assembleDebug
+```
+
+The debug APK does not need a device to compile. Engine tests do not need the SDK once the project has been configured.
+
+## Design choices
+
+These are the calls a later puzzle is likely to bump into.
+
+- German whispers differ by at least 5. Dutch whispers differ by at least 4. Both are the same implementation with a different default.
+- Killer cages do not repeat digits. Set `unique` to false for a sum that allows repeats.
+- An arrow's bulb is not part of the shaft sum, even when the line starts inside the bulb. Digits may repeat on an arrow unless a house forbids it.
+- A quadruple clue is a minimum multiset: the digits shown must appear at least that often, and the cells may contain other digits.
+- Sandwich clues sit between the smallest and largest digit in the digit set, which is 1 and 9 when the digits are 1–9.
+- Negative kropki and negative XV look at orthogonal neighbours only.
+- Region-sum segments are maximal contiguous runs that stay in one region. A line that leaves a region and comes back has two segments.
+- Entropic bands, when not listed, split the sorted digits into three contiguous groups as evenly as possible, extras going to the earlier groups.
+- Disjoint groups need a regular box tiling. An irregular grid that still has rectangular boxes keeps that box size so disjoint groups can apply.
+- The solver is a teaching and checking tool: propagate with the plug-in rules, then branch on the smallest candidate cell, and stop after two solutions when the question is uniqueness. Skyscraper candidate deletion is shallow; the contradiction check is not. Search has a node cap.

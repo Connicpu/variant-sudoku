@@ -3,7 +3,9 @@ package dev.connie.sudoku.app
 import android.graphics.Paint
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,12 +18,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -36,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -57,11 +68,13 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.navigation.NavType
 import androidx.navigation.createGraph
 import androidx.navigation.compose.NavHost
@@ -89,9 +102,9 @@ import dev.connie.sudoku.model.ShapeFeature
 import dev.connie.sudoku.progress.ProgressFiles
 import dev.connie.sudoku.progress.ProgressStatus
 import dev.connie.sudoku.progress.contentHash
-import dev.connie.sudoku.progress.frozenForStorage
 import dev.connie.sudoku.progress.isSolved
 import dev.connie.sudoku.progress.resumeClock
+import dev.connie.sudoku.progress.storedSession
 import dev.connie.sudoku.samples.SamplePuzzles
 import dev.connie.sudoku.state.PlayState
 import kotlinx.coroutines.Dispatchers
@@ -107,6 +120,14 @@ import kotlin.random.Random
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The UI is always the cream light theme, including when the phone is in
+        // night mode, so the bars stay light-style: dark icons on that ground.
+        // There is no dark app theme to switch to light icons for.
+        val transparent = android.graphics.Color.TRANSPARENT
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(transparent, transparent),
+            navigationBarStyle = SystemBarStyle.light(transparent, transparent),
+        )
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = Ink, secondary = Ink)) {
                 Surface(modifier = Modifier.fillMaxSize(), color = Paper) {
@@ -129,6 +150,16 @@ private val PlayerColors = listOf("#F4D35E", "#EE964B", "#F95738", "#8AC926", "#
 
 private const val CatalogRoute = "catalog"
 private const val PuzzleRoute = "puzzle/{puzzleId}/{onServer}"
+
+/** Status bar, navigation bar, and cutout. Applied on the list, the puzzle, and the loading screen. */
+@Composable
+private fun Modifier.systemSafePadding(): Modifier =
+    windowInsetsPadding(
+        WindowInsets.statusBars
+            .union(WindowInsets.navigationBars)
+            .union(WindowInsets.displayCutout)
+            .union(WindowInsets.ime),
+    )
 
 /**
  * Held outside the navigation graph on purpose. Rebuilding that graph drops the
@@ -273,7 +304,7 @@ private fun CatalogScreen(
     PullToRefreshBox(
         isRefreshing = refreshing,
         onRefresh = onRefresh,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().systemSafePadding(),
     ) {
         Column(
             modifier = Modifier
@@ -398,7 +429,7 @@ private fun PuzzleRoute(
     }
     val ready = puzzle
     if (ready == null) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().systemSafePadding()) {
             PuzzleTopBar(title = "Variant Sudoku", onBack = onBack)
             Text(
                 failed ?: "Loading…",
@@ -431,25 +462,35 @@ private fun PuzzleScreen(
     var selected by remember(puzzle.id) { mutableStateOf<CellRef?>(null) }
     var mode by remember { mutableStateOf(InputMode.Digit) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var dismissSolved by rememberSaveable(puzzle.id) { mutableStateOf(false) }
+    var confirmRestart by remember { mutableStateOf(false) }
     // validate() stays empty on a legal but unfinished grid, so "No conflicts" is not a
     // win. The previous screen stored isSolved and then ignored it, which left the clock running.
     val solved = remember(play.values, puzzle.id) { play.isSolved(loaded) }
+    // Armed only after this visit has seen an unsolved board, so opening a finished
+    // puzzle does not throw confetti again.
+    var confettiArmed by remember(puzzle.id) { mutableStateOf(false) }
+    var confettiBurst by remember(puzzle.id) { mutableIntStateOf(0) }
     val conflicts = remember(play.values, puzzle.id) {
         loaded.validate(play.valueArray()).flatMap { it.cells }.toSet()
     }
-    val latestPlay by rememberUpdatedState(play)
-    val latestLoaded by rememberUpdatedState(loaded)
-    val latestPuzzle by rememberUpdatedState(puzzle)
     val reportSaved by rememberUpdatedState(onProgressSaved)
+    // True while the activity is stopped and the on-screen clock is paused, but the
+    // saved session is still marked running so coming back (or a process kill) resumes.
+    var heldForBackground by remember(puzzle.id) { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     LaunchedEffect(solved, play.timerRunning) {
         if (solved && play.timerRunning) {
             val at = System.currentTimeMillis()
             play = play.pauseTimer(at)
             now = at
-        } else if (!solved) {
-            dismissSolved = false
+        }
+    }
+    LaunchedEffect(solved) {
+        if (!solved) {
+            confettiArmed = true
+        } else if (confettiArmed) {
+            confettiBurst++
         }
     }
     LaunchedEffect(play.timerRunning, puzzle.id) {
@@ -469,12 +510,13 @@ private fun PuzzleScreen(
         play.redo,
         play.elapsedMillis,
         play.timerRunning,
+        heldForBackground,
     ) {
         val savedAt = System.currentTimeMillis()
         ProgressFiles.write(
             progressDir,
             puzzle,
-            play.frozenForStorage(savedAt),
+            play.storedSession(savedAt, resumeWhenForeground = heldForBackground),
             solvedNow = play.isSolved(loaded),
         )
         reportSaved()
@@ -482,52 +524,90 @@ private fun PuzzleScreen(
     DisposableEffect(puzzle.id) {
         onDispose {
             val at = System.currentTimeMillis()
-            val snapshot = latestPlay
+            // Read the state object, not the last composed value. A stop can pause the
+            // clock before the next frame, and dispose must not put that gap back in.
+            val snapshot = play
             ProgressFiles.write(
                 progressDir,
-                latestPuzzle,
-                snapshot.frozenForStorage(at),
-                solvedNow = snapshot.isSolved(latestLoaded),
+                puzzle,
+                snapshot.storedSession(at, resumeWhenForeground = heldForBackground),
+                solvedNow = snapshot.isSolved(loaded),
             )
             reportSaved()
         }
     }
-
-    val elapsed = formatElapsed(play.displayedElapsed(now))
-    if (solved && !dismissSolved) {
-        Dialog(
-            onDismissRequest = { dismissSolved = true },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                Confetti(modifier = Modifier.fillMaxSize())
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = 28.dp)
-                        .fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = Paper,
-                    shadowElevation = 8.dp,
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Text("Solved", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = Ink)
-                        Text("${puzzle.title} is complete in $elapsed.", color = GridInk)
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            TextButton(onClick = onBack) { Text("Back to list") }
-                            TextButton(onClick = { dismissSolved = true }) { Text("OK") }
+    DisposableEffect(lifecycleOwner, puzzle.id) {
+        val observer = LifecycleEventObserver { _, event ->
+            val at = System.currentTimeMillis()
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    val snapshot = play
+                    // A second stop, after the clock is already parked, must not write
+                    // timerRunning false over the snapshot that says to resume.
+                    if (heldForBackground) {
+                        ProgressFiles.write(
+                            progressDir,
+                            puzzle,
+                            snapshot.storedSession(at, resumeWhenForeground = true),
+                            solvedNow = snapshot.isSolved(loaded),
+                        )
+                    } else {
+                        val resumeLater = snapshot.timerRunning && !snapshot.isSolved(loaded)
+                        ProgressFiles.write(
+                            progressDir,
+                            puzzle,
+                            snapshot.storedSession(at, resumeWhenForeground = resumeLater),
+                            solvedNow = snapshot.isSolved(loaded),
+                        )
+                        if (resumeLater) {
+                            heldForBackground = true
+                            play = snapshot.pauseTimer(at)
+                            now = at
                         }
                     }
+                    reportSaved()
                 }
+                Lifecycle.Event.ON_START -> {
+                    if (heldForBackground) {
+                        heldForBackground = false
+                        val snapshot = play
+                        if (!snapshot.isSolved(loaded) && !snapshot.timerRunning) {
+                            play = snapshot.resumeTimer(at)
+                        }
+                        now = at
+                    }
+                }
+                else -> Unit
             }
         }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val elapsed = formatElapsed(play.displayedElapsed(now))
+    if (confirmRestart) {
+        AlertDialog(
+            onDismissRequest = { confirmRestart = false },
+            title = { Text("Restart puzzle?") },
+            text = { Text("The board will be cleared and the clock started over. It stays marked completed.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRestart = false
+                    val fresh = PlayState.start(puzzle, System.currentTimeMillis())
+                    play = ProgressFiles.restart(progressDir, puzzle, fresh)
+                    selected = null
+                    now = System.currentTimeMillis()
+                }) { Text("Restart") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRestart = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    Box(modifier = Modifier.fillMaxSize().systemSafePadding()) {
     Column(modifier = Modifier.fillMaxSize()) {
-        PuzzleTopBar(title = puzzle.title, onBack = onBack)
+        PuzzleTopBar(title = puzzle.title, onBack = onBack, onRestart = { confirmRestart = true })
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -640,22 +720,22 @@ private fun PuzzleScreen(
                     ) { Text("Clear") }
                 }
             }
-            TextButton(onClick = {
-                val fresh = PlayState.start(puzzle, System.currentTimeMillis())
-                play = ProgressFiles.restart(progressDir, puzzle, fresh)
-                selected = null
-                now = System.currentTimeMillis()
-            }) { Text("Restart puzzle") }
+        }
+    }
+        if (confettiBurst > 0) {
+            key(confettiBurst) {
+                Confetti(Modifier.fillMaxSize())
+            }
         }
     }
 }
 
 @Composable
-private fun PuzzleTopBar(title: String, onBack: () -> Unit) {
+private fun PuzzleTopBar(title: String, onBack: () -> Unit, onRestart: (() -> Unit)? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 4.dp, end = 16.dp, top = 4.dp),
+            .padding(start = 4.dp, end = 4.dp, top = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TextButton(onClick = onBack) { Text("Back") }
@@ -665,7 +745,12 @@ private fun PuzzleTopBar(title: String, onBack: () -> Unit) {
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             color = GridInk,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
+        if (onRestart != null) {
+            TextButton(onClick = onRestart) { Text("Restart") }
+        }
     }
 }
 
@@ -682,7 +767,7 @@ private class ConfettiPiece(
     val delay: Float,
 )
 
-/** A short burst and a fall of paper, drawn in the solved dialog and then left alone. */
+/** A short burst and a fall of paper over the finished grid. It is not modal. */
 @Composable
 private fun Confetti(modifier: Modifier = Modifier) {
     val pieces = remember { burstPieces() }

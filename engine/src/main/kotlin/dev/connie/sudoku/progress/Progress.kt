@@ -77,6 +77,18 @@ fun PlayState.frozenForStorage(nowEpochMillis: Long): PlayState = copy(
     timerAnchorEpochMillis = null,
 )
 
+/**
+ * The snapshot written when the puzzle screen leaves, including when the app is
+ * only backgrounded. Elapsed time is baked and the anchor is cleared.
+ * [resumeWhenForeground] keeps the clock marked running after the on-screen timer
+ * has been paused, so a process killed in the background still resumes, and the
+ * time in between is not counted.
+ */
+fun PlayState.storedSession(nowEpochMillis: Long, resumeWhenForeground: Boolean = false): PlayState {
+    val frozen = frozenForStorage(nowEpochMillis)
+    return if (resumeWhenForeground) frozen.copy(timerRunning = true) else frozen
+}
+
 /** Continue a timer that was running when the session was saved. */
 fun PlayState.resumeClock(nowEpochMillis: Long): PlayState =
     if (timerRunning) copy(timerAnchorEpochMillis = nowEpochMillis) else this

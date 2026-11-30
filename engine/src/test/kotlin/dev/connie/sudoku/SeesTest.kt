@@ -16,6 +16,7 @@ import dev.connie.sudoku.state.selectionAfterStationaryLongPress
 import dev.connie.sudoku.io.PuzzleImporter
 import dev.connie.sudoku.model.ArrowFeature
 import dev.connie.sudoku.model.LineFeature
+import dev.connie.sudoku.model.Puzzle
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -43,7 +44,35 @@ class SeesTest {
         assertEquals(loaded.seenCells(0), loaded.ruledOutBy(listOf(0), values))
         assertTrue(loaded.ruledOutBy(listOf(0, 3), values).isEmpty())
         assertTrue(loaded.ruledOutBy(listOf(0, 6), values).isEmpty())
-        assertTrue(loaded.ruledOutBy(listOf(6), values).isEmpty())
+        assertEquals(loaded.seenCells(6), loaded.ruledOutBy(listOf(6), values))
+    }
+
+    @Test
+    fun emptySelectionHighlightsCellsSeenByEverySelectedCell() {
+        val puzzle = SamplePuzzles.byId("classic-9").copy(
+            id = "anti-knight-sees",
+            constraints = Puzzle.classicHouses() + AntiKnightSpec(),
+        )
+        val loaded = puzzle.load()
+        val values = List(loaded.grid.cellCount) { EMPTY }
+        val left = loaded.grid.index(4, 3)
+        val right = loaded.grid.index(4, 5)
+        val highlight = loaded.ruledOutBy(listOf(left, right), values)
+        val up = loaded.grid.index(2, 4)
+        val down = loaded.grid.index(6, 4)
+        assertTrue(up in highlight)
+        assertTrue(down in highlight)
+        val row = loaded.grid.row(4).filter { it != left && it != right }
+        assertTrue(highlight.containsAll(row))
+        val box = loaded.grid.boxes!!.first { left in it }.filter { it != left && it != right }
+        assertTrue(highlight.containsAll(box))
+        assertFalse(left in highlight)
+        assertFalse(right in highlight)
+        assertFalse(loaded.grid.index(0, 3) in highlight)
+        assertEquals(
+            loaded.seenCells(left).intersect(loaded.seenCells(right)) - setOf(left, right),
+            highlight,
+        )
     }
 
     @Test

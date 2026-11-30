@@ -55,31 +55,58 @@ class LoadedPuzzle(val puzzle: Puzzle) {
     }
 
     /**
-     * Union of [seenCells] when every selected cell holds the same placed digit.
-     * A mix of digits, or any empty cell, rules nothing out. One placed cell
-     * matches the single-cell highlight. [visible] drops fogged cells: a covered
-     * cell neither contributes nor is tinted.
+     * Cells to tint for a selection.
+     * The same placed digit in every cell: the union of [seenCells].
+     * Every cell empty: the intersection of [seenCells], without the selection.
+     * A mix of digits, or digits together with empties: nothing.
+     * One empty cell is its own seen set. [visible] drops fogged cells from the tint.
+     * Seen sets are cached, so a drag only unions or intersects them.
      */
     fun ruledOutBy(selected: Iterable<Int>, values: List<Int>, visible: (Int) -> Boolean = { true }): Set<Int> {
         val indexes = selected.asSequence().distinct().toList()
         if (indexes.isEmpty()) return emptySet()
         var digit = EMPTY
+        var anyDigit = false
+        var anyEmpty = false
         for (index in indexes) {
             if (index !in values.indices) return emptySet()
             val value = values[index]
-            if (value == EMPTY) return emptySet()
-            if (digit == EMPTY) digit = value else if (value != digit) return emptySet()
-        }
-        var seen: LinkedHashSet<Int>? = null
-        for (index in indexes) {
-            if (!visible(index)) continue
-            val cells = seenCells(index)
-            val into = seen ?: LinkedHashSet<Int>(cells.size).also { seen = it }
-            for (other in cells) {
-                if (visible(other)) into.add(other)
+            if (value == EMPTY) {
+                anyEmpty = true
+            } else {
+                anyDigit = true
+                if (digit == EMPTY) digit = value else if (value != digit) return emptySet()
             }
         }
-        return seen ?: emptySet()
+        if (anyDigit && anyEmpty) return emptySet()
+        if (anyDigit) {
+            var seen: LinkedHashSet<Int>? = null
+            for (index in indexes) {
+                if (!visible(index)) continue
+                val cells = seenCells(index)
+                val into = seen ?: LinkedHashSet<Int>(cells.size).also { seen = it }
+                for (other in cells) {
+                    if (visible(other)) into.add(other)
+                }
+            }
+            return seen ?: emptySet()
+        }
+        val chosen = indexes.toSet()
+        var shared: MutableSet<Int>? = null
+        for (index in indexes) {
+            if (index !in 0 until grid.cellCount) return emptySet()
+            val cells = HashSet<Int>()
+            for (other in seenCells(index)) {
+                if (other !in chosen && visible(other)) cells.add(other)
+            }
+            if (shared == null) {
+                shared = cells
+            } else {
+                shared.retainAll(cells)
+            }
+            if (shared.isEmpty()) return emptySet()
+        }
+        return shared ?: emptySet()
     }
 
     /**

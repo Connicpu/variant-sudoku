@@ -2,6 +2,7 @@ package dev.connie.sudoku.app
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.os.SystemClock
 import android.graphics.Paint
 import android.net.Uri
 import android.os.Bundle
@@ -129,6 +130,7 @@ import dev.connie.sudoku.progress.resumeClock
 import dev.connie.sudoku.progress.storedSession
 import dev.connie.sudoku.samples.SamplePuzzles
 import dev.connie.sudoku.state.PlayState
+import dev.connie.sudoku.state.selectionAfterDoubleTap
 import dev.connie.sudoku.state.selectionAfterStationaryLongPress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -1028,11 +1030,16 @@ private fun PuzzleCanvas(
                         if (row !in 0 until grid.rows || col !in 0 until grid.cols) return null
                         return grid.index(row, col)
                     }
+                    var lastTapCell = -1
+                    var lastTapUptime = 0L
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         val start = cellAt(down.position) ?: return@awaitEachGesture
                         // The grid owns this gesture, including the vertical part a scroller would take.
                         down.consume()
+                        val sinceTap = SystemClock.uptimeMillis() - lastTapUptime
+                        val doubleTap = start == lastTapCell &&
+                            sinceTap in viewConfiguration.doubleTapMinTimeMillis..viewConfiguration.doubleTapTimeoutMillis
                         val base = selectionBridge.cells.toSet()
                         val path = LinkedHashSet<Int>()
                         path += start
@@ -1068,12 +1075,21 @@ private fun PuzzleCanvas(
                                     }
                                     next.consume()
                                     if (!next.pressed) {
-                                        publish(setOf(start))
+                                        // Select immediately. A second tap can widen a placed digit afterwards.
+                                        if (doubleTap) {
+                                            publish(selectionAfterDoubleTap(selectionBridge.values, start))
+                                            lastTapCell = -1
+                                        } else {
+                                            publish(setOf(start))
+                                            lastTapCell = start
+                                            lastTapUptime = SystemClock.uptimeMillis()
+                                        }
                                         tapped = true
                                         break
                                     }
                                     if ((next.position - down.position).getDistance() > slop) {
                                         moved = true
+                                        lastTapCell = -1
                                         cellAt(next.position)?.let { absorb(it) }
                                         publish(path.toSet())
                                     }
@@ -1081,6 +1097,7 @@ private fun PuzzleCanvas(
                             }
                         } catch (_: PointerEventTimeoutCancellationException) {
                             extend = true
+                            lastTapCell = -1
                         }
                         if (tapped) return@awaitEachGesture
                         while (true) {
@@ -1089,7 +1106,7 @@ private fun PuzzleCanvas(
                             next.consume()
                             if (!next.pressed) {
                                 if (!moved && extend) {
-                                    publish(selectionAfterStationaryLongPress(selectionBridge.values, base, start))
+                                    publish(selectionAfterStationaryLongPress(base, start))
                                 }
                                 return@awaitEachGesture
                             }

@@ -11,6 +11,7 @@ import dev.connie.sudoku.model.OutsideFeature
 import dev.connie.sudoku.samples.SamplePuzzles
 import dev.connie.sudoku.state.PlayState
 import dev.connie.sudoku.state.cellsHoldingDigit
+import dev.connie.sudoku.state.selectionAfterDoubleTap
 import dev.connie.sudoku.state.selectionAfterStationaryLongPress
 import dev.connie.sudoku.io.PuzzleImporter
 import dev.connie.sudoku.model.ArrowFeature
@@ -74,18 +75,30 @@ class SeesTest {
     }
 
     @Test
-    fun longPressOnAPlacedDigitSelectsEveryCellWithThatDigit() {
+    fun doubleTapOnAPlacedDigitSelectsEveryCellWithThatDigit() {
         val values = MutableList(16) { EMPTY }
         values[0] = 9
         values[5] = 9
         values[15] = 9
         values[3] = 4
         assertEquals(setOf(0, 5, 15), cellsHoldingDigit(values, 9))
-        assertEquals(setOf(0, 5, 15), selectionAfterStationaryLongPress(values, setOf(0), 5))
-        assertEquals(setOf(3), selectionAfterStationaryLongPress(values, setOf(0, 5), 3))
-        assertEquals(setOf(1), selectionAfterStationaryLongPress(values, emptySet(), 1))
-        assertEquals(emptySet(), selectionAfterStationaryLongPress(values, setOf(1), 1))
+        assertEquals(setOf(0, 5, 15), selectionAfterDoubleTap(values, 5))
+        assertEquals(setOf(3), selectionAfterDoubleTap(values, 3))
+        assertEquals(setOf(1), selectionAfterDoubleTap(values, 1))
         assertTrue(cellsHoldingDigit(values, EMPTY).isEmpty())
+    }
+
+    @Test
+    fun longPressTogglesTheCellWhetherOrNotItHoldsADigit() {
+        val values = MutableList(16) { EMPTY }
+        values[0] = 9
+        values[5] = 9
+        values[15] = 9
+        assertEquals(setOf(0, 5), selectionAfterStationaryLongPress(setOf(0), 5))
+        assertFalse(15 in selectionAfterStationaryLongPress(setOf(0), 5))
+        assertEquals(emptySet(), selectionAfterStationaryLongPress(setOf(5), 5))
+        assertEquals(setOf(1), selectionAfterStationaryLongPress(emptySet(), 1))
+        assertEquals(setOf(0, 5, 15), selectionAfterDoubleTap(values, 0))
     }
 
     @Test

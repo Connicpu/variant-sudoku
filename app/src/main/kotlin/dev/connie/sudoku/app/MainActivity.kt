@@ -866,11 +866,7 @@ private fun PuzzleScreen(
                             onClick = {
                                 if (selected.isEmpty()) return@Button
                                 play = when (mode) {
-                                    InputMode.Digit -> if (selected.size == 1) {
-                                        play.enterDigit(loaded, selected.first(), digit)
-                                    } else {
-                                        play.fillDigits(loaded, selected, digit)
-                                    }
+                                    InputMode.Digit -> play.enterSelectionDigit(loaded, selected, digit)
                                     InputMode.Corner -> play.toggleMarks(loaded, selected, digit, corner = true)
                                     InputMode.Center -> play.toggleMarks(loaded, selected, digit, corner = false)
                                     InputMode.Color -> play

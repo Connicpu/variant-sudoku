@@ -198,6 +198,31 @@ class SeesTest {
     }
 
     @Test
+    fun digitModeOnSeveralCellsTogglesCornerMarksInOneUndoStep() {
+        val puzzle = SamplePuzzles.byId("classic-4")
+        val loaded = puzzle.load()
+        val given = 0
+        val empty = listOf(2, 6, 7)
+        val started = PlayState.start(puzzle).enterDigit(loaded, 6, 3)
+        val selected = listOf(given, 2, 6, 7)
+        val marked = started.enterSelectionDigit(loaded, selected, 1)
+        assertEquals(1, started.values[given])
+        assertEquals(started.values, marked.values)
+        assertEquals(listOf(1), marked.cornerMarks[2])
+        assertTrue(marked.cornerMarks[6].isEmpty())
+        assertEquals(listOf(1), marked.cornerMarks[7])
+        assertTrue(marked.cornerMarks[given].isEmpty())
+        val cleared = marked.enterSelectionDigit(loaded, selected, 1)
+        assertTrue(cleared.cornerMarks[2].isEmpty())
+        assertTrue(cleared.cornerMarks[7].isEmpty())
+        assertEquals(marked.cornerMarks, cleared.undo().cornerMarks)
+        assertEquals(1, cleared.undo.size - marked.undo.size)
+        val placed = PlayState.start(puzzle).enterSelectionDigit(loaded, empty.take(1), 2)
+        assertEquals(2, placed.values[2])
+        assertTrue(placed.cornerMarks[2].isEmpty())
+    }
+
+    @Test
     fun pencilMarksFollowTheSelectionAndAreOneUndoStep() {
         val puzzle = SamplePuzzles.byId("classic-4")
         val loaded = puzzle.load()

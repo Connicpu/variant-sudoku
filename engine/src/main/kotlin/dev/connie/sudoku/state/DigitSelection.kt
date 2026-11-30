@@ -13,13 +13,21 @@ fun cellsHoldingDigit(values: List<Int>, digit: Int): Set<Int> {
 }
 
 /**
- * A long-press that does not drag. A placed digit selects every cell with that
- * digit. An empty cell toggles in the selection that was already there.
+ * A long-press that does not drag. The cell is added to the selection, or
+ * removed if it was already selected. Placed digits and empty cells both toggle.
  */
-fun selectionAfterStationaryLongPress(values: List<Int>, current: Set<Int>, cell: Int): Set<Int> {
-    val digit = values.getOrNull(cell) ?: EMPTY
-    if (digit != EMPTY) return cellsHoldingDigit(values, digit)
+fun selectionAfterStationaryLongPress(current: Set<Int>, cell: Int): Set<Int> {
     val toggled = current.toMutableSet()
     if (!toggled.add(cell)) toggled.remove(cell)
     return toggled
+}
+
+/**
+ * A second tap on the same cell. A placed digit selects every cell with that
+ * digit. An empty cell stays a normal tap: just that cell.
+ */
+fun selectionAfterDoubleTap(values: List<Int>, cell: Int): Set<Int> {
+    val digit = values.getOrNull(cell) ?: EMPTY
+    if (digit == EMPTY) return setOf(cell)
+    return cellsHoldingDigit(values, digit)
 }

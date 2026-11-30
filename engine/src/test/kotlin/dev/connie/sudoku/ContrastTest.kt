@@ -10,6 +10,7 @@ import dev.connie.sudoku.draw.layoutCenterMarks
 import dev.connie.sudoku.io.PuzzleImporter
 import dev.connie.sudoku.model.ArrowFeature
 import org.junit.jupiter.api.Test
+import kotlin.math.min
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -31,12 +32,14 @@ class ContrastTest {
 
     @Test
     fun ruledOutCenterMarksStayRedAndReadable() {
-        assertEquals(Readable.conflictRed, Readable.conflictMarkInk(Readable.paper))
+        val onPaper = Readable.conflictMarkInk(Readable.paper)
+        assertEquals(Readable.conflictRed, onPaper)
+        assertReadsAsRed(onPaper, minSaturation = 0.9, minLightness = 0.3)
         assertEquals(Readable.conflictRedOnDark, Readable.conflictMarkInk(Readable.fog))
         for (background in cellBackgrounds()) {
             val ink = Readable.conflictMarkInk(background)
             assertAtLeast(Readable.SMALL_TEXT, ink, background, "ruled-out centre mark")
-            assertTrue(ink == Readable.conflictRed || ink == Readable.conflictRedOnDark)
+            assertReadsAsRed(ink)
         }
     }
 
@@ -103,6 +106,33 @@ class ContrastTest {
             }
         }
         return grounds
+    }
+
+    /** Hue near red, and not a near-black maroon. */
+    private fun assertReadsAsRed(color: Srgb, minSaturation: Double = 0.5, minLightness: Double = 0.16) {
+        val (hue, saturation, lightness) = hsl(color)
+        val fromRed = min(hue, 360.0 - hue)
+        assertTrue(fromRed <= 20.0, "hue $hue is not red")
+        assertTrue(saturation >= minSaturation, "saturation $saturation is too grey")
+        assertTrue(lightness >= minLightness, "lightness $lightness is too close to black")
+    }
+
+    private fun hsl(color: Srgb): Triple<Double, Double, Double> {
+        val red = color.red / 255.0
+        val green = color.green / 255.0
+        val blue = color.blue / 255.0
+        val max = maxOf(red, green, blue)
+        val minChannel = minOf(red, green, blue)
+        val lightness = (max + minChannel) / 2.0
+        if (max == minChannel) return Triple(0.0, 0.0, lightness)
+        val delta = max - minChannel
+        val saturation = if (lightness > 0.5) delta / (2.0 - max - minChannel) else delta / (max + minChannel)
+        val hue = when (max) {
+            red -> ((green - blue) / delta).mod(6.0)
+            green -> (blue - red) / delta + 2.0
+            else -> (red - green) / delta + 4.0
+        } / 6.0
+        return Triple(hue * 360.0, saturation, lightness)
     }
 
     private fun assertAtLeast(minimum: Double, foreground: Srgb, background: Srgb, label: String) {

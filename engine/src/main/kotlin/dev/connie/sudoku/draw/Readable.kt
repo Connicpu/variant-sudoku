@@ -70,10 +70,15 @@ object Readable {
     val given = Srgb.parse("#24312C")
     val entered = Srgb.parse("#1F6B4A")
     val enteredOnDark = Srgb.parse("#D8F3E4")
-    /** Deep red on a light cell. Clears 4.5:1 on cream and on the stacked highlights. */
-    val conflictRed = Srgb(0x32, 0x04, 0x04)
+    /** Saturated crimson, close to #B00020. #B00020 itself misses 4.5:1 on the selection tint. */
+    val conflictRed = Srgb(0xB0, 0x00, 0x20)
     /** Light red on fog and other dark cells. */
     val conflictRedOnDark = Srgb(0xFF, 0xC8, 0xC8)
+    /**
+     * Deepest red used when a dark stacked tint is too close to [conflictRed].
+     * Still a red, not a near-black.
+     */
+    private val conflictRedDeep = Srgb(0x48, 0x14, 0x14)
 
     val peer = Srgb.parse("#455A6A")
     val sameDigit = Srgb.parse("#547AA5")
@@ -112,16 +117,33 @@ object Readable {
 
     fun markInk(background: Srgb): Srgb = ink(background, given, SMALL_TEXT)
 
-    /** Red for a centre mark a placed digit rules out. Stays red, and stays at 4.5:1. */
+    /**
+     * Red for a centre mark a placed digit rules out.
+     * [conflictRed] is used wherever it already clears 4.5:1. A darker tint gets a
+     * red shifted just far enough toward [conflictRedDeep] to clear, not toward black.
+     * Fog and other dark grounds keep [conflictRedOnDark].
+     */
     fun conflictMarkInk(background: Srgb): Srgb {
-        val darkClears = contrastRatio(conflictRed, background) >= SMALL_TEXT
-        val lightClears = contrastRatio(conflictRedOnDark, background) >= SMALL_TEXT
-        return when {
-            darkClears && lightClears -> if (background.luminance() >= 0.45) conflictRed else conflictRedOnDark
-            darkClears -> conflictRed
-            lightClears -> conflictRedOnDark
-            else -> ink(background, conflictRed, SMALL_TEXT)
+        if (contrastRatio(conflictRed, background) >= SMALL_TEXT) return conflictRed
+        val lightRatio = contrastRatio(conflictRedOnDark, background)
+        if (lightRatio >= SMALL_TEXT && lightRatio > contrastRatio(conflictRed, background)) {
+            return conflictRedOnDark
         }
+        if (contrastRatio(conflictRedDeep, background) < SMALL_TEXT) return conflictRed
+        var lo = 0.0
+        var hi = 1.0
+        var best = conflictRedDeep
+        repeat(12) {
+            val mid = (lo + hi) / 2.0
+            val mixed = mix(conflictRed, conflictRedDeep, mid)
+            if (contrastRatio(mixed, background) >= SMALL_TEXT) {
+                best = mixed
+                hi = mid
+            } else {
+                lo = mid
+            }
+        }
+        return best
     }
 
     /**

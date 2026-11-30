@@ -1304,6 +1304,7 @@ private fun PuzzleCanvas(
                 val at = topLeft(index)
                 drawCircle(parseHex(color), cell * 0.12f, Offset(at.x + cell * 0.82f, at.y + cell * 0.18f))
             }
+            val ruledCenters = loaded.ruledOutCenterDigits(play.values)
             for (index in 0 until grid.cellCount) {
                 val seen = visible(index)
                 val given = loaded.isGiven(index)
@@ -1324,6 +1325,8 @@ private fun PuzzleCanvas(
                         topLeft(index),
                         cell,
                         Readable.markInk(background).argb(),
+                        conflictInk = Readable.conflictMarkInk(background).argb(),
+                        ruledCenterDigits = ruledCenters[index],
                         avoidCage = index in cageLabels,
                     )
                 }
@@ -1532,6 +1535,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMarks(
     topLeft: Offset,
     cell: Float,
     ink: Int,
+    conflictInk: Int,
+    ruledCenterDigits: Set<Int>,
     avoidCage: Boolean,
 ) {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1562,9 +1567,37 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMarks(
         val blockTop = topLeft.y + (cell - lineHeight * layout.lines.size) / 2f
         layout.lines.forEachIndexed { index, line ->
             val centerY = blockTop + lineHeight * index + lineHeight / 2f
-            drawContext.canvas.nativeCanvas.drawText(line, topLeft.x + cell / 2f, baseline(paint, centerY), paint)
+            drawCenterLine(line, ruledCenterDigits, ink, conflictInk, topLeft.x + cell / 2f, baseline(paint, centerY), paint)
         }
     }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCenterLine(
+    line: String,
+    ruled: Set<Int>,
+    normal: Int,
+    conflict: Int,
+    centerX: Float,
+    baselineY: Float,
+    paint: Paint,
+) {
+    val conflicted = line.any { char -> char.digitToIntOrNull()?.let { it in ruled } == true }
+    if (!conflicted) {
+        paint.color = normal
+        paint.textAlign = Paint.Align.CENTER
+        drawContext.canvas.nativeCanvas.drawText(line, centerX, baselineY, paint)
+        return
+    }
+    val widths = FloatArray(line.length) { paint.measureText(line, it, it + 1) }
+    var x = centerX - widths.sum() / 2f
+    paint.textAlign = Paint.Align.LEFT
+    for (index in line.indices) {
+        val digit = line[index].digitToIntOrNull()
+        paint.color = if (digit != null && digit in ruled) conflict else normal
+        drawContext.canvas.nativeCanvas.drawText(line, index, index + 1, x, baselineY, paint)
+        x += widths[index]
+    }
+    paint.textAlign = Paint.Align.CENTER
 }
 
 private fun baseline(paint: Paint, centerY: Float): Float {

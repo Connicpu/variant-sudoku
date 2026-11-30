@@ -43,6 +43,8 @@ fun Puzzle.contentHash(): String {
         fog?.triggers.orEmpty().forEach { trigger ->
             append(trigger.cells.joinToString(",")).append('>').append(trigger.reveal.joinToString(",")).append('\n')
         }
+        val outsideFog = fog?.outsideCovered.orEmpty()
+        if (outsideFog.isNotEmpty()) append(outsideFog.sorted().joinToString(",")).append('\n')
         constraints.forEach { append(PuzzleJson.json.encodeToString(ConstraintSpec.serializer(), it)).append('\n') }
     }
     val digest = MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))

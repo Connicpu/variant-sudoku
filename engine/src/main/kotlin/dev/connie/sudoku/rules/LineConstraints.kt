@@ -25,6 +25,8 @@ class ThermometerConstraint(
         for (line in lines) filterMonotone(state, line, strict = !slow)
     }
 
+    override fun sees(index: Int): List<Int> = if (slow) emptyList() else peersOf(index, lines)
+
     private fun checkLine(board: BoardView, line: List<Int>): List<Conflict> {
         val out = mutableListOf<Conflict>()
         for (i in line.indices) {
@@ -84,6 +86,18 @@ class WhisperConstraint(
     override fun eliminate(state: SolveState) {
         for (line in lines) filterAdjacent(state, line) { a, b -> abs(a - b) >= minDifference }
     }
+
+    override fun sees(index: Int): List<Int> {
+        if (minDifference <= 0) return emptyList()
+        val out = ArrayList<Int>(2)
+        for (line in lines) {
+            val at = line.indexOf(index)
+            if (at < 0) continue
+            if (at > 0) out += line[at - 1]
+            if (at < line.lastIndex) out += line[at + 1]
+        }
+        return out
+    }
 }
 
 class RenbanConstraint(
@@ -118,6 +132,8 @@ class RenbanConstraint(
             }
         }
     }
+
+    override fun sees(index: Int): List<Int> = peersOf(index, lines)
 
     private fun boundRenban(state: SolveState, line: List<Int>) {
         val filled = line.map { state.value(it) }.filter { it != EMPTY }

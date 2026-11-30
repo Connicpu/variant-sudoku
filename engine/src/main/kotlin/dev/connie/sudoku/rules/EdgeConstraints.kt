@@ -246,6 +246,8 @@ class AntiKnightConstraint(override val id: String, private val grid: Grid) : Co
     override fun eliminate(state: SolveState) {
         attackEliminate(state) { grid.knight(it) }
     }
+
+    override fun sees(index: Int): List<Int> = grid.knight(index)
 }
 
 class AntiKingConstraint(override val id: String, private val grid: Grid) : Constraint {
@@ -257,6 +259,8 @@ class AntiKingConstraint(override val id: String, private val grid: Grid) : Cons
     override fun eliminate(state: SolveState) {
         attackEliminate(state) { grid.king(it) }
     }
+
+    override fun sees(index: Int): List<Int> = grid.king(index)
 }
 
 private fun key(a: Int, b: Int): Pair<Int, Int> = if (a < b) a to b else b to a

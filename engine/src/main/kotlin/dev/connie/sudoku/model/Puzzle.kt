@@ -80,6 +80,11 @@ data class Puzzle(
 data class Fog(
     val lights: List<String> = emptyList(),
     val triggers: List<FogTrigger> = emptyList(),
+    /**
+     * Outside-grid clues the puzzle itself marks as fogged, such as an f-puzzles
+     * `fogofwar` cell that sits off the grid. Clues that are not listed stay visible.
+     */
+    val outsideCovered: List<String> = emptyList(),
 )
 
 @Serializable

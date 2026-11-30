@@ -17,7 +17,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -30,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.navigationBars
@@ -78,6 +78,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -95,6 +96,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import dev.connie.sudoku.catalog.CatalogIndex
 import dev.connie.sudoku.draw.CORNER_MARK_RATIO
+import dev.connie.sudoku.draw.cellsCrossed
+import dev.connie.sudoku.draw.placeCornerMarks
 import dev.connie.sudoku.draw.Readable
 import dev.connie.sudoku.draw.Srgb
 import dev.connie.sudoku.draw.arrowHeadVisible
@@ -130,9 +133,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import kotlin.math.ceil
 import kotlin.math.min
-import kotlin.math.sqrt
 import kotlin.random.Random
 
 class MainActivity : ComponentActivity() {
@@ -735,11 +736,10 @@ private fun PuzzleScreen(
         PuzzleTopBar(title = puzzle.title, onBack = onBack, onRestart = { confirmRestart = true })
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .heightIn(max = 112.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             puzzle.author?.let { Text(it, color = GridInk.copy(alpha = 0.7f)) }
             puzzle.rules?.let { Text(it, color = GridInk) }
@@ -759,6 +759,15 @@ private fun PuzzleScreen(
                 Text(puzzle.notes.joinToString(" "), color = Color(0xFF8C4A32), fontSize = 13.sp)
             }
             warning?.let { Text(it, color = Color(0xFF8C4A32), fontSize = 13.sp) }
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             if (solved) {
                 Surface(color = Ink, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Text(
@@ -809,16 +818,18 @@ private fun PuzzleScreen(
                     it != focus && play.values[it] == focusDigit && play.showsCell(puzzle, it)
                 }.toSet()
             }
-            PuzzleCanvas(
-                loaded = loaded,
-                play = play,
-                conflicts = conflicts,
-                selected = selected,
-                peers = peers,
-                sameDigits = sameDigits,
-                selectionBridge = selectionBridge,
-                onSelection = { selected = it },
-            )
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                PuzzleCanvas(
+                    loaded = loaded,
+                    play = play,
+                    conflicts = conflicts,
+                    selected = selected,
+                    peers = peers,
+                    sameDigits = sameDigits,
+                    selectionBridge = selectionBridge,
+                    onSelection = { selected = it },
+                )
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 InputMode.entries.forEach { choice ->
                     FilterChip(
@@ -999,56 +1010,82 @@ private fun PuzzleCanvas(
 ) {
     val grid = loaded.grid
     val outside = loaded.puzzle.features.any { it is OutsideFeature }
-    Box(modifier = Modifier.fillMaxWidth()) {
+    val onSelectionState = rememberUpdatedState(onSelection)
+    Box(modifier = Modifier.fillMaxSize()) {
         Canvas(
             modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(if (outside) 0.86f else 1f)
-                .padding(4.dp)
+                .fillMaxSize()
                 .pointerInput(grid.rows, grid.cols, outside) {
                     val slop = viewConfiguration.touchSlop
-                    fun cellAt(position: Offset, width: Float, height: Float): Int? {
-                        val metrics = metrics(width, height, grid.rows, grid.cols, outside)
+                    fun cellAt(position: Offset): Int? {
+                        val metrics = metrics(size.width.toFloat(), size.height.toFloat(), grid.rows, grid.cols, outside)
                         val col = ((position.x - metrics.origin.x) / metrics.cell).toInt()
                         val row = ((position.y - metrics.origin.y) / metrics.cell).toInt()
                         if (row !in 0 until grid.rows || col !in 0 until grid.cols) return null
                         return grid.index(row, col)
                     }
                     awaitEachGesture {
-                        val down = awaitFirstDown()
-                        val width = size.width.toFloat()
-                        val height = size.height.toFloat()
-                        val start = cellAt(down.position, width, height) ?: return@awaitEachGesture
-                        val base = selectionBridge.cells
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val start = cellAt(down.position) ?: return@awaitEachGesture
+                        // The grid owns this gesture, including the vertical part a scroller would take.
+                        down.consume()
+                        val base = selectionBridge.cells.toSet()
                         val path = LinkedHashSet<Int>()
                         path += start
-                        val longPressChange = awaitLongPressOrCancellation(down.id)
-                        val extend = longPressChange != null
+                        var last = start
                         var moved = false
-                        val stillDown = currentEvent.changes.any { it.id == down.id && it.pressed }
-                        if (!stillDown && !extend) {
-                            onSelection(setOf(start))
+                        var published: Set<Int>? = null
+                        fun publish(next: Set<Int>) {
+                            if (next == published) return
+                            published = next
+                            selectionBridge.cells = next
+                            onSelectionState.value(next)
+                        }
+                        fun absorb(index: Int): Boolean {
+                            val from = grid.cellOf(last)
+                            val to = grid.cellOf(index)
+                            var changed = false
+                            for ((row, col) in cellsCrossed(from.row, from.col, to.row, to.col)) {
+                                if (path.add(grid.index(row, col))) changed = true
+                            }
+                            last = index
+                            return changed
+                        }
+                        val longPress = awaitLongPressOrCancellation(down.id)
+                        val held = currentEvent.changes.firstOrNull { it.id == down.id }
+                        if (held == null || !held.pressed) {
+                            if (longPress == null) publish(setOf(start))
+                            else {
+                                val toggled = base.toMutableSet()
+                                if (!toggled.add(start)) toggled.remove(start)
+                                publish(toggled)
+                            }
                             return@awaitEachGesture
                         }
-                        currentEvent.changes.firstOrNull { it.id == down.id }?.let { change ->
-                            cellAt(change.position, width, height)?.let { path += it }
-                        }
-                        onSelection(if (extend) base + path else path)
+                        held.consume()
+                        if ((held.position - down.position).getDistance() > slop) moved = true
+                        cellAt(held.position)?.let { absorb(it) }
+                        val extend = longPress != null
+                        if (moved) publish(if (extend) base + path else path.toSet())
                         while (true) {
-                            val event = awaitPointerEvent()
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
                             val next = event.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                            next.consume()
                             if (!next.pressed) {
-                                if (extend && !moved) {
-                                    val toggled = base.toMutableSet()
-                                    if (!toggled.add(start)) toggled.remove(start)
-                                    onSelection(toggled)
+                                if (!moved) {
+                                    if (extend) {
+                                        val toggled = base.toMutableSet()
+                                        if (!toggled.add(start)) toggled.remove(start)
+                                        publish(toggled)
+                                    } else {
+                                        publish(setOf(start))
+                                    }
                                 }
                                 return@awaitEachGesture
                             }
                             if ((next.position - down.position).getDistance() > slop) moved = true
-                            next.consume()
-                            cellAt(next.position, width, height)?.let { path += it }
-                            onSelection(if (extend) base + path else path.toSet())
+                            val cell = cellAt(next.position) ?: continue
+                            if (absorb(cell)) publish(if (extend) base + path else path.toSet())
                         }
                     }
                 },
@@ -1274,7 +1311,6 @@ private fun PuzzleCanvas(
                     drawMarks(
                         play.cornerMarks[index],
                         play.centerMarks[index],
-                        grid.digits,
                         topLeft(index),
                         cell,
                         Readable.markInk(background).argb(),
@@ -1483,7 +1519,6 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawOutside(
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMarks(
     corners: List<Int>,
     centers: List<Int>,
-    digits: List<Int>,
     topLeft: Offset,
     cell: Float,
     ink: Int,
@@ -1494,35 +1529,24 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMarks(
         textAlign = Paint.Align.CENTER
     }
     if (corners.isNotEmpty()) {
-        val cols = ceil(sqrt(digits.size.toDouble())).toInt().coerceAtLeast(1)
-        val rows = ceil(digits.size / cols.toDouble()).toInt().coerceAtLeast(1)
-        val left = if (avoidCage) cell * 0.42f else cell * 0.16f
-        val top = if (avoidCage) cell * 0.46f else cell * 0.18f
-        val right = cell * 0.84f
-        val bottom = cell * 0.84f
-        val colPitch = if (cols == 1) 0f else (right - left) / (cols - 1)
-        val rowPitch = if (rows == 1) 0f else (bottom - top) / (rows - 1)
-        val pitch = when {
-            cols == 1 && rows == 1 -> cell
-            cols == 1 -> rowPitch
-            rows == 1 -> colPitch
-            else -> min(colPitch, rowPitch)
-        }
-        paint.textSize = min(cell * CORNER_MARK_RATIO, pitch * 0.92f)
-        corners.forEach { digit ->
-            val slot = digits.indexOf(digit).coerceAtLeast(0)
-            val row = slot / cols
-            val col = slot % cols
-            val x = topLeft.x + left + colPitch * col
-            val y = topLeft.y + top + rowPitch * row
-            drawContext.canvas.nativeCanvas.drawText(digit.toString(), x, baseline(paint, y), paint)
+        paint.textSize = cell * CORNER_MARK_RATIO
+        placeCornerMarks(corners, avoidCage).forEach { placed ->
+            val x = topLeft.x + cell * placed.slot.x
+            val y = topLeft.y + cell * placed.slot.y
+            drawContext.canvas.nativeCanvas.drawText(placed.digit.toString(), x, baseline(paint, y), paint)
         }
     }
     if (centers.isNotEmpty()) {
-        val layout = layoutCenterMarks(centers.joinToString(""), cell) { text, size ->
-            paint.textSize = size
-            paint.measureText(text)
-        }
+        val layout = layoutCenterMarks(
+            centers.joinToString(""),
+            cell,
+            { text, size ->
+                paint.textSize = size
+                paint.measureText(text)
+            },
+            maxWidth = if (corners.isEmpty()) cell * 0.86f else cell * 0.28f,
+            maxBlock = if (corners.isEmpty()) cell else cell * 0.22f,
+        )
         paint.textSize = layout.textSize
         val lineHeight = layout.textSize * 1.15f
         val blockTop = topLeft.y + (cell - lineHeight * layout.lines.size) / 2f

@@ -60,6 +60,17 @@ data class PlayState(
 
     fun pauseTimer(nowEpochMillis: Long): PlayState = if (!timerRunning) this else freeze(nowEpochMillis)
 
+    /**
+     * Digit mode. One selected cell places or clears [digit]. Several selected
+     * cells toggle [digit] as a corner mark, skipping givens and cells that
+     * already hold a digit, the same way corner mode does. One undo step.
+     */
+    fun enterSelectionDigit(puzzle: LoadedPuzzle, indexes: Collection<Int>, digit: Int): PlayState {
+        val cells = indexes.distinct()
+        val index = cells.singleOrNull() ?: return toggleMarks(puzzle, cells, digit, corner = true)
+        return enterDigit(puzzle, index, digit)
+    }
+
     fun enterDigit(puzzle: LoadedPuzzle, index: Int, digit: Int): PlayState {
         if (!canEdit(puzzle, index) || !puzzle.grid.codec.supports(digit)) return this
         val next = values.toMutableList()

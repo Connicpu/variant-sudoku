@@ -132,6 +132,8 @@ fun libraryRows(index: CatalogIndex?, cachedIds: Set<String>): List<LibraryRow> 
             tags = entry?.tags ?: dev.connie.sudoku.catalog.variantTags(puzzle),
             difficulty = entry?.difficulty ?: bundledDifficulty[puzzle.id],
             rating = entry?.rating,
+            videoUrl = entry?.videoUrl,
+            sourceUrl = entry?.sourceUrl,
             onServer = entry != null,
         )
     }
@@ -144,6 +146,8 @@ fun libraryRows(index: CatalogIndex?, cachedIds: Set<String>): List<LibraryRow> 
             tags = entry.tags,
             difficulty = entry.difficulty,
             rating = entry.rating,
+            videoUrl = entry.videoUrl,
+            sourceUrl = entry.sourceUrl,
             onServer = true,
         )
     }
@@ -158,6 +162,8 @@ data class LibraryRow(
     val tags: List<String>,
     val difficulty: Int?,
     val rating: String?,
+    val videoUrl: String? = null,
+    val sourceUrl: String? = null,
     val onServer: Boolean,
 )
 

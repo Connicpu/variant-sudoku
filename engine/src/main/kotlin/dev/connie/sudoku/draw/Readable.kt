@@ -70,6 +70,10 @@ object Readable {
     val given = Srgb.parse("#24312C")
     val entered = Srgb.parse("#1F6B4A")
     val enteredOnDark = Srgb.parse("#D8F3E4")
+    /** Deep red on a light cell. Clears 4.5:1 on cream and on the stacked highlights. */
+    val conflictRed = Srgb(0x32, 0x04, 0x04)
+    /** Light red on fog and other dark cells. */
+    val conflictRedOnDark = Srgb(0xFF, 0xC8, 0xC8)
 
     val peer = Srgb.parse("#455A6A")
     val sameDigit = Srgb.parse("#547AA5")
@@ -107,6 +111,18 @@ object Readable {
     fun givenInk(background: Srgb): Srgb = ink(background, given, LARGE_TEXT)
 
     fun markInk(background: Srgb): Srgb = ink(background, given, SMALL_TEXT)
+
+    /** Red for a centre mark a placed digit rules out. Stays red, and stays at 4.5:1. */
+    fun conflictMarkInk(background: Srgb): Srgb {
+        val darkClears = contrastRatio(conflictRed, background) >= SMALL_TEXT
+        val lightClears = contrastRatio(conflictRedOnDark, background) >= SMALL_TEXT
+        return when {
+            darkClears && lightClears -> if (background.luminance() >= 0.45) conflictRed else conflictRedOnDark
+            darkClears -> conflictRed
+            lightClears -> conflictRedOnDark
+            else -> ink(background, conflictRed, SMALL_TEXT)
+        }
+    }
 
     /**
      * What a revealed or fogged cell actually is, after the highlight tints drawn over it.

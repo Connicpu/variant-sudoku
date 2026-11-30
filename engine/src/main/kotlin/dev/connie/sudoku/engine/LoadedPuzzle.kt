@@ -82,6 +82,25 @@ class LoadedPuzzle(val puzzle: Puzzle) {
         return seen ?: emptySet()
     }
 
+    /**
+     * Center-mark digits each cell cannot still be, because a cell that sees it
+     * already holds that digit. The result depends only on placed digits, so a
+     * mark written after the digit was entered is still listed. One pass over
+     * the placed cells reuses the cached [seenCells] sets.
+     */
+    fun ruledOutCenterDigits(values: List<Int>): List<Set<Int>> {
+        val ruled = Array(grid.cellCount) { HashSet<Int>() }
+        val limit = minOf(values.size, grid.cellCount)
+        for (index in 0 until limit) {
+            val digit = values[index]
+            if (digit == EMPTY) continue
+            for (other in seenCells(index)) {
+                ruled[other].add(digit)
+            }
+        }
+        return ruled.map { it.toSet() }
+    }
+
     private val seenCache = arrayOfNulls<Set<Int>>(grid.cellCount)
 
     fun solveState(values: IntArray, record: Boolean = false): SolveState =

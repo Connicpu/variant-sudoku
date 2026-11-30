@@ -46,6 +46,34 @@ class SeesTest {
     }
 
     @Test
+    fun aPlacedDigitRulesOutOnlyThatCenterMarkInCellsItSees() {
+        val loaded = SamplePuzzles.byId("classic-4").load()
+        val values = MutableList(loaded.grid.cellCount) { EMPTY }
+        values[0] = 3
+        val ruled = loaded.ruledOutCenterDigits(values)
+        val seen = loaded.seenCells(0)
+        assertTrue(seen.isNotEmpty())
+        for (cell in ruled.indices) {
+            if (cell in seen) {
+                assertEquals(setOf(3), ruled[cell])
+            } else {
+                assertTrue(ruled[cell].isEmpty())
+            }
+        }
+        values[15] = 4
+        val both = loaded.ruledOutCenterDigits(values)
+        val onlyThree = loaded.seenCells(0) - loaded.seenCells(15)
+        assertTrue(onlyThree.isNotEmpty())
+        for (cell in onlyThree) {
+            assertEquals(setOf(3), both[cell])
+        }
+        val bothSeen = loaded.seenCells(0).intersect(loaded.seenCells(15))
+        for (cell in bothSeen) {
+            assertEquals(setOf(3, 4), both[cell])
+        }
+    }
+
+    @Test
     fun longPressOnAPlacedDigitSelectsEveryCellWithThatDigit() {
         val values = MutableList(16) { EMPTY }
         values[0] = 9

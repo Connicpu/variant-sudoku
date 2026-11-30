@@ -30,6 +30,17 @@ class ContrastTest {
     }
 
     @Test
+    fun ruledOutCenterMarksStayRedAndReadable() {
+        assertEquals(Readable.conflictRed, Readable.conflictMarkInk(Readable.paper))
+        assertEquals(Readable.conflictRedOnDark, Readable.conflictMarkInk(Readable.fog))
+        for (background in cellBackgrounds()) {
+            val ink = Readable.conflictMarkInk(background)
+            assertAtLeast(Readable.SMALL_TEXT, ink, background, "ruled-out centre mark")
+            assertTrue(ink == Readable.conflictRed || ink == Readable.conflictRedOnDark)
+        }
+    }
+
+    @Test
     fun fogUsesLightInkAndCreamKeepsTheThemeColors() {
         val fogMark = Readable.markInk(Readable.fog)
         val paperMark = Readable.markInk(Readable.paper)

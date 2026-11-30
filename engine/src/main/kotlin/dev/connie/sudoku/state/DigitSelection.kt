@@ -2,6 +2,21 @@ package dev.connie.sudoku.state
 
 import dev.connie.sudoku.model.EMPTY
 
+/**
+ * How many cells already hold [digit], givens and entries together.
+ * Fog does not matter: a digit typed under fog still counts.
+ */
+fun placedDigitCount(values: List<Int>, digit: Int): Int {
+    if (digit == EMPTY) return 0
+    var count = 0
+    for (value in values) if (value == digit) count++
+    return count
+}
+
+/** True once [digit] has been placed [gridSize] times, the side length of the grid. */
+fun digitExhausted(values: List<Int>, digit: Int, gridSize: Int): Boolean =
+    gridSize > 0 && placedDigitCount(values, digit) >= gridSize
+
 /** Every cell that already holds [digit], given or entered. An empty digit matches nothing. */
 fun cellsHoldingDigit(values: List<Int>, digit: Int): Set<Int> {
     if (digit == EMPTY) return emptySet()

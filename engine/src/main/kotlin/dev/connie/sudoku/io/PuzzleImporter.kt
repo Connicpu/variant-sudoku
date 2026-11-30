@@ -417,10 +417,15 @@ object FPuzzlesImporter {
         if (!hasFog) return null
         val lights = root.strings("foglight").map { canonical(it) }
         if (lights.isNotEmpty() || "foglight" in root) return Fog(lights.distinct(), triggers)
-        val covered = root.strings("fogofwar").map { canonical(it) }.toSet()
-        if (covered.isEmpty()) return Fog(emptyList(), triggers)
-        val visible = (0 until size * size).map { address(it, size) }.filter { it !in covered }
-        return Fog(visible, triggers)
+        val covered = root.strings("fogofwar").map { canonical(it) }
+        val inside = covered.filter { cell ->
+            val at = CellRef.parse(cell)
+            at.row in 0 until size && at.col in 0 until size
+        }.toSet()
+        val outside = covered.filter { it !in inside }
+        if (inside.isEmpty() && outside.isEmpty()) return Fog(emptyList(), triggers, outside)
+        val visible = (0 until size * size).map { address(it, size) }.filter { it !in inside }
+        return Fog(visible, triggers, outside)
     }
 
     private data class CellData(

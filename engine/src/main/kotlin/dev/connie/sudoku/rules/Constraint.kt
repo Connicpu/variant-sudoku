@@ -20,6 +20,14 @@ interface Constraint {
     fun validate(board: BoardView): List<Conflict>
 
     fun eliminate(state: SolveState)
+
+    /**
+     * Other cells that cannot hold the same digit as [index]. Empty when this
+     * rule does not make cells see each other. The cell itself is not included.
+     * A new all-different variant overrides this so highlighting and pencil-mark
+     * cleanup follow the rule without a special case in the app.
+     */
+    fun sees(index: Int): List<Int> = emptyList()
 }
 
 data class Conflict(

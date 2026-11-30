@@ -69,3 +69,13 @@ internal fun Grid.cellsOf(indexes: Collection<Int>): Set<CellRef> =
     indexes.map { cellOf(it) }.toSet()
 
 internal fun permutationSized(grid: Grid, cells: List<Int>): Boolean = cells.size == grid.digits.size
+
+/** Cells in [groups] that share a group with [index], excluding [index] itself. */
+internal fun peersOf(index: Int, groups: Iterable<Collection<Int>>): List<Int> {
+    val out = ArrayList<Int>()
+    for (group in groups) {
+        if (index !in group) continue
+        for (cell in group) if (cell != index) out.add(cell)
+    }
+    return out
+}

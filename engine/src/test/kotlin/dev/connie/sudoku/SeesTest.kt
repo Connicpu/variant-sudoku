@@ -1,0 +1,165 @@
+package dev.connie.sudoku
+
+import dev.connie.sudoku.engine.load
+import dev.connie.sudoku.grid.FogCover
+import dev.connie.sudoku.model.AntiKingSpec
+import dev.connie.sudoku.model.AntiKnightSpec
+import dev.connie.sudoku.model.EMPTY
+import dev.connie.sudoku.model.Fog
+import dev.connie.sudoku.model.FogTrigger
+import dev.connie.sudoku.model.OutsideFeature
+import dev.connie.sudoku.samples.SamplePuzzles
+import dev.connie.sudoku.state.PlayState
+import dev.connie.sudoku.io.PuzzleImporter
+import dev.connie.sudoku.model.ArrowFeature
+import dev.connie.sudoku.model.LineFeature
+import org.junit.jupiter.api.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class SeesTest {
+    @Test
+    fun classicCellSeesItsRowColumnAndBox() {
+        val loaded = SamplePuzzles.byId("classic-4").load()
+        val seen = loaded.seenCells(0)
+        assertEquals(setOf(1, 2, 3, 4, 5, 8, 12), seen)
+        assertFalse(6 in seen)
+        assertFalse(15 in seen)
+    }
+
+    @Test
+    fun antiKnightSeesOnlyKnightMoves() {
+        val puzzle = SamplePuzzles.byId("classic-9").copy(
+            id = "knight-9",
+            constraints = listOf(AntiKnightSpec()),
+        )
+        val loaded = puzzle.load()
+        val origin = loaded.grid.index(1, 2)
+        assertEquals(loaded.grid.knight(origin).toSet(), loaded.seenCells(origin))
+        assertTrue(loaded.seenCells(origin).isNotEmpty())
+        assertFalse(loaded.grid.index(1, 3) in loaded.seenCells(origin))
+    }
+
+    @Test
+    fun antiKingSeesOnlyKingMoves() {
+        val puzzle = SamplePuzzles.byId("classic-4").copy(
+            id = "king-4",
+            constraints = listOf(AntiKingSpec()),
+        )
+        val loaded = puzzle.load()
+        assertEquals(loaded.grid.king(0).toSet(), loaded.seenCells(0))
+        assertFalse(loaded.grid.index(2, 2) in loaded.seenCells(0))
+    }
+
+    @Test
+    fun placingADigitClearsSeenMarksAndUndoRestoresBoth() {
+        val puzzle = SamplePuzzles.byId("classic-4")
+        val loaded = puzzle.load()
+        val placedAt = 2
+        val seenCorner = 6
+        val seenCenter = 7
+        val untouched = 11
+        val before = PlayState.start(puzzle)
+            .toggleCorner(loaded, seenCorner, 3)
+            .toggleCenter(loaded, seenCorner, 3)
+            .toggleCorner(loaded, seenCenter, 3)
+            .toggleCorner(loaded, untouched, 3)
+        assertTrue(loaded.seenCells(placedAt).containsAll(listOf(seenCorner, seenCenter)))
+        assertFalse(untouched in loaded.seenCells(placedAt))
+        val placed = before.enterDigit(loaded, placedAt, 3)
+        assertEquals(3, placed.values[placedAt])
+        assertFalse(3 in placed.cornerMarks[seenCorner])
+        assertFalse(3 in placed.centerMarks[seenCorner])
+        assertFalse(3 in placed.cornerMarks[seenCenter])
+        assertEquals(listOf(3), placed.cornerMarks[untouched])
+        assertEquals(1, placed.undo.size - before.undo.size)
+        val undone = placed.undo()
+        assertEquals(before.values, undone.values)
+        assertEquals(before.cornerMarks, undone.cornerMarks)
+        assertEquals(before.centerMarks, undone.centerMarks)
+        val redone = undone.redo()
+        assertEquals(placed.values, redone.values)
+        assertEquals(placed.cornerMarks, redone.cornerMarks)
+        assertEquals(placed.centerMarks, redone.centerMarks)
+    }
+
+    @Test
+    fun aFoggedCellKeepsItsPencilMarkWhenADigitIsPlaced() {
+        val base = SamplePuzzles.byId("classic-4")
+        val puzzle = base.copy(
+            id = "fog-sees",
+            fog = Fog(
+                lights = listOf("r1c3", "r2c4"),
+                triggers = listOf(FogTrigger(cells = listOf("r4c4"), reveal = listOf("r4c4"))),
+            ),
+        )
+        val loaded = puzzle.load()
+        val placedAt = 2
+        val hidden = 6
+        val shown = 7
+        assertFalse(PlayState.start(puzzle).showsCell(puzzle, hidden))
+        assertTrue(PlayState.start(puzzle).showsCell(puzzle, shown))
+        val before = PlayState.start(puzzle)
+            .toggleCorner(loaded, hidden, 3)
+            .toggleCorner(loaded, shown, 3)
+        val placed = before.enterDigit(loaded, placedAt, 3)
+        assertEquals(listOf(3), placed.cornerMarks[hidden])
+        assertFalse(3 in placed.cornerMarks[shown])
+        assertEquals(before.cornerMarks[hidden], placed.undo().cornerMarks[hidden])
+    }
+
+    @Test
+    fun fillingSeveralCellsClearsSeenMarksInOneUndoStep() {
+        val puzzle = SamplePuzzles.byId("classic-4")
+        val loaded = puzzle.load()
+        val before = PlayState.start(puzzle).toggleCorner(loaded, 6, 4).toggleCenter(loaded, 9, 4)
+        val filled = before.fillDigits(loaded, listOf(2, 7), 4)
+        assertEquals(4, filled.values[2])
+        assertEquals(4, filled.values[7])
+        assertEquals(EMPTY, filled.values[6])
+        assertFalse(4 in filled.cornerMarks[6])
+        assertEquals(listOf(4), filled.centerMarks[9])
+        assertEquals(before.cornerMarks, filled.undo().cornerMarks)
+        assertEquals(before.values, filled.undo().values)
+    }
+
+    @Test
+    fun pencilMarksFollowTheSelectionAndAreOneUndoStep() {
+        val puzzle = SamplePuzzles.byId("classic-4")
+        val loaded = puzzle.load()
+        val cells = listOf(2, 6, 7)
+        val started = PlayState.start(puzzle).toggleCorner(loaded, 2, 1)
+        val added = started.toggleMarks(loaded, cells, 1, corner = true)
+        assertEquals(listOf(1), added.cornerMarks[2])
+        assertEquals(listOf(1), added.cornerMarks[6])
+        assertEquals(listOf(1), added.cornerMarks[7])
+        val removed = added.toggleMarks(loaded, cells, 1, corner = true)
+        assertTrue(removed.cornerMarks[2].isEmpty())
+        assertTrue(removed.cornerMarks[6].isEmpty())
+        assertEquals(added.cornerMarks, removed.undo().cornerMarks)
+    }
+
+    @Test
+    fun heavyFogImportsArrowsSeparateFromRenbanLines() {
+        val raw = javaClass.classLoader.getResource("sudokupad/umo2rblj9k.scl")!!.readText()
+        val puzzle = PuzzleImporter.import(raw, tags = listOf("arrow", "fog-of-war", "renban")).puzzle
+        val arrows = puzzle.features.filterIsInstance<ArrowFeature>()
+        val lines = puzzle.features.filterIsInstance<LineFeature>()
+        assertEquals(6, arrows.size)
+        assertTrue(arrows.all { arrow -> arrow.bulb.isNotEmpty() && arrow.lines.all { it.isNotEmpty() } })
+        assertTrue(lines.any { it.style == "renban" })
+        assertTrue(puzzle.rules.orEmpty().contains("arrow"))
+    }
+
+    @Test
+    fun aFoggedCellSplitsAFeatureRunAndOutsideCluesFollowTheirOwnMark() {
+        assertEquals(listOf(listOf(0), listOf(2)), FogCover.visibleRuns(listOf(0, 1, 2)) { it != 1 })
+        assertEquals(listOf(listOf(0, 1)), FogCover.visibleRuns(listOf(0, 1, 2)) { it != 2 })
+        val clue = OutsideFeature("out", "top", 0, "3", "little-killer", "DR", "r1c1")
+        val fog = Fog(lights = listOf("r1c1"), outsideCovered = listOf(FogCover.outsideAddress("top", 0, 4, 4)))
+        assertTrue(FogCover.outsideFogged(clue, fog, 4, 4))
+        val unmarked = Fog(lights = emptyList())
+        assertFalse(FogCover.outsideFogged(clue, unmarked, 4, 4))
+    }
+}

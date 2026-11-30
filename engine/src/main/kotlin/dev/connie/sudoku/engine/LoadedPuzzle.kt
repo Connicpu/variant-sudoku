@@ -35,6 +35,21 @@ class LoadedPuzzle(val puzzle: Puzzle) {
         return constraints.flatMap { it.validate(board) }
     }
 
+    /**
+     * Every other cell that an enforced rule says cannot hold the same digit as [index].
+     * Rules that do not make cells see each other contribute nothing.
+     */
+    fun seenCells(index: Int): Set<Int> {
+        if (index !in 0 until grid.cellCount) return emptySet()
+        val seen = LinkedHashSet<Int>()
+        for (constraint in constraints) {
+            for (other in constraint.sees(index)) {
+                if (other != index && other in 0 until grid.cellCount) seen += other
+            }
+        }
+        return seen
+    }
+
     fun solveState(values: IntArray, record: Boolean = false): SolveState =
         SolveState.initial(grid, values, record)
 

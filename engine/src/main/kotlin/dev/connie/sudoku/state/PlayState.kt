@@ -63,39 +63,138 @@ data class PlayState(
     fun enterDigit(puzzle: LoadedPuzzle, index: Int, digit: Int): PlayState {
         if (!canEdit(puzzle, index) || !puzzle.grid.codec.supports(digit)) return this
         val next = values.toMutableList()
-        if (next[index] == digit) {
-            next[index] = EMPTY
-        } else {
-            next[index] = digit
-        }
+        val placing = next[index] != digit
+        if (placing) next[index] = digit else next[index] = EMPTY
+        val revealed = fogVisibility(puzzle, next)
         return commit(
             puzzle,
             next,
-            clearedMarks(index),
-            clearedMarks(index, center = true),
+            stripSeenMarks(puzzle, if (placing) listOf(index) else emptyList(), digit, clearedMarks(index), revealed),
+            stripSeenMarks(puzzle, if (placing) listOf(index) else emptyList(), digit, clearedMarks(index, center = true), revealed),
+            colors,
+            revealed,
+        )
+    }
+
+    /**
+     * SudokuPad multi-cell digit entry: write [digit] into every selected empty
+     * cell that is not a given. Cells that already hold a digit are left alone.
+     * Pencil marks of [digit] are removed from every visible cell those placements
+     * see. The whole change is one undo step.
+     */
+    fun fillDigits(puzzle: LoadedPuzzle, indexes: Collection<Int>, digit: Int): PlayState {
+        if (!puzzle.grid.codec.supports(digit)) return this
+        val next = values.toMutableList()
+        val placed = ArrayList<Int>()
+        for (index in indexes.distinct()) {
+            if (!canEdit(puzzle, index) || next[index] != EMPTY) continue
+            next[index] = digit
+            placed += index
+        }
+        if (placed.isEmpty()) return this
+        val revealed = fogVisibility(puzzle, next)
+        val placedSet = placed.toSet()
+        val corners = stripSeenMarks(
+            puzzle,
+            placed,
+            digit,
+            cornerMarks.mapIndexed { index, marks -> if (index in placedSet) emptyList() else marks },
+            revealed,
+        )
+        val centers = stripSeenMarks(
+            puzzle,
+            placed,
+            digit,
+            centerMarks.mapIndexed { index, marks -> if (index in placedSet) emptyList() else marks },
+            revealed,
+        )
+        return commit(puzzle, next, corners, centers, colors, revealed)
+    }
+
+    fun clearCell(puzzle: LoadedPuzzle, index: Int): PlayState = clearDigits(puzzle, listOf(index))
+
+    fun clearDigits(puzzle: LoadedPuzzle, indexes: Collection<Int>): PlayState {
+        val next = values.toMutableList()
+        val hit = ArrayList<Int>()
+        for (index in indexes.distinct()) {
+            if (!canEdit(puzzle, index)) continue
+            if (next[index] == EMPTY && cornerMarks[index].isEmpty() && centerMarks[index].isEmpty()) continue
+            next[index] = EMPTY
+            hit += index
+        }
+        if (hit.isEmpty()) return this
+        val hitSet = hit.toSet()
+        return commit(
+            puzzle,
+            next,
+            cornerMarks.mapIndexed { index, marks -> if (index in hitSet) emptyList() else marks },
+            centerMarks.mapIndexed { index, marks -> if (index in hitSet) emptyList() else marks },
             colors,
             fogVisibility(puzzle, next),
         )
     }
 
-    fun clearCell(puzzle: LoadedPuzzle, index: Int): PlayState {
-        if (!canEdit(puzzle, index)) return this
-        if (values[index] == EMPTY && cornerMarks[index].isEmpty() && centerMarks[index].isEmpty()) return this
-        val next = values.toMutableList()
-        next[index] = EMPTY
-        return commit(puzzle, next, clearedMarks(index), clearedMarks(index, center = true), colors, fogVisibility(puzzle, next))
+    fun clearCornerMarks(puzzle: LoadedPuzzle, indexes: Collection<Int>): PlayState =
+        clearMarkLayer(puzzle, indexes, corner = true)
+
+    fun clearCenterMarks(puzzle: LoadedPuzzle, indexes: Collection<Int>): PlayState =
+        clearMarkLayer(puzzle, indexes, corner = false)
+
+    fun clearColors(puzzle: LoadedPuzzle, indexes: Collection<Int>): PlayState {
+        val targets = indexes.distinct().filter { canEdit(puzzle, it) && colors[it] != null }.toSet()
+        if (targets.isEmpty()) return this
+        val next = colors.mapIndexed { index, color -> if (index in targets) null else color }
+        return commit(puzzle, values, cornerMarks, centerMarks, next)
     }
 
     fun toggleCorner(puzzle: LoadedPuzzle, index: Int, digit: Int): PlayState =
-        toggleMark(puzzle, index, digit, corner = true)
+        toggleMarks(puzzle, listOf(index), digit, corner = true)
 
     fun toggleCenter(puzzle: LoadedPuzzle, index: Int, digit: Int): PlayState =
-        toggleMark(puzzle, index, digit, corner = false)
+        toggleMarks(puzzle, listOf(index), digit, corner = false)
 
-    fun setColor(puzzle: LoadedPuzzle, index: Int, color: String?): PlayState {
-        if (!canEdit(puzzle, index) || colors[index] == color) return this
+    /**
+     * SudokuPad pencil marks on a selection. When every editable empty cell already
+     * has [digit], it is removed. Otherwise it is added to each of those cells.
+     * One undo step.
+     */
+    fun toggleMarks(puzzle: LoadedPuzzle, indexes: Collection<Int>, digit: Int, corner: Boolean): PlayState {
+        if (!puzzle.grid.codec.supports(digit)) return this
+        val targets = indexes.distinct().filter { canEdit(puzzle, it) && values[it] == EMPTY }
+        if (targets.isEmpty()) return this
+        val source = if (corner) cornerMarks else centerMarks
+        val remove = targets.all { digit in source[it] }
+        val updated = source.toMutableList()
+        for (index in targets) {
+            val marks = updated[index].toMutableSet()
+            if (remove) marks.remove(digit) else marks.add(digit)
+            updated[index] = marks.sorted()
+        }
+        return if (corner) {
+            commit(puzzle, values, updated, centerMarks, colors)
+        } else {
+            commit(puzzle, values, cornerMarks, updated, colors)
+        }
+    }
+
+    fun setColor(puzzle: LoadedPuzzle, index: Int, color: String?): PlayState =
+        paintCells(puzzle, listOf(index), color)
+
+    /** Colour every selected editable cell. If they already share [color], clear it. */
+    fun paintCells(puzzle: LoadedPuzzle, indexes: Collection<Int>, color: String?): PlayState {
+        val targets = indexes.distinct().filter { canEdit(puzzle, it) }
+        if (targets.isEmpty()) return this
+        val clear = color != null && targets.all { colors[it] == color }
+        val applied = if (clear) null else color
         val next = colors.toMutableList()
-        next[index] = color
+        var changed = false
+        for (index in targets) {
+            if (next[index] != applied) {
+                next[index] = applied
+                changed = true
+            }
+        }
+        if (!changed) return this
         return commit(puzzle, values, cornerMarks, centerMarks, next)
     }
 
@@ -150,6 +249,50 @@ data class PlayState(
 
     private fun canEdit(puzzle: LoadedPuzzle, index: Int): Boolean =
         index in values.indices && !puzzle.isGiven(index)
+
+    private fun clearMarkLayer(puzzle: LoadedPuzzle, indexes: Collection<Int>, corner: Boolean): PlayState {
+        val source = if (corner) cornerMarks else centerMarks
+        val targets = indexes.distinct().filter { canEdit(puzzle, it) && source[it].isNotEmpty() }.toSet()
+        if (targets.isEmpty()) return this
+        val updated = source.mapIndexed { index, marks -> if (index in targets) emptyList() else marks }
+        return if (corner) {
+            commit(puzzle, values, updated, centerMarks, colors)
+        } else {
+            commit(puzzle, values, cornerMarks, updated, colors)
+        }
+    }
+
+    /**
+     * Drop [digit] from corner or centre marks in visible cells that see a placement.
+     * Fogged cells are left alone, so a covered mark is not changed until it is visible.
+     */
+    private fun stripSeenMarks(
+        puzzle: LoadedPuzzle,
+        placed: List<Int>,
+        digit: Int,
+        marks: List<List<Int>>,
+        revealed: List<Boolean>,
+    ): List<List<Int>> {
+        if (placed.isEmpty()) return marks
+        val placedSet = placed.toSet()
+        val victims = HashSet<Int>()
+        for (index in placed) {
+            for (other in puzzle.seenCells(index)) {
+                if (other in placedSet) continue
+                if (!markVisible(puzzle, revealed, other)) continue
+                victims += other
+            }
+        }
+        if (victims.isEmpty()) return marks
+        return marks.mapIndexed { index, list ->
+            if (index !in victims || digit !in list) list else list.filter { it != digit }
+        }
+    }
+
+    private fun markVisible(puzzle: LoadedPuzzle, revealed: List<Boolean>, index: Int): Boolean {
+        if (puzzle.puzzle.fog == null) return true
+        return revealed.getOrNull(index) == true
+    }
 
     private fun clearedMarks(index: Int, center: Boolean = false): List<List<Int>> {
         val source = if (center) centerMarks else cornerMarks

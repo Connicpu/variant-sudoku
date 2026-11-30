@@ -10,7 +10,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
@@ -62,8 +64,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
@@ -84,6 +89,7 @@ import androidx.navigation.navArgument
 import dev.connie.sudoku.catalog.CatalogIndex
 import dev.connie.sudoku.catalog.DEFAULT_CATALOG_BASE_URL
 import dev.connie.sudoku.engine.LoadedPuzzle
+import dev.connie.sudoku.grid.FogCover
 import dev.connie.sudoku.engine.load
 import dev.connie.sudoku.model.ArrowFeature
 import dev.connie.sudoku.model.CageFeature
@@ -143,6 +149,9 @@ private val Ink = Color(0xFF1F6B4A)
 private val GridInk = Color(0xFF24312C)
 private val ConflictTint = Color(0x66E07A5F)
 private val SelectTint = Color(0x553A7D5C)
+private val PeerTint = Color(0x33455A6A)
+private val SameDigitTint = Color(0x66547AA5)
+private val FogShade = Color(0xFF4A5C70)
 
 private enum class InputMode { Digit, Corner, Center, Color }
 
@@ -459,7 +468,9 @@ private fun PuzzleScreen(
 ) {
     val loaded = remember(puzzle.id, puzzle.contentHash()) { puzzle.load() }
     var play by remember(puzzle.id, puzzle.contentHash()) { mutableStateOf(restoredPlay(progressDir, puzzle)) }
-    var selected by remember(puzzle.id) { mutableStateOf<CellRef?>(null) }
+    var selected by remember(puzzle.id) { mutableStateOf(setOf<Int>()) }
+    val selectionBridge = remember(puzzle.id) { SelectionBridge() }
+    selectionBridge.cells = selected
     var mode by remember { mutableStateOf(InputMode.Digit) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var confirmRestart by remember { mutableStateOf(false) }
@@ -595,7 +606,7 @@ private fun PuzzleScreen(
                     confirmRestart = false
                     val fresh = PlayState.start(puzzle, System.currentTimeMillis())
                     play = ProgressFiles.restart(progressDir, puzzle, fresh)
-                    selected = null
+                    selected = emptySet()
                     now = System.currentTimeMillis()
                 }) { Text("Restart") }
             },
@@ -661,12 +672,26 @@ private fun PuzzleScreen(
                     fontWeight = if (solved) FontWeight.SemiBold else FontWeight.Normal,
                 )
             }
+            val focus = selected.singleOrNull()
+            val focusDigit = focus?.let { play.values.getOrNull(it) } ?: EMPTY
+            val focusVisible = focus != null && play.showsCell(puzzle, focus) && focusDigit != EMPTY
+            val peers = if (!focusVisible) emptySet() else {
+                loaded.seenCells(focus!!).filter { play.showsCell(puzzle, it) }.toSet()
+            }
+            val sameDigits = if (!focusVisible) emptySet() else {
+                play.values.indices.filter {
+                    it != focus && play.values[it] == focusDigit && play.showsCell(puzzle, it)
+                }.toSet()
+            }
             PuzzleCanvas(
                 loaded = loaded,
                 play = play,
                 conflicts = conflicts,
                 selected = selected,
-                onSelect = { selected = it },
+                peers = peers,
+                sameDigits = sameDigits,
+                selectionBridge = selectionBridge,
+                onSelection = { selected = it },
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 InputMode.entries.forEach { choice ->
@@ -685,10 +710,8 @@ private fun PuzzleScreen(
                                 .background(parseHex(hex), RoundedCornerShape(8.dp))
                                 .border(1.dp, GridInk, RoundedCornerShape(8.dp))
                                 .clickable(enabled = !solved) {
-                                    val cell = selected ?: return@clickable
-                                    val index = loaded.grid.index(cell)
-                                    val next = if (play.colors[index] == hex) null else hex
-                                    play = play.setColor(loaded, index, next)
+                                if (selected.isEmpty()) return@clickable
+                                play = play.paintCells(loaded, selected, hex)
                                 }
                                 .padding(horizontal = 16.dp, vertical = 10.dp),
                         )
@@ -699,12 +722,15 @@ private fun PuzzleScreen(
                     loaded.grid.digits.forEach { digit ->
                         Button(
                             onClick = {
-                                val cell = selected ?: return@Button
-                                val index = loaded.grid.index(cell)
+                                if (selected.isEmpty()) return@Button
                                 play = when (mode) {
-                                    InputMode.Digit -> play.enterDigit(loaded, index, digit)
-                                    InputMode.Corner -> play.toggleCorner(loaded, index, digit)
-                                    InputMode.Center -> play.toggleCenter(loaded, index, digit)
+                                    InputMode.Digit -> if (selected.size == 1) {
+                                        play.enterDigit(loaded, selected.first(), digit)
+                                    } else {
+                                        play.fillDigits(loaded, selected, digit)
+                                    }
+                                    InputMode.Corner -> play.toggleMarks(loaded, selected, digit, corner = true)
+                                    InputMode.Center -> play.toggleMarks(loaded, selected, digit, corner = false)
                                     InputMode.Color -> play
                                 }
                             },
@@ -713,8 +739,13 @@ private fun PuzzleScreen(
                     }
                     Button(
                         onClick = {
-                            val cell = selected ?: return@Button
-                            play = play.clearCell(loaded, loaded.grid.index(cell))
+                            if (selected.isEmpty()) return@Button
+                            play = when (mode) {
+                                InputMode.Digit -> play.clearDigits(loaded, selected)
+                                InputMode.Corner -> play.clearCornerMarks(loaded, selected)
+                                InputMode.Center -> play.clearCenterMarks(loaded, selected)
+                                InputMode.Color -> play.clearColors(loaded, selected)
+                            }
                         },
                         enabled = !solved,
                     ) { Text("Clear") }
@@ -825,13 +856,20 @@ private fun burstPieces(): List<ConfettiPiece> {
     }
 }
 
+private class SelectionBridge {
+    var cells: Set<Int> = emptySet()
+}
+
 @Composable
 private fun PuzzleCanvas(
     loaded: LoadedPuzzle,
     play: PlayState,
     conflicts: Set<CellRef>,
-    selected: CellRef?,
-    onSelect: (CellRef) -> Unit,
+    selected: Set<Int>,
+    peers: Set<Int>,
+    sameDigits: Set<Int>,
+    selectionBridge: SelectionBridge,
+    onSelection: (Set<Int>) -> Unit,
 ) {
     val grid = loaded.grid
     val outside = loaded.puzzle.features.any { it is OutsideFeature }
@@ -841,12 +879,51 @@ private fun PuzzleCanvas(
                 .fillMaxWidth()
                 .aspectRatio(if (outside) 0.86f else 1f)
                 .padding(4.dp)
-                .pointerInput(grid.rows, grid.cols) {
-                    detectTapGestures { offset ->
-                        val metrics = metrics(size.width.toFloat(), size.height.toFloat(), grid.rows, grid.cols, outside)
-                        val col = ((offset.x - metrics.origin.x) / metrics.cell).toInt()
-                        val row = ((offset.y - metrics.origin.y) / metrics.cell).toInt()
-                        if (row in 0 until grid.rows && col in 0 until grid.cols) onSelect(CellRef(row, col))
+                .pointerInput(grid.rows, grid.cols, outside) {
+                    val slop = viewConfiguration.touchSlop
+                    fun cellAt(position: Offset, width: Float, height: Float): Int? {
+                        val metrics = metrics(width, height, grid.rows, grid.cols, outside)
+                        val col = ((position.x - metrics.origin.x) / metrics.cell).toInt()
+                        val row = ((position.y - metrics.origin.y) / metrics.cell).toInt()
+                        if (row !in 0 until grid.rows || col !in 0 until grid.cols) return null
+                        return grid.index(row, col)
+                    }
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        val width = size.width.toFloat()
+                        val height = size.height.toFloat()
+                        val start = cellAt(down.position, width, height) ?: return@awaitEachGesture
+                        val base = selectionBridge.cells
+                        val path = LinkedHashSet<Int>()
+                        path += start
+                        val longPressChange = awaitLongPressOrCancellation(down.id)
+                        val extend = longPressChange != null
+                        var moved = false
+                        val stillDown = currentEvent.changes.any { it.id == down.id && it.pressed }
+                        if (!stillDown && !extend) {
+                            onSelection(setOf(start))
+                            return@awaitEachGesture
+                        }
+                        currentEvent.changes.firstOrNull { it.id == down.id }?.let { change ->
+                            cellAt(change.position, width, height)?.let { path += it }
+                        }
+                        onSelection(if (extend) base + path else path)
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val next = event.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                            if (!next.pressed) {
+                                if (extend && !moved) {
+                                    val toggled = base.toMutableSet()
+                                    if (!toggled.add(start)) toggled.remove(start)
+                                    onSelection(toggled)
+                                }
+                                return@awaitEachGesture
+                            }
+                            if ((next.position - down.position).getDistance() > slop) moved = true
+                            next.consume()
+                            cellAt(next.position, width, height)?.let { path += it }
+                            onSelection(if (extend) base + path else path.toSet())
+                        }
                     }
                 },
         ) {
@@ -858,18 +935,53 @@ private fun PuzzleCanvas(
                 return Offset(origin.x + (at.col + 0.5f) * cell, origin.y + (at.row + 0.5f) * cell)
             }
             fun topLeft(index: Int) = Offset(origin.x + grid.cellOf(index).col * cell, origin.y + grid.cellOf(index).row * cell)
+            fun visible(index: Int) = play.showsCell(loaded.puzzle, index)
+            val hasFog = loaded.puzzle.fog != null
+            val arrowBulbs = loaded.puzzle.features.filterIsInstance<ArrowFeature>().map { it.bulb.toSet() }
+            fun clipToRevealed(block: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit) {
+                if (!hasFog) {
+                    block()
+                    return
+                }
+                val cover = Path()
+                for (index in 0 until grid.cellCount) {
+                    if (!visible(index)) continue
+                    val tl = topLeft(index)
+                    cover.addRect(Rect(tl.x, tl.y, tl.x + cell, tl.y + cell))
+                }
+                clipPath(cover) { block() }
+            }
 
+            clipToRevealed {
             for (feature in loaded.puzzle.features) {
                 if (feature is HighlightFeature) {
                     val index = runCatching { grid.indexOf(feature.cell) }.getOrNull() ?: continue
+                    if (!visible(index)) continue
                     drawRect(parseHex(feature.color).copy(alpha = 0.45f), topLeft(index), Size(cell, cell))
                 }
-                if (feature is ShapeFeature) drawShape(grid, feature, cell, origin)
+                if (feature is ShapeFeature) {
+                    if (feature.kind == "circle" && feature.text == null && feature.cells.toSet() in arrowBulbs) continue
+                    drawShape(grid, feature, cell, origin)
+                }
+            }
+            peers.forEach { index ->
+                if (!visible(index)) return@forEach
+                val at = grid.cellOf(index)
+                drawRect(PeerTint, Offset(origin.x + at.col * cell, origin.y + at.row * cell), Size(cell, cell))
+            }
+            sameDigits.forEach { index ->
+                if (!visible(index)) return@forEach
+                val at = grid.cellOf(index)
+                drawRect(SameDigitTint, Offset(origin.x + at.col * cell, origin.y + at.row * cell), Size(cell, cell))
             }
             conflicts.forEach { at ->
+                val index = grid.index(at)
+                if (!visible(index)) return@forEach
                 drawRect(ConflictTint, Offset(origin.x + at.col * cell, origin.y + at.row * cell), Size(cell, cell))
             }
-            selected?.let { at ->
+            selected.forEach { index ->
+                if (!visible(index)) return@forEach
+                val at = grid.cellOf(index)
                 drawRect(SelectTint, Offset(origin.x + at.col * cell, origin.y + at.row * cell), Size(cell, cell))
             }
             play.colors.forEachIndexed { index, color ->
@@ -882,14 +994,13 @@ private fun PuzzleCanvas(
             for (feature in loaded.puzzle.features) {
                 when (feature) {
                     is LineFeature -> drawPolyline(feature.cells.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() }, cell, ::center, parseHex(feature.color ?: "#8D99AE"), feature.style == "thermometer")
-                    is ArrowFeature -> {
-                        feature.bulb.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() }.forEach { index ->
-                            drawCircle(GridInk, cell * 0.28f, center(index), style = Stroke(width = cell * 0.06f))
-                        }
-                        feature.lines.forEach { line ->
-                            drawPolyline(line.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() }, cell, ::center, GridInk, bulb = false)
-                        }
-                    }
+                    is ArrowFeature -> drawArrow(
+                        feature.bulb.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() },
+                        feature.lines.map { line -> line.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() } },
+                        cell,
+                        ::center,
+                        parseHex(feature.color ?: "#6B7280"),
+                    )
                     is CageFeature -> drawCage(grid, feature.cells, cell, origin, feature.total, feature.color)
                     is CellMarkFeature -> {
                         val index = runCatching { grid.indexOf(feature.cell) }.getOrNull()
@@ -925,7 +1036,7 @@ private fun PuzzleCanvas(
                             }
                         }
                     }
-                    is OutsideFeature -> drawOutside(feature, grid.rows, grid.cols, cell, origin)
+                    is OutsideFeature -> Unit
                     is CornerFeature -> {
                         val points = feature.cells.mapNotNull { runCatching { center(grid.indexOf(it)) }.getOrNull() }
                         if (points.isNotEmpty()) {
@@ -942,6 +1053,19 @@ private fun PuzzleCanvas(
                         drawPolyline(line.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() }, cell, ::center, Color(0xFF9AA0A6), bulb = false)
                     }
                     else -> Unit
+                }
+            }
+            }
+
+            for (feature in loaded.puzzle.features) {
+                if (feature is OutsideFeature && !FogCover.outsideFogged(feature, loaded.puzzle.fog, grid.rows, grid.cols)) {
+                    drawOutside(feature, grid.rows, grid.cols, cell, origin)
+                }
+            }
+            if (hasFog) {
+                for (index in 0 until grid.cellCount) {
+                    if (visible(index)) continue
+                    drawRect(FogShade, topLeft(index), Size(cell, cell))
                 }
             }
 
@@ -967,17 +1091,20 @@ private fun PuzzleCanvas(
                 color = android.graphics.Color.parseColor("#24312C")
                 textAlign = Paint.Align.CENTER
             }
-            val selectedIndex = selected?.let { grid.index(it) }
+            for (index in selected) {
+                if (visible(index)) continue
+                val tl = topLeft(index)
+                drawRect(
+                    GridInk,
+                    tl,
+                    Size(cell, cell),
+                    style = Stroke(width = (cell * 0.06f).coerceAtLeast(2f)),
+                )
+            }
             for (index in 0 until grid.cellCount) {
-                val visible = play.showsCell(loaded.puzzle, index)
-                if (!visible) {
-                    val shade = if (index == selectedIndex) Color(0xCC6D7F93) else Color(0xF04A5C70)
-                    drawRect(shade, topLeft(index), Size(cell, cell))
-                }
-                if (!visible && index != selectedIndex) continue
+                if (!visible(index)) continue
                 val value = play.values[index]
                 val at = center(index)
-                if (!visible && loaded.isGiven(index)) continue
                 if (value != EMPTY) {
                     digitPaint.color = if (loaded.isGiven(index)) android.graphics.Color.parseColor("#24312C") else android.graphics.Color.parseColor("#1F6B4A")
                     digitPaint.textSize = cell * 0.55f
@@ -993,6 +1120,65 @@ private fun PuzzleCanvas(
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawEdge(x1: Float, y1: Float, x2: Float, y2: Float, unused: Boolean, thick: Boolean) {
     drawLine(GridInk, Offset(x1, y1), Offset(x2, y2), strokeWidth = if (thick) 4f else 1.2f)
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawArrow(
+    bulb: List<Int>,
+    shafts: List<List<Int>>,
+    cell: Float,
+    center: (Int) -> Offset,
+    color: Color,
+) {
+    if (bulb.isEmpty()) return
+    val radius = cell * 0.36f
+    val stroke = (cell * 0.045f).coerceAtLeast(1.6f)
+    bulb.forEach { index ->
+        drawCircle(color, radius, center(index), style = Stroke(width = stroke))
+    }
+    for (shaft in shafts) {
+        if (shaft.isEmpty()) continue
+        val first = center(shaft.first())
+        val originIndex = bulb.minBy { index ->
+            val at = center(index)
+            val dx = at.x - first.x
+            val dy = at.y - first.y
+            dx * dx + dy * dy
+        }
+        val bulbCenter = center(originIndex)
+        val toFirst = Offset(first.x - bulbCenter.x, first.y - bulbCenter.y)
+        val dist = toFirst.getDistance()
+        val start = if (dist > radius + 0.5f) {
+            Offset(
+                bulbCenter.x + toFirst.x / dist * radius,
+                bulbCenter.y + toFirst.y / dist * radius,
+            )
+        } else {
+            first
+        }
+        val points = ArrayList<Offset>(shaft.size + 1)
+        points += start
+        shaft.forEach { points += center(it) }
+        if (points.size < 2) continue
+        val head = cell * 0.28f
+        val tip = points.last()
+        val prev = points[points.lastIndex - 1]
+        val back = Offset(tip.x - prev.x, tip.y - prev.y)
+        val length = back.getDistance().coerceAtLeast(0.001f)
+        val unit = Offset(back.x / length, back.y / length)
+        val neck = Offset(tip.x - unit.x * head, tip.y - unit.y * head)
+        val path = Path()
+        path.moveTo(points[0].x, points[0].y)
+        for (index in 1 until points.lastIndex) path.lineTo(points[index].x, points[index].y)
+        path.lineTo(neck.x, neck.y)
+        drawPath(path, color, style = Stroke(width = stroke, cap = StrokeCap.Round))
+        val side = Offset(-unit.y, unit.x) * (head * 0.55f)
+        val arrowHead = Path()
+        arrowHead.moveTo(tip.x, tip.y)
+        arrowHead.lineTo(neck.x + side.x, neck.y + side.y)
+        arrowHead.lineTo(neck.x - side.x, neck.y - side.y)
+        arrowHead.close()
+        drawPath(arrowHead, color)
+    }
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPolyline(

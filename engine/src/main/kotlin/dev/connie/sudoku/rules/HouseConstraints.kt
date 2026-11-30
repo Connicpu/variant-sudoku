@@ -19,6 +19,8 @@ class RowsConstraint(override val id: String, private val grid: Grid) : Constrai
             distinctEliminate(cells, state, permutationSized(grid, cells))
         }
     }
+
+    override fun sees(index: Int): List<Int> = peersOf(index, listOf(grid.row(grid.cellOf(index).row)))
 }
 
 class ColumnsConstraint(override val id: String, private val grid: Grid) : Constraint {
@@ -36,6 +38,8 @@ class ColumnsConstraint(override val id: String, private val grid: Grid) : Const
             distinctEliminate(cells, state, permutationSized(grid, cells))
         }
     }
+
+    override fun sees(index: Int): List<Int> = peersOf(index, listOf(grid.column(grid.cellOf(index).col)))
 }
 
 class BoxesConstraint(override val id: String, private val grid: Grid) : Constraint {
@@ -54,6 +58,8 @@ class BoxesConstraint(override val id: String, private val grid: Grid) : Constra
     override fun eliminate(state: SolveState) {
         for (cells in boxes) distinctEliminate(cells, state, permutationSized(grid, cells))
     }
+
+    override fun sees(index: Int): List<Int> = peersOf(index, boxes)
 }
 
 class RegionsConstraint(override val id: String, private val grid: Grid) : Constraint {
@@ -72,6 +78,8 @@ class RegionsConstraint(override val id: String, private val grid: Grid) : Const
     override fun eliminate(state: SolveState) {
         for (cells in grid.regions) distinctEliminate(cells, state, permutationSized(grid, cells))
     }
+
+    override fun sees(index: Int): List<Int> = peersOf(index, grid.regions)
 }
 
 class ExtraRegionConstraint(
@@ -91,6 +99,8 @@ class ExtraRegionConstraint(
     override fun eliminate(state: SolveState) {
         for (cells in groups) distinctEliminate(cells, state, permutationSized(grid, cells))
     }
+
+    override fun sees(index: Int): List<Int> = peersOf(index, groups)
 }
 
 class DiagonalConstraint(
@@ -119,6 +129,8 @@ class DiagonalConstraint(
     override fun eliminate(state: SolveState) {
         for ((_, cells) in lines) distinctEliminate(cells, state, permutationSized(grid, cells))
     }
+
+    override fun sees(index: Int): List<Int> = peersOf(index, lines.map { it.second })
 }
 
 class DisjointGroupsConstraint(override val id: String, private val grid: Grid) : Constraint {
@@ -157,6 +169,8 @@ class DisjointGroupsConstraint(override val id: String, private val grid: Grid) 
     override fun eliminate(state: SolveState) {
         for (cells in groups) distinctEliminate(cells, state, permutationSized(grid, cells))
     }
+
+    override fun sees(index: Int): List<Int> = peersOf(index, groups)
 }
 
 class CloneConstraint(

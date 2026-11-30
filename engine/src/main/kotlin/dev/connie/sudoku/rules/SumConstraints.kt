@@ -52,6 +52,9 @@ class KillerConstraint(
         }
     }
 
+    override fun sees(index: Int): List<Int> =
+        if (unique) peersOf(index, cages.map { it.cells }) else emptyList()
+
     private fun distinctConflictsIf(cage: Cage, board: BoardView): List<Conflict> {
         if (!unique) return emptyList()
         return distinctConflicts(cage.cells, board, id, type, "Killer cage")

@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.connie.sudoku.catalog.DEFAULT_CATALOG_BASE_URL
 import dev.connie.sudoku.engine.LoadedPuzzle
 import dev.connie.sudoku.engine.load
 import dev.connie.sudoku.io.PuzzleJson
@@ -190,7 +191,7 @@ private fun PlayScreen() {
             value = baseUrl,
             onValueChange = { baseUrl = it },
             label = { Text("Puzzle server") },
-            placeholder = { Text("http://sudoku.tailnet.ts.net") },
+            placeholder = { Text(DEFAULT_CATALOG_BASE_URL) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
         )

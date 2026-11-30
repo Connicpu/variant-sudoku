@@ -2,6 +2,7 @@ package dev.connie.sudoku.app
 
 import android.content.Context
 import dev.connie.sudoku.catalog.CatalogIndex
+import dev.connie.sudoku.catalog.DEFAULT_CATALOG_BASE_URL
 import dev.connie.sudoku.catalog.catalogIndexUrl
 import dev.connie.sudoku.catalog.catalogPuzzleUrl
 import dev.connie.sudoku.catalog.isCatalogId
@@ -26,7 +27,7 @@ class PuzzleLibrary(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val root = File(context.filesDir, "catalog")
 
-    fun baseUrl(): String = prefs.getString(KEY_BASE, "").orEmpty()
+    fun baseUrl(): String = prefs.getString(KEY_BASE, DEFAULT_CATALOG_BASE_URL) ?: DEFAULT_CATALOG_BASE_URL
 
     fun setBaseUrl(raw: String) {
         prefs.edit().putString(KEY_BASE, normalizeCatalogBase(raw)).apply()

@@ -19,18 +19,24 @@ data class CatalogEntry(
     val difficulty: String? = null,
     val sourceUrl: String? = null,
     val videoUrl: String? = null,
-    val updatedAt: String,
+    val updatedAt: String = "",
 )
 
-/** `GET /index.json`. [updatedAt] is the newest puzzle timestamp in the file. */
+/**
+ * `GET /index.json`. The file is an object whose `puzzles` array is the catalog.
+ * `version` and [updatedAt] may be omitted; the live server starts as `{"puzzles": []}`.
+ */
 @Serializable
 data class CatalogIndex(
     val version: Int = CATALOG_VERSION,
-    val updatedAt: String,
+    val updatedAt: String = "",
     val puzzles: List<CatalogEntry> = emptyList(),
 )
 
 const val CATALOG_VERSION = 1
+
+/** Home catalog. The in-app field can still be changed or cleared. */
+const val DEFAULT_CATALOG_BASE_URL = "https://sudoku.cczhome.net"
 
 private val HOUSE_TAGS = setOf("rows", "columns", "boxes")
 private val ID_PATTERN = Regex("""[A-Za-z0-9][A-Za-z0-9._-]{0,80}""")

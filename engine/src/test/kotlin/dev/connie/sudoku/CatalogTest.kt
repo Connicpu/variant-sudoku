@@ -1,6 +1,7 @@
 package dev.connie.sudoku
 
 import dev.connie.sudoku.catalog.CatalogFiles
+import dev.connie.sudoku.catalog.CatalogIndex
 import dev.connie.sudoku.catalog.CatalogTool
 import dev.connie.sudoku.catalog.PuzzleSource
 import dev.connie.sudoku.catalog.catalogIndexUrl
@@ -19,6 +20,13 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class CatalogTest {
+    @Test
+    fun emptyServerIndexIsAnObjectWithAPuzzlesArray() {
+        val index = PuzzleJson.json.decodeFromString(CatalogIndex.serializer(), """{"puzzles": []}""")
+        assertEquals(0, index.puzzles.size)
+        assertEquals("", index.updatedAt)
+    }
+
     @Test
     fun urlsDropATrailingSlashAndIndexSuffix() {
         assertEquals("http://sudoku.home/index.json", catalogIndexUrl("http://sudoku.home/"))

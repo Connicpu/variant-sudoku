@@ -810,8 +810,8 @@ private fun PuzzleScreen(
             val focus = selected.singleOrNull()
             val focusDigit = focus?.let { play.values.getOrNull(it) } ?: EMPTY
             val focusVisible = focus != null && play.showsCell(puzzle, focus) && focusDigit != EMPTY
-            val peers = if (!focusVisible) emptySet() else {
-                loaded.seenCells(focus!!).filter { play.showsCell(puzzle, it) }.toSet()
+            val peers = remember(selected, play) {
+                loaded.ruledOutBy(selected, play.values) { play.showsCell(puzzle, it) }
             }
             val sameDigits = if (!focusVisible) emptySet() else {
                 play.values.indices.filter {

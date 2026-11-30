@@ -38,17 +38,41 @@ class LoadedPuzzle(val puzzle: Puzzle) {
     /**
      * Every other cell that an enforced rule says cannot hold the same digit as [index].
      * Rules that do not make cells see each other contribute nothing.
+     * The set is cached: a drag asks for the same cells again and again, and the
+     * geometry does not change during a solve.
      */
     fun seenCells(index: Int): Set<Int> {
         if (index !in 0 until grid.cellCount) return emptySet()
+        seenCache[index]?.let { return it }
         val seen = LinkedHashSet<Int>()
         for (constraint in constraints) {
             for (other in constraint.sees(index)) {
                 if (other != index && other in 0 until grid.cellCount) seen += other
             }
         }
+        seenCache[index] = seen
         return seen
     }
+
+    /**
+     * Union of [seenCells] for every selected cell that already holds a digit.
+     * An empty cell adds nothing. [visible] drops fogged cells, matching the
+     * single-cell highlight: a covered cell neither contributes nor is tinted.
+     */
+    fun ruledOutBy(selected: Iterable<Int>, values: List<Int>, visible: (Int) -> Boolean = { true }): Set<Int> {
+        var seen: LinkedHashSet<Int>? = null
+        for (index in selected) {
+            if (index !in values.indices || values[index] == EMPTY || !visible(index)) continue
+            val cells = seenCells(index)
+            val into = seen ?: LinkedHashSet<Int>(cells.size).also { seen = it }
+            for (other in cells) {
+                if (visible(other)) into.add(other)
+            }
+        }
+        return seen ?: emptySet()
+    }
+
+    private val seenCache = arrayOfNulls<Set<Int>>(grid.cellCount)
 
     fun solveState(values: IntArray, record: Boolean = false): SolveState =
         SolveState.initial(grid, values, record)

@@ -122,6 +122,8 @@ private fun PlayScreen() {
     var catalog by remember { mutableStateOf(library.cachedIndex()) }
     var status by remember { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
+    var tagFilter by remember { mutableStateOf(setOf<String>()) }
+    var difficultyFilter by remember { mutableStateOf<Int?>(null) }
     val rows = libraryRows(catalog, catalog?.puzzles.orEmpty().map { it.id }.filter { library.isCached(it) }.toSet())
 
     fun openPuzzle(next: Puzzle) {
@@ -204,7 +206,51 @@ private fun PlayScreen() {
             TextButton(onClick = { refreshCatalog() }) { Text("Refresh") }
         }
         status?.let { Text(it, color = GridInk, fontSize = 13.sp) }
-        rows.forEach { row ->
+        val availableTags = rows.flatMap { it.tags }.distinct().sorted()
+        if (availableTags.isNotEmpty()) {
+            Text("Variant", color = GridInk, fontWeight = FontWeight.Medium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = tagFilter.isEmpty(),
+                    onClick = { tagFilter = emptySet() },
+                    label = { Text("All") },
+                )
+                availableTags.forEach { tag ->
+                    FilterChip(
+                        selected = tag in tagFilter,
+                        onClick = {
+                            tagFilter = if (tag in tagFilter) tagFilter - tag else tagFilter + tag
+                        },
+                        label = { Text(tag) },
+                    )
+                }
+            }
+        }
+        Text("Difficulty", color = GridInk, fontWeight = FontWeight.Medium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = difficultyFilter == null,
+                onClick = { difficultyFilter = null },
+                label = { Text("Any") },
+            )
+            (1..5).forEach { level ->
+                FilterChip(
+                    selected = difficultyFilter == level,
+                    onClick = { difficultyFilter = if (difficultyFilter == level) null else level },
+                    label = { Text(level.toString()) },
+                )
+            }
+        }
+        val visibleRows = rows.filter { row ->
+            (tagFilter.isEmpty() || row.tags.any { it in tagFilter }) &&
+                (difficultyFilter == null || row.difficulty == difficultyFilter)
+        }
+        Text(
+            "${visibleRows.size} of ${rows.size}",
+            color = GridInk.copy(alpha = 0.7f),
+            fontSize = 13.sp,
+        )
+        visibleRows.forEach { row ->
             val selectedRow = row.id == puzzle.id
             TextButton(
                 onClick = {
@@ -227,7 +273,10 @@ private fun PlayScreen() {
             },
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                val meta = listOfNotNull(row.author, row.difficulty, row.detail).joinToString(" · ")
+                val level = row.difficulty?.let { level ->
+                row.rating?.let { "$level/5 ($it)" } ?: "$level/5"
+            }
+            val meta = listOfNotNull(row.author, level, row.detail).joinToString(" · ")
                 val tags = if (row.tags.isEmpty()) "" else " · " + row.tags.joinToString(" ")
                 Text((if (selectedRow) "● " else "") + row.title + " — " + meta + tags)
             }
@@ -444,9 +493,17 @@ private fun PuzzleCanvas(
                 color = android.graphics.Color.parseColor("#24312C")
                 textAlign = Paint.Align.CENTER
             }
+            val selectedIndex = selected?.let { grid.index(it) }
             for (index in 0 until grid.cellCount) {
+                val visible = play.showsCell(loaded.puzzle, index)
+                if (!visible) {
+                    val shade = if (index == selectedIndex) Color(0xCC6D7F93) else Color(0xF04A5C70)
+                    drawRect(shade, topLeft(index), Size(cell, cell))
+                }
+                if (!visible && index != selectedIndex) continue
                 val value = play.values[index]
                 val at = center(index)
+                if (!visible && loaded.isGiven(index)) continue
                 if (value != EMPTY) {
                     digitPaint.color = if (loaded.isGiven(index)) android.graphics.Color.parseColor("#24312C") else android.graphics.Color.parseColor("#1F6B4A")
                     digitPaint.textSize = cell * 0.55f

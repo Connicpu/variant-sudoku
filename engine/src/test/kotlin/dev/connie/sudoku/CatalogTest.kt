@@ -8,6 +8,7 @@ import dev.connie.sudoku.catalog.catalogIndexUrl
 import dev.connie.sudoku.catalog.catalogPuzzleUrl
 import dev.connie.sudoku.catalog.normalizeCatalogBase
 import dev.connie.sudoku.catalog.variantTags
+import dev.connie.sudoku.engine.load
 import dev.connie.sudoku.io.PuzzleImporter
 import dev.connie.sudoku.io.PuzzleJson
 import dev.connie.sudoku.samples.SamplePuzzles
@@ -39,7 +40,7 @@ class CatalogTest {
     fun classicSampleIsTaggedClassicAndSamplerKeepsItsVariants() {
         assertEquals(listOf("classic"), variantTags(SamplePuzzles.byId("classic-4")))
         val tags = variantTags(SamplePuzzles.byId("sampler-6"))
-        assertTrue("thermometer" in tags)
+        assertTrue("thermo" in tags)
         assertTrue("arrow" in tags)
         assertTrue("killer" in tags)
         assertTrue("rows" !in tags)
@@ -72,7 +73,8 @@ class CatalogTest {
                 arrayOf(
                     "--out", out.path,
                     "--input", input.path,
-                    "--difficulty", "gentle",
+                    "--difficulty", "2",
+                    "--rating", "setter 4/5",
                     "--source-url", "https://sudokupad.app/example",
                     "--tag", "ctc",
                     "--video-url", "https://www.youtube.com/watch?v=example",
@@ -85,7 +87,8 @@ class CatalogTest {
         assertEquals("import-warm", entry.id)
         assertEquals("Warm", entry.title)
         assertEquals("Ada", entry.author)
-        assertEquals("gentle", entry.difficulty)
+        assertEquals(2, entry.difficulty)
+        assertEquals("setter 4/5", entry.rating)
         assertEquals("https://sudokupad.app/example", entry.sourceUrl)
         assertTrue("classic" in entry.tags)
         assertTrue("ctc" in entry.tags)
@@ -132,6 +135,36 @@ class CatalogTest {
         assertEquals("https://sudokupad.app/api/puzzle/2ceny7avjt", fetched.single())
         assertEquals(9, PuzzleImporter.import(text).puzzle.rows)
         assertEquals(1, PuzzleImporter.import("fpuz$payload").puzzle.givens["r1c1"])
+    }
+
+    @Test
+    fun difficultyMustBeOneToFive() {
+        assertEquals(CatalogTool.USAGE, CatalogTool.run(arrayOf("--puzzle", "x", "--difficulty", "gentle")))
+        assertEquals(CatalogTool.USAGE, CatalogTool.run(arrayOf("--puzzle", "x", "--difficulty", "6")))
+    }
+
+    @Test
+    fun fogLightImportsAndACorrectDigitLiftsOrthogonalFog() {
+        val imported = PuzzleImporter.import(
+            """
+            {"size":4,"title":"Mist","author":"Ada","ruleset":"Fog of war.",
+             "solution":[1,2,3,4,3,4,1,2,2,1,4,3,4,3,2,1],
+             "grid":[[{},{},{},{}],[{},{},{},{}],[{},{},{},{}],[{},{},{},{}]],
+             "foglight":["R1C1"]}
+            """.trimIndent(),
+        )
+        assertEquals(listOf("r1c1"), imported.puzzle.fog?.lights)
+        assertTrue("fog-of-war" in variantTags(imported.puzzle))
+        val started = dev.connie.sudoku.state.PlayState.start(imported.puzzle)
+        assertTrue(started.showsCell(imported.puzzle, 0))
+        assertFalse(started.showsCell(imported.puzzle, 1))
+        val correct = started.enterDigit(imported.puzzle.load(), 1, 2)
+        assertTrue(correct.showsCell(imported.puzzle, 1))
+        assertTrue(correct.showsCell(imported.puzzle, 2))
+        assertTrue(correct.showsCell(imported.puzzle, 5))
+        val wrong = started.enterDigit(imported.puzzle.load(), 1, 3)
+        assertFalse(wrong.showsCell(imported.puzzle, 1))
+        assertFalse(correct.undo().showsCell(imported.puzzle, 1))
     }
 
     @Test

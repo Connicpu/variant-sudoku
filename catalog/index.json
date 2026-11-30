@@ -8,7 +8,7 @@
             "tags": [
                 "classic"
             ],
-            "difficulty": "gentle",
+            "difficulty": 2,
             "updatedAt": "2026-11-30T00:00:00Z"
         },
         {
@@ -16,9 +16,9 @@
             "title": "Bent boxes",
             "author": "Variant Sudoku",
             "tags": [
-                "regions"
+                "irregular"
             ],
-            "difficulty": "gentle",
+            "difficulty": 2,
             "updatedAt": "2026-11-30T00:00:00Z"
         },
         {
@@ -28,7 +28,7 @@
             "tags": [
                 "classic"
             ],
-            "difficulty": "gentle",
+            "difficulty": 1,
             "updatedAt": "2026-11-30T00:00:00Z"
         },
         {
@@ -39,10 +39,10 @@
                 "arrow",
                 "killer",
                 "kropki",
-                "parity",
-                "thermometer"
+                "odd-even",
+                "thermo"
             ],
-            "difficulty": "tricky",
+            "difficulty": 4,
             "updatedAt": "2026-11-30T00:00:00Z"
         },
         {
@@ -50,9 +50,9 @@
             "title": "Short thermos",
             "author": "Variant Sudoku",
             "tags": [
-                "thermometer"
+                "thermo"
             ],
-            "difficulty": "moderate",
+            "difficulty": 3,
             "updatedAt": "2026-11-30T00:00:00Z"
         },
         {
@@ -62,7 +62,7 @@
             "tags": [
                 "killer"
             ],
-            "difficulty": "moderate",
+            "difficulty": 3,
             "updatedAt": "2026-11-30T00:00:00Z"
         }
     ]

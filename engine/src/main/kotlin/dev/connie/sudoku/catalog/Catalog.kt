@@ -3,7 +3,15 @@ package dev.connie.sudoku.catalog
 import dev.connie.sudoku.io.PuzzleJson
 import dev.connie.sudoku.model.Puzzle
 import dev.connie.sudoku.rules.ConstraintRegistry
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 import java.io.File
 
 /**
@@ -16,7 +24,11 @@ data class CatalogEntry(
     val title: String,
     val author: String? = null,
     val tags: List<String> = emptyList(),
-    val difficulty: String? = null,
+    /** 1 easiest through 5 hardest. Null when the catalog row has not been rated. */
+    @Serializable(with = DifficultySerializer::class)
+    val difficulty: Int? = null,
+    /** Source wording for the rating, such as a setter's "3/5" or "tough", kept beside [difficulty]. */
+    val rating: String? = null,
     val sourceUrl: String? = null,
     val videoUrl: String? = null,
     val updatedAt: String = "",
@@ -35,6 +47,23 @@ data class CatalogIndex(
 
 const val CATALOG_VERSION = 1
 
+/** Reads a 1–5 integer. Older catalogs used words such as "gentle"; those become unset. */
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+object DifficultySerializer : KSerializer<Int?> {
+    override val descriptor: SerialDescriptor = JsonPrimitive.serializer().descriptor
+
+    override fun serialize(encoder: Encoder, value: Int?) {
+        if (value == null) encoder.encodeNull() else encoder.encodeInt(value)
+    }
+
+    override fun deserialize(decoder: Decoder): Int? {
+        val element = (decoder as JsonDecoder).decodeJsonElement()
+        val primitive = element as? JsonPrimitive ?: return null
+        if (primitive is JsonNull || primitive.content == "null") return null
+        return primitive.intOrNull ?: primitive.content.toIntOrNull()
+    }
+}
+
 /** Home catalog. The in-app field can still be changed or cleared. */
 const val DEFAULT_CATALOG_BASE_URL = "https://sudoku.cczhome.net"
 
@@ -43,11 +72,43 @@ private val ID_PATTERN = Regex("""[A-Za-z0-9][A-Za-z0-9._-]{0,80}""")
 
 fun isCatalogId(id: String): Boolean = ID_PATTERN.matches(id)
 
+private val TAG_NAMES = mapOf(
+    "thermometer" to "thermo",
+    "german-whisper" to "german-whispers",
+    "dutch-whisper" to "dutch-whispers",
+    "regions" to "irregular",
+    "parity" to "odd-even",
+    "between" to "between-line",
+    "fog" to "fog-of-war",
+    "fogofwar" to "fog-of-war",
+    "fog-of-war" to "fog-of-war",
+    "knight" to "knight-move",
+    "knight-move" to "knight-move",
+)
+
+/** Catalog tag vocabulary: lowercase words with hyphens, stable across imports. */
+fun catalogTag(raw: String): String {
+    val key = raw.trim().lowercase().replace('_', '-').replace(Regex("\\s+"), "-")
+    return TAG_NAMES[key] ?: key
+}
+
 /** Variant tags for a catalog row. Classic houses collapse to `classic`. */
 fun variantTags(puzzle: Puzzle): List<String> {
-    val types = puzzle.constraints.map { ConstraintRegistry.typeName(it) }.distinct()
-    val extras = types.filter { it !in HOUSE_TAGS }.sorted()
-    return extras.ifEmpty { listOf("classic") }
+    val tags = puzzle.constraints.map { catalogTag(ConstraintRegistry.typeName(it)) }
+        .filter { it !in HOUSE_TAGS }
+        .toMutableList()
+    if (puzzle.fog != null) tags += "fog-of-war"
+    val named = tags.map { catalogTag(it) }.distinct().sorted()
+    return named.ifEmpty { listOf("classic") }
+}
+
+/** Accepts only the catalog's 1–5 scale. Words belong in [CatalogEntry.rating]. */
+fun parseDifficulty(raw: String): Int {
+    val value = raw.trim().toIntOrNull()
+    require(value != null && value in 1..5) {
+        "Difficulty must be an integer from 1 to 5, got '$raw'."
+    }
+    return value
 }
 
 fun catalogIndexUrl(baseUrl: String): String = normalizeCatalogBase(baseUrl) + "/index.json"

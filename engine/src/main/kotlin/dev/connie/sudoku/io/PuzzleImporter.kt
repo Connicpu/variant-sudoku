@@ -25,6 +25,7 @@ import dev.connie.sudoku.model.EMPTY
 import dev.connie.sudoku.model.EntropicSpec
 import dev.connie.sudoku.model.ExtraRegionSpec
 import dev.connie.sudoku.model.Feature
+import dev.connie.sudoku.model.Fog
 import dev.connie.sudoku.model.GermanWhisperSpec
 import dev.connie.sudoku.model.HighlightFeature
 import dev.connie.sudoku.model.KillerSpec
@@ -234,7 +235,7 @@ object FPuzzlesImporter {
         "extraregion", "clone", "quadruple", "betweenline", "minimum", "maximum",
         "line", "rectangle", "circle", "text", "renban", "whispers", "regionsumline",
         "entropicline", "modularline", "xsum", "skyscraper", "solution", "successmessage",
-        "disabledlogic", "truecandidatesoptions",
+        "disabledlogic", "truecandidatesoptions", "foglight", "fogofwar",
     )
 
     fun importObject(root: JsonObject): ImportResult {
@@ -390,8 +391,20 @@ object FPuzzlesImporter {
             startingCenterMarks = centers,
             startingColors = colors,
             notes = warnings.distinct(),
+            fog = fogFrom(root, n),
         )
         return ImportResult(puzzle, puzzle.notes)
+    }
+
+    private fun fogFrom(root: JsonObject, size: Int): Fog? {
+        val hasFog = "foglight" in root || "fogofwar" in root
+        if (!hasFog) return null
+        val lights = root.strings("foglight").map { canonical(it) }
+        if (lights.isNotEmpty() || "foglight" in root) return Fog(lights.distinct())
+        val covered = root.strings("fogofwar").map { canonical(it) }.toSet()
+        if (covered.isEmpty()) return Fog(emptyList())
+        val visible = (0 until size * size).map { address(it, size) }.filter { it !in covered }
+        return Fog(visible)
     }
 
     private data class CellData(

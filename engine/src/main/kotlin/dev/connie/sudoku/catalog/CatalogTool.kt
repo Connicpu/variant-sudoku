@@ -52,7 +52,8 @@ object CatalogTool {
                 publish(
                     directory = options.out,
                     puzzle = puzzle,
-                    difficulty = options.difficulty ?: sampleDifficulty[puzzle.id] ?: "unrated",
+                    difficulty = options.difficulty ?: sampleDifficulty[puzzle.id],
+                    rating = options.rating,
                     sourceUrl = options.sourceUrl,
                     videoUrl = options.videoUrl,
                     extraTags = options.tags,
@@ -118,7 +119,8 @@ object CatalogTool {
         publish(
             directory = options.out,
             puzzle = puzzle,
-            difficulty = options.difficulty ?: "unrated",
+            difficulty = options.difficulty,
+            rating = options.rating,
             sourceUrl = recordedSource,
             videoUrl = options.videoUrl,
             extraTags = options.tags,
@@ -148,19 +150,21 @@ object CatalogTool {
     private fun publish(
         directory: File,
         puzzle: Puzzle,
-        difficulty: String,
+        difficulty: Int?,
+        rating: String?,
         sourceUrl: String?,
         videoUrl: String?,
         extraTags: List<String>,
         updatedAt: String,
     ) {
-        val tags = (variantTags(puzzle) + extraTags).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val tags = (variantTags(puzzle) + extraTags).map { catalogTag(it) }.filter { it.isNotEmpty() }.distinct()
         val entry = CatalogEntry(
             id = puzzle.id,
             title = puzzle.title,
             author = puzzle.author,
             tags = tags,
             difficulty = difficulty,
+            rating = rating,
             sourceUrl = sourceUrl,
             videoUrl = videoUrl,
             updatedAt = updatedAt,
@@ -173,7 +177,8 @@ object CatalogTool {
         var out = File("catalog")
         var samples = false
         var puzzle: String? = null
-        var difficulty: String? = null
+        var difficulty: Int? = null
+        var rating: String? = null
         var sourceUrl: String? = null
         var videoUrl: String? = null
         val tags = mutableListOf<String>()
@@ -201,7 +206,12 @@ object CatalogTool {
                 "--require-unique" -> requireUnique = true
                 "--out" -> out = File(need(arg))
                 "--puzzle", "--input" -> puzzle = need(arg)
-                "--difficulty" -> difficulty = need(arg)
+                "--difficulty" -> difficulty = try {
+                    parseDifficulty(need(arg))
+                } catch (error: IllegalArgumentException) {
+                    throw UsageException(error.message ?: "Bad difficulty")
+                }
+                "--rating" -> rating = need(arg)
                 "--source-url" -> sourceUrl = need(arg)
                 "--video-url" -> videoUrl = need(arg)
                 "--tag" -> tags += need(arg).split(',').map { it.trim() }.filter { it.isNotEmpty() }
@@ -225,7 +235,7 @@ object CatalogTool {
             index += 1
         }
         return Options(
-            out, samples, puzzle, difficulty, sourceUrl, videoUrl, tags, id, title, author,
+            out, samples, puzzle, difficulty, rating, sourceUrl, videoUrl, tags, id, title, author,
             updatedAt, skipSolver, allowNonUnique, requireUnique, nodeLimit, help,
         )
     }
@@ -234,7 +244,8 @@ object CatalogTool {
         val out: File,
         val samples: Boolean,
         val puzzle: String?,
-        val difficulty: String?,
+        val difficulty: Int?,
+        val rating: String?,
         val sourceUrl: String?,
         val videoUrl: String?,
         val tags: List<String>,
@@ -277,12 +288,12 @@ object CatalogTool {
     private class UsageException(message: String) : IllegalArgumentException(message)
 
     private val sampleDifficulty = mapOf(
-        "classic-4" to "gentle",
-        "classic-9" to "gentle",
-        "irregular-4" to "gentle",
-        "killer-4" to "moderate",
-        "thermo-4" to "moderate",
-        "sampler-6" to "tricky",
+        "classic-4" to 1,
+        "classic-9" to 2,
+        "irregular-4" to 2,
+        "killer-4" to 3,
+        "thermo-4" to 3,
+        "sampler-6" to 4,
     )
 
     private val HELP = """
@@ -295,8 +306,9 @@ object CatalogTool {
 
           --out <dir>            catalog directory (default: catalog)
           --title --author --id  override the imported metadata
-          --difficulty <text>    gentle, moderate, tricky, or any label
-          --tag <tags>           comma-separated or repeated
+          --difficulty <1-5>     catalog scale, 1 easiest and 5 hardest
+          --rating <text>       optional source wording, such as "3/5" or "tough"
+          --tag <tags>           lowercase tags, comma-separated or repeated
           --source-url <url>     puzzle link, if it is not already the source
           --video-url <url>      Cracking the Cryptic (or other) video
           --skip-solver          do not run the uniqueness search

@@ -38,6 +38,13 @@ data class Puzzle(
     val startingCenterMarks: Map<String, List<Int>> = emptyMap(),
     val startingColors: Map<String, String> = emptyMap(),
     val notes: List<String> = emptyList(),
+    /**
+     * Fog of war, matching SudokuPad. [Fog.lights] are visible at the start and every
+     * other cell is covered. A correct digit, checked against [solution], clears the
+     * fog on that cell and its orthogonal neighbours. Without a solution the cover
+     * can be drawn, but placements cannot lift it.
+     */
+    val fog: Fog? = null,
 ) {
     init {
         require(rows > 0 && cols > 0) { "Grid size must be positive." }
@@ -61,3 +68,7 @@ data class Puzzle(
         fun irregularHouses(): List<ConstraintSpec> = listOf(RowsSpec(), ColumnsSpec(), RegionsSpec())
     }
 }
+
+/** Starting lights for a fog-of-war puzzle. An empty list means the whole grid starts covered. */
+@Serializable
+data class Fog(val lights: List<String> = emptyList())

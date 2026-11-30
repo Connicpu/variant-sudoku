@@ -132,7 +132,9 @@ Outside clues use `side` (`top`, `bottom`, `left`, `right`) and a 0-based `index
 
 `diagonal+` is the main diagonal (`r == c`). `diagonal-` is the other one. A `whispers` value of 5 becomes a German whisper, 4 a Dutch whisper, and anything else a generic whisper with that minimum gap. `nonconsecutive`, and `"difference"` / `"ratio"` / `"xv"` inside `negative`, become the negative forms. Cages with a non-numeric label stay as drawings. `fromConstraint` cages are drawings of a rule that already has its own entry.
 
-Anything else (`zipperline`, fog, indexers, nabner, lockout, …) is stored as a `raw` feature and mentioned in `notes`, and the rules text is kept. The grid can still draw a raw polyline. Those rules are not enforced yet.
+Fog of war is part of the puzzle and the play session. f-puzzles `foglight` cells (or the complement of `fogofwar`) start visible; every other cell is covered. Entering the solution digit clears that cell and its orthogonal neighbours. The cover stays cleared if the digit is later removed. The app draws covered cells as fog and still lets you select one and type. A puzzle with no `solution` can show the cover, but digits cannot lift it.
+
+Anything else (`zipperline`, indexers, nabner, lockout, …) is stored as a `raw` feature and mentioned in `notes`, and the rules text is kept. The grid can still draw a raw polyline. Those rules are not enforced yet.
 
 A SudokuPad short link such as `https://sudokupad.app/abc123` only names a puzzle on their server. The importer does not fetch it. Paste the f-puzzles JSON, or a link that actually contains `?load=` or `?puzzleid=fpuzzles`.
 
@@ -162,8 +164,9 @@ Puzzles can be added by dropping files on any static web server (nginx, Caddy, o
       "id": "thermo-4",
       "title": "Short thermos",
       "author": "Variant Sudoku",
-      "tags": ["thermometer"],
-      "difficulty": "moderate",
+      "tags": ["thermo", "fog-of-war"],
+      "difficulty": 3,
+      "rating": "3/5",
       "sourceUrl": "https://sudokupad.app/example",
       "updatedAt": "2026-11-30T00:00:00Z"
     }
@@ -171,14 +174,14 @@ Puzzles can be added by dropping files on any static web server (nginx, Caddy, o
 }
 ```
 
-`version` defaults to 1 when it is left out. `tags` are variant names (`thermometer`, `killer`, `kropki`, …). A plain sudoku is tagged `classic`. `difficulty` is free text; the sample catalog uses `gentle`, `moderate`, and `tricky`. `sourceUrl` is the SudokuPad or f-puzzles link the puzzle came from, and is omitted when there is none. `videoUrl` is the video the puzzle was featured in, usually a Cracking the Cryptic link, and is also omitted when there is none. `updatedAt` is ISO-8601 UTC. The top-level `updatedAt` is the newest puzzle timestamp.
+`version` defaults to 1 when it is left out. `tags` use a lowercase hyphenated vocabulary (`thermo`, `killer`, `german-whispers`, `renban`, `region-sum`, `arrow`, `anti-knight`, `knight-move`, `fog-of-war`, …). A plain sudoku is tagged `classic`. `difficulty` is an integer from 1 (easiest) to 5. `rating` keeps the source's own words, such as `3/5` or `tough`, and is omitted when there are none. `sourceUrl` is the SudokuPad or f-puzzles link, and `videoUrl` is the video. Both are omitted when absent. `updatedAt` is ISO-8601 UTC. The top-level `updatedAt` is the newest puzzle timestamp.
 
-`catalog/` in this repo is that layout, filled with the bundled samples. Copy its contents to the site root so `index.json` and `puzzles/<id>.json` are served from `/`. The app's Puzzle server field defaults to `https://sudoku.cczhome.net` and can be changed or cleared. The app downloads `index.json` on launch and when the list is pulled down, so a puzzle added on the server shows up without reinstalling. `index.json` only has to be an object with a `puzzles` array; `{"puzzles": []}` is a valid empty catalog. Opening a server puzzle downloads `puzzles/<id>.json` and keeps it under the app's private files. Later opens use that file when the server is down. Samples bundled in the app remain available either way, and a server puzzle with the same id replaces the bundled copy while the server or the saved file is present.
+`catalog/` in this repo is that layout, filled with the bundled samples. Copy its contents to the site root so `index.json` and `puzzles/<id>.json` are served from `/`. The app's Puzzle server field defaults to `https://sudoku.cczhome.net` and can be changed or cleared. The app downloads `index.json` on launch and when the list is pulled down, so a puzzle added on the server shows up without reinstalling. Variant chips and the 1–5 difficulty chips filter that list. A puzzle matches if it has any selected tag, and, when a difficulty is selected, that exact level. `index.json` only has to be an object with a `puzzles` array; `{"puzzles": []}` is a valid empty catalog. Opening a server puzzle downloads `puzzles/<id>.json` and keeps it under the app's private files. Later opens use that file when the server is down. Samples bundled in the app remain available either way, and a server puzzle with the same id replaces the bundled copy while the server or the saved file is present.
 
 Add one puzzle with a single command. The source can be a SudokuPad short link, an f-puzzles link, a file, or the puzzle text:
 
 ```
-./gradlew :engine:importCatalog --args="--out catalog --puzzle https://sudokupad.app/2ceny7avjt --difficulty tricky --tag ctc --video-url https://www.youtube.com/watch?v=example"
+./gradlew :engine:importCatalog --args="--out catalog --puzzle https://sudokupad.app/2ceny7avjt --difficulty 3 --rating 3/5 --tag fog-of-war,ctc --video-url https://www.youtube.com/watch?v=example"
 ```
 
 A short `sudokupad.app/<id>` link is fetched from SudokuPad's public puzzle API. An f-puzzles `?load=` link, a `?puzzleid=fpuzzles…` link, and a `fpuz…` payload are decoded locally. The command converts the puzzle, checks that the rules load, checks a supplied solution, and runs the uniqueness solver. It then writes `puzzles/<id>.json` and rewrites `index.json`. An existing id is replaced.

@@ -22,6 +22,12 @@ data class PlayState(
     val cornerMarks: List<List<Int>>,
     val centerMarks: List<List<Int>>,
     val colors: List<String?>,
+    /**
+     * Fog of war visibility, one flag per cell. Empty means the puzzle has no fog.
+     * A correct digit reveals that cell and its orthogonal neighbours; clearing a
+     * digit does not put the fog back.
+     */
+    val revealed: List<Boolean> = emptyList(),
     val elapsedMillis: Long = 0,
     val timerRunning: Boolean = false,
     val timerAnchorEpochMillis: Long? = null,
@@ -61,7 +67,12 @@ data class PlayState(
         } else {
             next[index] = digit
         }
-        return commit(puzzle, next, clearedMarks(index), clearedMarks(index, center = true), colors)
+        val revealedNext = if (next[index] != EMPTY && next[index] == puzzle.puzzle.solution?.getOrNull(index)) {
+            liftFog(puzzle, index, revealed)
+        } else {
+            revealed
+        }
+        return commit(puzzle, next, clearedMarks(index), clearedMarks(index, center = true), colors, revealedNext)
     }
 
     fun clearCell(puzzle: LoadedPuzzle, index: Int): PlayState {
@@ -93,6 +104,7 @@ data class PlayState(
             cornerMarks = previous.cornerMarks,
             centerMarks = previous.centerMarks,
             colors = previous.colors,
+            revealed = previous.revealed,
             undo = undo.dropLast(1),
             redo = listOf(snap()) + redo,
         )
@@ -106,9 +118,17 @@ data class PlayState(
             cornerMarks = next.cornerMarks,
             centerMarks = next.centerMarks,
             colors = next.colors,
+            revealed = next.revealed,
             undo = undo + snap(),
             redo = redo.drop(1),
         )
+    }
+
+    /** A cell is visible when the puzzle has no fog, or fog has been lifted there. */
+    fun showsCell(puzzle: Puzzle, index: Int): Boolean {
+        if (puzzle.fog == null) return true
+        if (revealed.size != puzzle.cellCount) return false
+        return revealed[index]
     }
 
     private fun toggleMark(puzzle: LoadedPuzzle, index: Int, digit: Int, corner: Boolean): PlayState {
@@ -139,8 +159,11 @@ data class PlayState(
         newCorners: List<List<Int>>,
         newCenters: List<List<Int>>,
         newColors: List<String?>,
+        newRevealed: List<Boolean> = revealed,
     ): PlayState {
-        if (newValues == values && newCorners == cornerMarks && newCenters == centerMarks && newColors == colors) {
+        if (newValues == values && newCorners == cornerMarks && newCenters == centerMarks &&
+            newColors == colors && newRevealed == revealed
+        ) {
             return this
         }
         val history = (undo + snap()).takeLast(UNDO_LIMIT)
@@ -149,12 +172,21 @@ data class PlayState(
             cornerMarks = newCorners,
             centerMarks = newCenters,
             colors = newColors,
+            revealed = newRevealed,
             undo = history,
             redo = emptyList(),
-        ).let { it }
+        )
     }
 
-    private fun snap(): BoardSnap = BoardSnap(values, cornerMarks, centerMarks, colors)
+    private fun snap(): BoardSnap = BoardSnap(values, cornerMarks, centerMarks, colors, revealed)
+
+    private fun liftFog(puzzle: LoadedPuzzle, index: Int, current: List<Boolean>): List<Boolean> {
+        if (puzzle.puzzle.fog == null || current.size != puzzle.grid.cellCount) return current
+        val next = current.toMutableList()
+        next[index] = true
+        for (neighbor in puzzle.grid.orthogonal(index)) next[neighbor] = true
+        return next
+    }
 
     companion object {
         const val UNDO_LIMIT = 200
@@ -180,12 +212,17 @@ data class PlayState(
             for ((address, color) in puzzle.startingColors) {
                 colors[loaded.grid.indexOf(address)] = color
             }
+            val revealed = puzzle.fog?.let { fog ->
+                val lights = fog.lights.map { loaded.grid.indexOf(it) }.toSet()
+                List(count) { it in lights }
+            }.orEmpty()
             return PlayState(
                 puzzleId = puzzle.id,
                 values = values,
                 cornerMarks = marks(puzzle.startingCornerMarks),
                 centerMarks = marks(puzzle.startingCenterMarks),
                 colors = colors,
+                revealed = revealed,
                 elapsedMillis = 0,
                 timerRunning = nowEpochMillis != null,
                 timerAnchorEpochMillis = nowEpochMillis,
@@ -200,4 +237,5 @@ data class BoardSnap(
     val cornerMarks: List<List<Int>>,
     val centerMarks: List<List<Int>>,
     val colors: List<String?>,
+    val revealed: List<Boolean> = emptyList(),
 )

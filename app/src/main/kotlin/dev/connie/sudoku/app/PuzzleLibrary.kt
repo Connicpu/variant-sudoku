@@ -128,7 +128,8 @@ fun libraryRows(index: CatalogIndex?, cachedIds: Set<String>): List<LibraryRow> 
                 else -> "On this phone"
             },
             tags = entry?.tags ?: dev.connie.sudoku.catalog.variantTags(puzzle),
-            difficulty = entry?.difficulty,
+            difficulty = entry?.difficulty ?: bundledDifficulty[puzzle.id],
+            rating = entry?.rating,
             onServer = entry != null,
         )
     }
@@ -140,6 +141,7 @@ fun libraryRows(index: CatalogIndex?, cachedIds: Set<String>): List<LibraryRow> 
             detail = if (entry.id in cachedIds) "Saved for offline" else "On the server",
             tags = entry.tags,
             difficulty = entry.difficulty,
+            rating = entry.rating,
             onServer = true,
         )
     }
@@ -152,6 +154,16 @@ data class LibraryRow(
     val author: String?,
     val detail: String,
     val tags: List<String>,
-    val difficulty: String?,
+    val difficulty: Int?,
+    val rating: String?,
     val onServer: Boolean,
+)
+
+private val bundledDifficulty = mapOf(
+    "classic-4" to 1,
+    "classic-9" to 2,
+    "irregular-4" to 2,
+    "killer-4" to 3,
+    "thermo-4" to 3,
+    "sampler-6" to 4,
 )

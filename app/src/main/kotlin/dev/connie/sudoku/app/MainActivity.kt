@@ -166,10 +166,10 @@ class MainActivity : ComponentActivity() {
 private val Paper = Color(0xFFF6F1E7)
 private val Ink = Color(0xFF1F6B4A)
 private val GridInk = Color(0xFF24312C)
-private val ConflictTint = Color(0x66E07A5F)
-private val SelectTint = Color(0x553A7D5C)
-private val PeerTint = Color(0x33455A6A)
-private val SameDigitTint = Color(0x66547AA5)
+private val ConflictTint = Readable.conflict.wash(Readable.conflictAlpha)
+private val SelectTint = Readable.select.wash(Readable.selectAlpha)
+private val PeerTint = Readable.peer.wash(Readable.peerAlpha)
+private val SameDigitTint = Readable.sameDigit.wash(Readable.sameAlpha)
 private val FogShade = Color(0xFF4A5C70)
 private val ProgressAmber = Color(0xFF8A5A12)
 private val ProgressAmberWash = Color(0xFFF6E7C8)
@@ -1214,31 +1214,15 @@ private fun PuzzleCanvas(
                     if (!visible(index)) continue
                     drawRect(parseHex(feature.color).copy(alpha = 0.45f), topLeft(index), Size(cell, cell))
                 }
-                if (feature is ShapeFeature) {
-                    if (feature.kind == "circle" && feature.text == null && feature.cells.toSet() in arrowBulbs) continue
-                    drawShape(grid, feature, cell, origin)
-                }
             }
-            peers.forEach { index ->
-                if (!visible(index)) return@forEach
-                val at = grid.cellOf(index)
-                drawRect(PeerTint, Offset(origin.x + at.col * cell, origin.y + at.row * cell), Size(cell, cell))
+            fun wash(index: Int, tint: Color) {
+                if (!visible(index)) return
+                drawRect(tint, topLeft(index), Size(cell, cell))
             }
-            sameDigits.forEach { index ->
-                if (!visible(index)) return@forEach
-                val at = grid.cellOf(index)
-                drawRect(SameDigitTint, Offset(origin.x + at.col * cell, origin.y + at.row * cell), Size(cell, cell))
-            }
-            conflicts.forEach { at ->
-                val index = grid.index(at)
-                if (!visible(index)) return@forEach
-                drawRect(ConflictTint, Offset(origin.x + at.col * cell, origin.y + at.row * cell), Size(cell, cell))
-            }
-            selected.forEach { index ->
-                if (!visible(index)) return@forEach
-                val at = grid.cellOf(index)
-                drawRect(SelectTint, Offset(origin.x + at.col * cell, origin.y + at.row * cell), Size(cell, cell))
-            }
+            peers.forEach { wash(it, PeerTint) }
+            sameDigits.forEach { wash(it, SameDigitTint) }
+            conflicts.forEach { wash(grid.index(it), ConflictTint) }
+            selected.forEach { wash(it, SelectTint) }
             for (feature in loaded.puzzle.features) {
                 when (feature) {
                     is LineFeature -> drawPolyline(feature.cells.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() }, cell, ::center, parseHex(feature.color ?: "#8D99AE"), feature.style == "thermometer")
@@ -1301,6 +1285,10 @@ private fun PuzzleCanvas(
                             drawLabel(feature.values.joinToString(""), mid, cell * 0.22f, GridInk)
                         }
                     }
+                    is ShapeFeature -> {
+                        if (feature.kind == "circle" && feature.text == null && feature.cells.toSet() in arrowBulbs) Unit
+                        else drawShape(grid, feature, cell, origin)
+                    }
                     is LabelFeature -> feature.cell?.let { address ->
                         runCatching { grid.indexOf(address) }.getOrNull()?.let { index ->
                             drawLabel(feature.text, center(index), cell * 0.28f, parseHex(feature.color ?: "#24312C"))
@@ -1360,15 +1348,31 @@ private fun PuzzleCanvas(
                 color = android.graphics.Color.parseColor("#24312C")
                 textAlign = Paint.Align.CENTER
             }
-            for (index in selected) {
-                if (visible(index)) continue
+            val conflictCells = conflicts.map { grid.index(it) }.toSet()
+            fun ring(index: Int, color: Color, width: Float) {
                 val tl = topLeft(index)
+                val inset = width / 2f
                 drawRect(
-                    Readable.light.compose(),
-                    tl,
-                    Size(cell, cell),
-                    style = Stroke(width = (cell * 0.08f).coerceAtLeast(2.5f)),
+                    color,
+                    Offset(tl.x + inset, tl.y + inset),
+                    Size((cell - width).coerceAtLeast(1f), (cell - width).coerceAtLeast(1f)),
+                    style = Stroke(width),
                 )
+            }
+            val ringWidth = (cell * 0.07f).coerceAtLeast(2.5f)
+            for (index in selected) {
+                val color = if (visible(index)) Readable.select.compose() else Readable.light.compose()
+                ring(index, color, ringWidth)
+            }
+            for (index in conflictCells) {
+                if (index in selected) continue
+                val color = if (visible(index)) Readable.conflict.compose() else Readable.light.compose()
+                ring(index, color, ringWidth * 0.7f)
+            }
+            for (index in sameDigits) {
+                if (index in selected || index in conflictCells) continue
+                val color = if (visible(index)) Readable.sameDigit.compose() else Readable.light.compose()
+                ring(index, color, ringWidth * 0.55f)
             }
             play.colors.forEachIndexed { index, color ->
                 if (color == null) return@forEachIndexed
@@ -1728,6 +1732,8 @@ private fun cageInk(
 }
 
 private fun Srgb.compose(): Color = Color(red / 255f, green / 255f, blue / 255f)
+
+private fun Srgb.wash(alpha: Int): Color = Color(red / 255f, green / 255f, blue / 255f, alpha / 255f)
 
 private fun Srgb.argb(): Int = android.graphics.Color.rgb(red, green, blue)
 

@@ -51,6 +51,27 @@ class ContrastTest {
     }
 
     @Test
+    fun highlightWashesLeaveAGreyLineNearlyAsVisibleAsOnPaper() {
+        val lines = listOf(Srgb.parse("#8D99AE"), Srgb.parse("#B0B7C3"))
+        val grounds = listOf(
+            Readable.cellBackground(fogged = false, peer = true),
+            Readable.cellBackground(fogged = false, sameDigit = true),
+            Readable.cellBackground(fogged = false, conflict = true),
+            Readable.cellBackground(fogged = false, selected = true),
+        )
+        for (line in lines) {
+            val onPaper = contrastRatio(line, Readable.paper)
+            for (ground in grounds) {
+                val onTint = contrastRatio(line, ground)
+                assertTrue(
+                    onTint >= onPaper * 0.85,
+                    "line $line contrast $onTint on $ground, paper was $onPaper",
+                )
+            }
+        }
+    }
+
+    @Test
     fun fogUsesLightInkAndCreamKeepsTheThemeColors() {
         val fogMark = Readable.markInk(Readable.fog)
         val paperMark = Readable.markInk(Readable.paper)

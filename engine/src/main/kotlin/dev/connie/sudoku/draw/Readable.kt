@@ -84,10 +84,14 @@ object Readable {
     val sameDigit = Srgb.parse("#547AA5")
     val conflict = Srgb.parse("#E07A5F")
     val select = Srgb.parse("#3A7D5C")
-    const val peerAlpha = 0x33
-    const val sameAlpha = 0x66
-    const val conflictAlpha = 0x66
-    const val selectAlpha = 0x55
+    /**
+     * Washes stay light so a grey thermometer or cage still reads on the cell.
+     * The painter adds an outline for selection, same-digit, and conflict.
+     */
+    const val peerAlpha = 0x16
+    const val sameAlpha = 0x1C
+    const val conflictAlpha = 0x22
+    const val selectAlpha = 0x18
 
     val playerColors = listOf("#F4D35E", "#EE964B", "#F95738", "#8AC926", "#1982C4", "#6A4C93")
     /** Grey fill for a digit key whose digit is already placed N times. */
@@ -154,8 +158,8 @@ object Readable {
     }
 
     /**
-     * What a revealed or fogged cell actually is, after the highlight tints drawn over it.
-     * Highlights are not painted on fog.
+     * What a revealed or fogged cell actually is, after the highlight washes drawn under
+     * the lines. The washes are light. Fog is not tinted; a selected fog cell is an outline.
      */
     fun cellBackground(
         fogged: Boolean,

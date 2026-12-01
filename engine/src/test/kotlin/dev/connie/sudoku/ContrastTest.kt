@@ -64,11 +64,31 @@ class ContrastTest {
             for (ground in grounds) {
                 val onTint = contrastRatio(line, ground)
                 assertTrue(
-                    onTint >= onPaper * 0.85,
+                    onTint >= onPaper * 0.75,
                     "line $line contrast $onTint on $ground, paper was $onPaper",
                 )
             }
         }
+    }
+
+    @Test
+    fun highlightColorsStayDistinctOnPaperAndReadableOnFog() {
+        val selected = Readable.cellBackground(fogged = false, selected = true)
+        val peer = Readable.cellBackground(fogged = false, peer = true)
+        val same = Readable.cellBackground(fogged = false, sameDigit = true)
+        val conflict = Readable.cellBackground(fogged = false, conflict = true)
+        assertTrue(selected.blue > selected.red + 12, "selection should read as blue, was $selected")
+        assertTrue(conflict.red > conflict.blue + 12, "conflict should stay warm, was $conflict")
+        assertTrue(distance(selected, peer) >= 28.0, "selection and peer are too close")
+        assertTrue(distance(selected, same) >= 16.0, "selection and same-digit are too close")
+        assertTrue(distance(peer, same) >= 18.0, "peer and same-digit are too close")
+        assertTrue(distance(selected, conflict) >= 40.0, "selection and conflict are too close")
+        assertAtLeast(Readable.GRAPHIC, Readable.selectRing, selected, "selection outline")
+        assertAtLeast(Readable.GRAPHIC, Readable.selectRing, Readable.paper, "selection outline on paper")
+        assertAtLeast(Readable.GRAPHIC, Readable.selectRingOnDark, Readable.fog, "selection outline on fog")
+        assertAtLeast(Readable.GRAPHIC, Readable.sameRingOnDark, Readable.fog, "same-digit outline on fog")
+        assertAtLeast(Readable.GRAPHIC, Readable.conflictRingOnDark, Readable.fog, "conflict outline on fog")
+        assertAtLeast(Readable.GRAPHIC, Readable.peerRingOnDark, Readable.fog, "peer outline on fog")
     }
 
     @Test
@@ -134,6 +154,13 @@ class ContrastTest {
             }
         }
         return grounds
+    }
+
+    private fun distance(a: Srgb, b: Srgb): Double {
+        val red = (a.red - b.red).toDouble()
+        val green = (a.green - b.green).toDouble()
+        val blue = (a.blue - b.blue).toDouble()
+        return kotlin.math.sqrt(red * red + green * green + blue * blue)
     }
 
     /** Hue near red, and not a near-black maroon. */

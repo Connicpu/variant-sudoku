@@ -80,18 +80,32 @@ object Readable {
      */
     private val conflictRedDeep = Srgb(0x48, 0x14, 0x14)
 
-    val peer = Srgb.parse("#455A6A")
-    val sameDigit = Srgb.parse("#547AA5")
-    val conflict = Srgb.parse("#E07A5F")
-    val select = Srgb.parse("#3A7D5C")
+    /** Warm grey. Quieter than selection, and not blue. */
+    val peer = Srgb.parse("#D9D2C4")
+    /** Pale lilac, so a matching digit is not the same blue as the selection. */
+    val sameDigit = Srgb.parse("#C8C0E0")
+    /** Peach, kept warm so it is not another blue. */
+    val conflict = Srgb.parse("#E8B0A0")
+    /** Muted sky blue. Soft, and clearly blue on the cream paper. */
+    val select = Srgb.parse("#B9D4EE")
     /**
-     * Washes stay light so a grey thermometer or cage still reads on the cell.
-     * The painter adds an outline for selection, same-digit, and conflict.
+     * The pigments are already light, so these opacities read as a moderate tint.
+     * A grey thermometer still sits on a ground close to the paper.
      */
-    const val peerAlpha = 0x16
-    const val sameAlpha = 0x1C
-    const val conflictAlpha = 0x22
-    const val selectAlpha = 0x18
+    const val peerAlpha = 0x9E
+    const val sameAlpha = 0x9E
+    const val conflictAlpha = 0x8C
+    const val selectAlpha = 0xB3
+    /** Outline on a revealed cell. Deeper than the wash, still muted. */
+    val peerRing = Srgb.parse("#8A8174")
+    val sameRing = Srgb.parse("#6A5890")
+    val conflictRing = Srgb.parse("#A84E3C")
+    val selectRing = Srgb.parse("#4E789C")
+    /** Same hues, light enough to read on fog. */
+    val peerRingOnDark = Srgb.parse("#E7E0D4")
+    val sameRingOnDark = Srgb.parse("#E4DCF2")
+    val conflictRingOnDark = Srgb.parse("#F6D5CC")
+    val selectRingOnDark = Srgb.parse("#D7E8F6")
 
     val playerColors = listOf("#F4D35E", "#EE964B", "#F95738", "#8AC926", "#1982C4", "#6A4C93")
     /** Grey fill for a digit key whose digit is already placed N times. */
@@ -158,8 +172,8 @@ object Readable {
     }
 
     /**
-     * What a revealed or fogged cell actually is, after the highlight washes drawn under
-     * the lines. The washes are light. Fog is not tinted; a selected fog cell is an outline.
+     * What a revealed cell is after the highlight wash drawn under the lines.
+     * Fog is not tinted. On fog the painter uses the light outline of the same hue.
      */
     fun cellBackground(
         fogged: Boolean,

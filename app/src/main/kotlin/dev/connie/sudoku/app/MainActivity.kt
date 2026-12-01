@@ -1360,19 +1360,22 @@ private fun PuzzleCanvas(
                 )
             }
             val ringWidth = (cell * 0.07f).coerceAtLeast(2.5f)
+            fun hue(onPaper: Srgb, onFog: Srgb, index: Int) =
+                if (visible(index)) onPaper.compose() else onFog.compose()
             for (index in selected) {
-                val color = if (visible(index)) Readable.select.compose() else Readable.light.compose()
-                ring(index, color, ringWidth)
+                ring(index, hue(Readable.selectRing, Readable.selectRingOnDark, index), ringWidth)
             }
             for (index in conflictCells) {
                 if (index in selected) continue
-                val color = if (visible(index)) Readable.conflict.compose() else Readable.light.compose()
-                ring(index, color, ringWidth * 0.7f)
+                ring(index, hue(Readable.conflictRing, Readable.conflictRingOnDark, index), ringWidth * 0.7f)
             }
             for (index in sameDigits) {
                 if (index in selected || index in conflictCells) continue
-                val color = if (visible(index)) Readable.sameDigit.compose() else Readable.light.compose()
-                ring(index, color, ringWidth * 0.55f)
+                ring(index, hue(Readable.sameRing, Readable.sameRingOnDark, index), ringWidth * 0.55f)
+            }
+            for (index in peers) {
+                if (visible(index) || index in selected || index in conflictCells || index in sameDigits) continue
+                ring(index, Readable.peerRingOnDark.compose(), ringWidth * 0.45f)
             }
             play.colors.forEachIndexed { index, color ->
                 if (color == null) return@forEachIndexed

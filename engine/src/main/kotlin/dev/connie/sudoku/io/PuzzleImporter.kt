@@ -249,7 +249,8 @@ object FPuzzlesImporter {
         "thermometer", "slowthermometer", "palindrome", "sandwichsum", "even", "odd",
         "extraregion", "clone", "quadruple", "betweenline", "minimum", "maximum",
         "line", "rectangle", "circle", "text", "renban", "whispers", "regionsumline",
-        "entropicline", "modularline", "xsum", "skyscraper", "solution", "successmessage",
+        "entropicline", "modularline", "zipperline", "nabner", "parityline", "oddevenline",
+        "xsum", "skyscraper", "solution", "successmessage",
         "disabledlogic", "truecandidatesoptions", "foglight", "fogofwar", "triggereffect",
     )
 
@@ -334,6 +335,16 @@ object FPuzzlesImporter {
         importSimpleLines(root, "betweenline", "between", "#cc3333", features, constraints, ::next, enabled("betweenline")) { BetweenSpec(lines = it) }
         importSimpleLines(root, "entropicline", "entropic", "#e69138", features, constraints, ::next, enabled("entropicline")) { EntropicSpec(lines = it) }
         importSimpleLines(root, "modularline", "modular", "#674ea7", features, constraints, ::next, enabled("modularline")) { ModularSpec(lines = it) }
+        importSimpleLines(root, "zipperline", "zipper", "#4A5560", features, constraints, ::next, enabled("zipperline")) { dev.connie.sudoku.model.ZipperSpec(lines = it) }
+        importSimpleLines(root, "nabner", "nabner", "#B5683A", features, constraints, ::next, enabled("nabner")) { dev.connie.sudoku.model.NabnerSpec(lines = it) }
+        if (enabled("parityline") || enabled("oddevenline")) {
+            val parityLines = (readLines(root["parityline"]) + readLines(root["oddevenline"]))
+                .map { line -> line.map { canonical(it) } }
+            if (parityLines.isNotEmpty()) {
+                for (line in parityLines) features += LineFeature(next("line"), line, "parity-line", "#C45B8A")
+                constraints += dev.connie.sudoku.model.ParityLineSpec(lines = parityLines)
+            }
+        }
         importOutside(root, "sandwichsum", "sandwich", n, features, constraints, ::next, enabled("sandwichsum")) { SandwichSpec(clues = it) }
         importOutside(root, "xsum", "x-sum", n, features, constraints, ::next, enabled("xsum")) { XSumSpec(clues = it) }
         importOutside(root, "skyscraper", "skyscraper", n, features, constraints, ::next, enabled("skyscraper")) { SkyscraperSpec(clues = it) }

@@ -74,8 +74,8 @@ class EngineTest {
         assertTrue(imported.puzzle.constraints.any { it is dev.connie.sudoku.model.ParitySpec })
         assertTrue(imported.puzzle.constraints.any { it is dev.connie.sudoku.model.AntiKnightSpec })
         assertTrue(imported.puzzle.constraints.any { it is dev.connie.sudoku.model.DiagonalSpec })
-        assertTrue(imported.puzzle.features.any { it is dev.connie.sudoku.model.RawFeature })
-        assertTrue(imported.warnings.any { it.contains("zipperline") })
+        assertTrue(imported.puzzle.constraints.any { it is dev.connie.sudoku.model.ZipperSpec })
+        assertTrue(imported.puzzle.features.any { it is dev.connie.sudoku.model.LineFeature && it.style == "zipper" })
 
         val fromLink = PuzzleImporter.import(
             "https://f-puzzles.com/?load=N4IgzglgXgpiBcBOANCA5gJwgEwQbT1ADcBDAGwFc54BGVNCImAOwQBcMqBfZYHv3vyGCRfALrJCwgTOlyJU0XKVKFsles1c1yrRu2S9R+Yd1nVp/Vdk7r58WK5A",

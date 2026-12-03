@@ -32,12 +32,15 @@ import dev.connie.sudoku.model.LittleKillerClueSpec
 import dev.connie.sudoku.model.LittleKillerSpec
 import dev.connie.sudoku.model.LineFeature
 import dev.connie.sudoku.model.ModularSpec
+import dev.connie.sudoku.model.NabnerSpec
 import dev.connie.sudoku.model.OutsideFeature
 import dev.connie.sudoku.model.OutsideSpec
+import dev.connie.sudoku.model.ParityLineSpec
 import dev.connie.sudoku.model.ParitySpec
 import dev.connie.sudoku.model.PalindromeSpec
 import dev.connie.sudoku.model.Puzzle
 import dev.connie.sudoku.model.RegionSumSpec
+import dev.connie.sudoku.model.ZipperSpec
 import dev.connie.sudoku.model.RegionsSpec
 import dev.connie.sudoku.model.RenbanSpec
 import dev.connie.sudoku.model.RowsSpec
@@ -208,6 +211,9 @@ object SudokuPadScl {
                 "between" -> "between"
                 "entropic" -> "entropic"
                 "modular" -> "modular"
+                "zipper" -> "zipper"
+                "nabner" -> "nabner"
+                "parity-line" -> "parity-line"
                 else -> "plain"
             }
             features += LineFeature(next("line"), line.cells, style, line.color, slow = kind == "thermometer" && hints.slow)
@@ -225,6 +231,9 @@ object SudokuPadScl {
         grouped["between"]?.let { constraints += BetweenSpec(lines = it) }
         grouped["entropic"]?.let { constraints += EntropicSpec(lines = it) }
         grouped["modular"]?.let { constraints += ModularSpec(lines = it) }
+        grouped["zipper"]?.let { constraints += ZipperSpec(lines = it) }
+        grouped["nabner"]?.let { constraints += NabnerSpec(lines = it) }
+        grouped["parity-line"]?.let { constraints += ParityLineSpec(lines = it) }
 
         val arrowBulbs = (underlays + overlays).filter { it.rounded && it.text.isNullOrBlank() && it.size >= 0.45 }
         val (arrows, littleKillers) = readArrows(root["arrows"], rows, cols, arrowBulbs, underlays + overlays)
@@ -356,6 +365,9 @@ private class RuleHints(text: String, rawTags: Set<String> = emptySet()) {
     val between = Regex("""between line|between the (two )?circles|between its (two )?circles|strictly between""").containsMatchIn(rules) || tagged("between-line", "between-lines")
     val entropic = "entropic" in rules || tagged("entropic")
     val modular = "modular line" in rules || tagged("modular")
+    val zipper = "zipper" in rules || tagged("zipper")
+    val nabner = "nabner" in rules || tagged("nabner")
+    val parityLine = "parity line" in rules || tagged("parity-line")
     val arrow = Regex("""\barrows?\b""").containsMatchIn(rules) || tagged("arrow")
     val killer = Regex("""\bcages?\b|\bkiller\b""").containsMatchIn(rules) || tagged("killer")
     val killerRepeats = Regex("""digits\s+(can|may)\s+repeat""").containsMatchIn(rules)
@@ -392,6 +404,9 @@ private class RuleHints(text: String, rawTags: Set<String> = emptySet()) {
             "palindrome" to "palindrome",
             "modular" to "modular",
             "entropic" to "entropic",
+            "zipper" to "zipper",
+            "nabner" to "nabner",
+            "parity-line" to "parity line",
         )
         for ((kind, phrase) in phrases) {
             if (Regex("""all (the )?(\w+ )?lines (are|must be|act as)[^.]*$phrase""").containsMatchIn(rules)) found += kind
@@ -418,6 +433,9 @@ private class RuleHints(text: String, rawTags: Set<String> = emptySet()) {
             "region-sum" to "region sum",
             "between" to "between",
             "palindrome" to "palindrome",
+            "zipper" to "zipper",
+            "nabner" to "nabner",
+            "parity-line" to "parity line",
         )
         for ((kind, phrase) in pairs) {
             if (Regex("""(?:$word)[^.]*$phrase|$phrase[^.]*(?:$word)""").containsMatchIn(rules)) return kind
@@ -434,6 +452,9 @@ private class RuleHints(text: String, rawTags: Set<String> = emptySet()) {
         "between-lines".takeIf { between },
         "entropic".takeIf { entropic },
         "modular".takeIf { modular },
+        "zipper".takeIf { zipper },
+        "nabner".takeIf { nabner },
+        "parity-line".takeIf { parityLine },
     )
 }
 
@@ -609,6 +630,9 @@ private fun assignLines(lines: List<CenterLine>, hints: RuleHints): Map<CenterLi
         "palindrome" to "palindrome",
         "entropic" to "entropic",
         "modular" to "modular",
+        "zipper" to "zipper",
+        "nabner" to "nabner",
+        "parity-line" to "parity-line",
     )
     for ((color, group) in groups) {
         val family = colorFamily(color)
@@ -977,6 +1001,21 @@ private fun Puzzle.withoutRulesTheSolutionBreaks(): Puzzle {
                 if (ok.isNotEmpty()) kept += spec.copy(lines = ok)
             }
             is ModularSpec -> {
+                val ok = spec.lines.filter { holds(spec.copy(lines = listOf(it))) }
+                if (ok.size < spec.lines.size) drop(spec)
+                if (ok.isNotEmpty()) kept += spec.copy(lines = ok)
+            }
+            is ZipperSpec -> {
+                val ok = spec.lines.filter { holds(spec.copy(lines = listOf(it))) }
+                if (ok.size < spec.lines.size) drop(spec)
+                if (ok.isNotEmpty()) kept += spec.copy(lines = ok)
+            }
+            is NabnerSpec -> {
+                val ok = spec.lines.filter { holds(spec.copy(lines = listOf(it))) }
+                if (ok.size < spec.lines.size) drop(spec)
+                if (ok.isNotEmpty()) kept += spec.copy(lines = ok)
+            }
+            is ParityLineSpec -> {
                 val ok = spec.lines.filter { holds(spec.copy(lines = listOf(it))) }
                 if (ok.size < spec.lines.size) drop(spec)
                 if (ok.isNotEmpty()) kept += spec.copy(lines = ok)

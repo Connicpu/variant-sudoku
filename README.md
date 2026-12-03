@@ -95,6 +95,9 @@ Constraint `type` values:
 | `arrow` | `arrows: [{bulb, lines}]`. Shaft cells outside the bulb sum to the bulb. One bulb cell is that digit. A pill reads its cells in order as a multi-digit number, so 1 then 2 is 12, not 3. Several shafts on one arrow add together. Separate arrows on the same bulb each sum to it. |
 | `german-whisper`, `dutch-whisper`, `whisper` | Adjacent cells on the line differ by at least `minDifference` (5, 4, or whatever `whisper` is given). |
 | `renban` | The line is a set of consecutive digits, any order, no repeats. |
+| `zipper` | On an odd-length line, cells the same distance from the centre sum to the centre digit. On an even-length line, every equidistant pair, including the two middle cells, sums to one common total. |
+| `nabner` | No two cells on the line differ by 1. A digit may repeat when the other rules allow it. |
+| `parity-line` | Adjacent cells on the line alternate odd and even. Separate from `parity`, which marks individual even and odd cells. |
 | `region-sum` | Each contiguous run of the line inside one region has the same sum. |
 | `palindrome` | The line reads the same forwards and backwards. With `counting: true`, each digit on the line also appears that many times, so a 2 on the line occurs twice. |
 | `between` | Interior cells lie strictly between the two endpoints. |
@@ -122,7 +125,7 @@ Constraint `type` values:
 | `cell-sum` | `groups: [{cells, sum}]`. Each listed set of cells sums to `sum`. Repeats are allowed, so a region perimeter or any other named set can carry a total. |
 | `pseudoku` | Each house in `houses` (`rows`, `columns`, `boxes`) contains exactly one repeated digit: one value appears twice, and no value appears more than twice. A finished house is not all-different. |
 
-Feature `type` values: `line` (styles include `plain`, `thermometer`, `whisper`, `renban`, `region-sum`, `palindrome`, `between`, `entropic`, `modular`), `arrow`, `cage`, `edge` (`kropki-white`, `kropki-black`, `xv-x`, `xv-v`, `consecutive`, `inequality`), `corner`, `outside`, `cell-mark` (`circle`, `square`, `dot`, `min`, `max`), `highlight`, `label`, `shape`, `raw`.
+Feature `type` values: `line` (styles include `plain`, `thermometer`, `whisper`, `renban`, `region-sum`, `palindrome`, `between`, `entropic`, `modular`, `zipper`, `nabner`, `parity-line`), `arrow`, `cage`, `edge` (`kropki-white`, `kropki-black`, `xv-x`, `xv-v`, `consecutive`, `inequality`), `corner`, `outside`, `cell-mark` (`circle`, `square`, `dot`, `min`, `max`), `highlight`, `label`, `shape`, `raw`. A zipper line is drawn thin, with a short tooth at the middle of each segment. Nabner lines are rust and parity lines are rose. Like the other lines, they are clipped to cells the fog has revealed, and a broken line lights the cells named by its conflict.
 
 Outside clues use `side` (`top`, `bottom`, `left`, `right`) and a 0-based `index`. Little killers also carry `direction` (`DR`, `DL`, `UR`, `UL`) and `start`. The grid draws that direction as a short arrow beside the clue. A cage feature draws `label` when it is set, and otherwise draws `total`, so a comparison cage can show `>3` or a contained digit.
 
@@ -133,7 +136,7 @@ Outside clues use `side` (`top`, `bottom`, `left`, `right`) and a 0-based `index
 `PuzzleImporter.import` accepts:
 
 - This project's JSON.
-- An f-puzzles JSON object (`size` + `grid`), including the fields documented by the community `fpuzzles-data` types: thermos, arrows, killer cages, kropki (`difference` / `ratio`), XV, whispers, renban, region-sum, palindrome, between, entropic, modular, sandwich, little killer, X-sum, skyscraper, quadruples, odd/even, min/max, diagonals, anti-knight, anti-king, disjoint groups, extra regions, clones, cosmetic lines, circles, rectangles, and text.
+- An f-puzzles JSON object (`size` + `grid`), including the fields documented by the community `fpuzzles-data` types: thermos, arrows, killer cages, kropki (`difference` / `ratio`), XV, whispers, renban, zipper lines, nabner lines, parity lines, region-sum, palindrome, between, entropic, modular, sandwich, little killer, X-sum, skyscraper, quadruples, odd/even, min/max, diagonals, anti-knight, anti-king, disjoint groups, extra regions, clones, cosmetic lines, circles, rectangles, and text.
 - The same payload compressed the way f-puzzles and SudokuPad compress it: lz-string `compressToBase64` (the `?load=` and `?puzzleid=fpuzzles…` links) or `compressToEncodedURIComponent`. Raw-deflate base64 is accepted as a fallback.
 - SudokuPad's own SCL payload, either compressed (`scl` + lz-string) or as the compact object the puzzle API returns. That import keeps cells, regions, cages and their totals, lines, arrows, circles, rectangles, kropki and XV marks, underlays, in-cell text, fog lights, and custom fog triggers. Fog lights may be written `foglight: r1c1,r2c2` or as a compact run such as `r3c3r2c7`. Title, author, rules, and an embedded solution come from `metadata` or from cage notes. A rule is guessed from that text, from catalog `--tag` values, and from line colour and thermo bulbs, including lines whose tips stop off a cell centre and arrow circles drawn underneath the grid. A guessed rule is dropped when the embedded solution breaks it. Little killers, diagonals, sandwich clues, negative kropki, and cages that allow repeats are recognised from the usual wording. When regions leave a margin, row and column houses cover only the cells that belong to a region. Rows and columns still apply when regions leave some cells uncovered, and a house the solution breaks is not enforced. f-puzzles `triggereffect` fog links are imported too.
 - A SudokuPad cells object (`cells` plus optional `metadata`, `cages`, `lines`, `arrows`). Lines in that older object are drawn and not assigned a rule.
@@ -144,7 +147,7 @@ Fog of war is part of the puzzle and the play session. `fog.lights` (f-puzzles `
 
 A puzzle is completed when its grid matches `solution`, including cells the solution leaves empty (`-1`). Those cells have to stay empty. If there is no solution, completion still means a full grid that passes the rules.
 
-Anything else (`zipperline`, indexers, nabner, lockout, …) is stored as a `raw` feature and mentioned in `notes`, and the rules text is kept. The grid can still draw a raw polyline. Those rules are not enforced yet.
+f-puzzles `zipperline` and `nabner` become zipper and nabner lines. `parityline` and `oddevenline` become parity lines. SudokuPad lines become those rules when the rules text or a catalog tag names zipper, nabner, or a parity line. Anything else (indexers, lockout, …) is stored as a `raw` feature and mentioned in `notes`, and the rules text is kept. The grid can still draw a raw polyline. Those rules are not enforced yet.
 
 A SudokuPad short link such as `https://sudokupad.app/abc123` only names a puzzle on their server. The importer does not fetch it. Paste the f-puzzles JSON, or a link that actually contains `?load=` or `?puzzleid=fpuzzles`.
 
@@ -184,7 +187,7 @@ Puzzles can be added by dropping files on any static web server (nginx, Caddy, o
 }
 ```
 
-`version` defaults to 1 when it is left out. `tags` use a lowercase hyphenated vocabulary (`thermo`, `killer`, `german-whispers`, `renban`, `region-sum`, `arrow`, `anti-knight`, `knight-move`, `fog-of-war`, …). `classic` is only for a puzzle with house rules and no other drawing or rule. `difficulty` is an integer from 1 (easiest) to 5. `rating` keeps the source's own words, such as `3/5` or `tough`, and is omitted when there are none. `sourceUrl` is the SudokuPad or f-puzzles link, and `videoUrl` is the video. Both are omitted when absent. `updatedAt` is ISO-8601 UTC. The top-level `updatedAt` is the newest puzzle timestamp.
+`version` defaults to 1 when it is left out. `tags` use a lowercase hyphenated vocabulary (`thermo`, `killer`, `german-whispers`, `renban`, `zipper`, `nabner`, `parity-line`, `region-sum`, `arrow`, `anti-knight`, `knight-move`, `fog-of-war`, …). `classic` is only for a puzzle with house rules and no other drawing or rule. `difficulty` is an integer from 1 (easiest) to 5. `rating` keeps the source's own words, such as `3/5` or `tough`, and is omitted when there are none. `sourceUrl` is the SudokuPad or f-puzzles link, and `videoUrl` is the video. Both are omitted when absent. `updatedAt` is ISO-8601 UTC. The top-level `updatedAt` is the newest puzzle timestamp.
 
 `catalog/` in this repo is that layout, filled with the bundled samples. Copy its contents to the site root so `index.json` and `puzzles/<id>.json` are served from `/`. The app always loads the catalog from `https://sudoku.cczhome.net`. The app downloads `index.json` on launch and when the list is pulled down, so a puzzle added on the server shows up without reinstalling. Variant chips and the 1–5 difficulty chips filter that list. A puzzle matches if it has any selected tag, and, when a difficulty is selected, that exact level. `index.json` only has to be an object with a `puzzles` array; `{"puzzles": []}` is a valid empty catalog. Opening a server puzzle downloads `puzzles/<id>.json` and keeps it under the app's private files. Later opens use that file when the server is down. Samples bundled in the app remain available either way, and a server puzzle with the same id replaces the bundled copy while the server or the saved file is present.
 
@@ -241,6 +244,9 @@ adb install -r dist/variant-sudoku-release.apk
 These are the calls a later puzzle is likely to bump into.
 
 - German whispers differ by at least 5. Dutch whispers differ by at least 4. Both are the same implementation with a different default.
+- A zipper of odd length uses the centre cell as the sum. A zipper of even length has no centre cell: the pairs, including the two middle cells, share one total, and that total need not be a digit on the line.
+- Nabner forbids a difference of 1 between any two cells on the line, not only neighbours. It does not forbid a repeated digit.
+- A parity line alternates odd and even along the line. The separate `parity` rule is the even and odd cells.
 - Killer cages do not repeat digits. Set `unique` to false for a sum that allows repeats.
 - An arrow's bulb is not part of the shaft sum, even when the line starts inside the bulb. Digits may repeat on an arrow unless a house forbids it.
 - A quadruple clue is a minimum multiset: the digits shown must appear at least that often, and the cells may contain other digits.

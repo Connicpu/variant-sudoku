@@ -112,6 +112,9 @@ fun variantTags(puzzle: Puzzle): List<String> {
                 "between" -> tags += "between-line"
                 "entropic" -> tags += "entropic"
                 "modular" -> tags += "modular"
+                "zipper" -> tags += "zipper"
+                "nabner" -> tags += "nabner"
+                "parity-line" -> tags += "parity-line"
             }
             is dev.connie.sudoku.model.ArrowFeature -> tags += "arrow"
             is dev.connie.sudoku.model.CageFeature -> if (feature.total != null || feature.label != null) tags += "killer"

@@ -24,9 +24,11 @@ import dev.connie.sudoku.model.KropkiSpec
 import dev.connie.sudoku.model.LittleKillerSpec
 import dev.connie.sudoku.model.MinMaxSpec
 import dev.connie.sudoku.model.ModularSpec
+import dev.connie.sudoku.model.NabnerSpec
 import dev.connie.sudoku.model.NegativeSumSpec
 import dev.connie.sudoku.model.NonconsecutiveSpec
 import dev.connie.sudoku.model.PalindromeSpec
+import dev.connie.sudoku.model.ParityLineSpec
 import dev.connie.sudoku.model.PseudokuSpec
 import dev.connie.sudoku.model.ParitySpec
 import dev.connie.sudoku.model.QuadrupleSpec
@@ -38,6 +40,7 @@ import dev.connie.sudoku.model.SandwichSpec
 import dev.connie.sudoku.model.SkyscraperSpec
 import dev.connie.sudoku.model.ThermometerSpec
 import dev.connie.sudoku.model.WhisperSpec
+import dev.connie.sudoku.model.ZipperSpec
 import dev.connie.sudoku.model.XSumSpec
 import dev.connie.sudoku.model.XvSpec
 
@@ -62,6 +65,9 @@ object ConstraintRegistry {
             is DutchWhisperSpec -> WhisperConstraint(id, grid, spec.lines, spec.minDifference, "dutch-whisper")
             is WhisperSpec -> WhisperConstraint(id, grid, spec.lines, spec.minDifference, "whisper")
             is RenbanSpec -> RenbanConstraint(id, grid, spec.lines)
+            is ZipperSpec -> ZipperConstraint(id, grid, spec.lines)
+            is NabnerSpec -> NabnerConstraint(id, grid, spec.lines)
+            is ParityLineSpec -> ParityLineConstraint(id, grid, spec.lines)
             is RegionSumSpec -> RegionSumConstraint(id, grid, spec.lines)
             is PalindromeSpec -> PalindromeConstraint(id, grid, spec.lines, spec.counting)
             is BetweenSpec -> BetweenConstraint(id, grid, spec.lines)
@@ -106,6 +112,9 @@ object ConstraintRegistry {
         is DutchWhisperSpec -> "dutch-whisper"
         is WhisperSpec -> "whisper"
         is RenbanSpec -> "renban"
+        is ZipperSpec -> "zipper"
+        is NabnerSpec -> "nabner"
+        is ParityLineSpec -> "parity-line"
         is RegionSumSpec -> "region-sum"
         is PalindromeSpec -> "palindrome"
         is BetweenSpec -> "between"

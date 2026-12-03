@@ -135,6 +135,7 @@ import dev.connie.sudoku.progress.storedSession
 import dev.connie.sudoku.samples.SamplePuzzles
 import dev.connie.sudoku.state.PlayState
 import dev.connie.sudoku.state.digitExhausted
+import dev.connie.sudoku.state.cellsWithAllCenterMarks
 import dev.connie.sudoku.state.selectionAfterDoubleTap
 import dev.connie.sudoku.rules.activeRules
 import dev.connie.sudoku.state.selectionAfterStationaryLongPress
@@ -175,6 +176,7 @@ private val ConflictTint = Readable.conflict.wash(Readable.conflictAlpha)
 private val SelectTint = Readable.select.wash(Readable.selectAlpha)
 private val PeerTint = Readable.peer.wash(Readable.peerAlpha)
 private val SameDigitTint = Readable.sameDigit.wash(Readable.sameAlpha)
+private val CenterMarkTint = Readable.centerMarks.wash(Readable.centerMarksAlpha)
 private val FogShade = Color(0xFF4A5C70)
 private val ProgressAmber = Color(0xFF8A5A12)
 private val ProgressAmberWash = Color(0xFFF6E7C8)
@@ -639,9 +641,11 @@ private fun PuzzleScreen(
     val loaded = remember(puzzle.id, puzzle.contentHash()) { puzzle.load() }
     var play by remember(puzzle.id, puzzle.contentHash()) { mutableStateOf(restoredPlay(progressDir, puzzle)) }
     var selected by remember(puzzle.id) { mutableStateOf(setOf<Int>()) }
+    var centerQuery by remember(puzzle.id) { mutableStateOf<CenterMarkQuery?>(null) }
     val selectionBridge = remember(puzzle.id) { SelectionBridge() }
     selectionBridge.cells = selected
     selectionBridge.values = play.values
+    selectionBridge.centerMarks = play.centerMarks
     var mode by remember { mutableStateOf(InputMode.Digit) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var confirmRestart by remember { mutableStateOf(false) }
@@ -875,6 +879,19 @@ private fun PuzzleScreen(
                     it != focus && play.values[it] == focusDigit && play.showsCell(puzzle, it)
                 }.toSet()
             }
+            val armedCenter = centerQuery?.takeIf {
+                selected == setOf(it.cell) &&
+                    play.centerMarks === it.board &&
+                    play.values.getOrNull(it.cell) == EMPTY
+            }
+            if (centerQuery != null && armedCenter == null) centerQuery = null
+            val centerMatches = if (armedCenter == null) {
+                emptySet()
+            } else {
+                cellsWithAllCenterMarks(play.centerMarks, armedCenter.marks).filterTo(linkedSetOf()) { index ->
+                    index == armedCenter.cell || play.showsCell(puzzle, index)
+                }
+            }
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 PuzzleCanvas(
                     loaded = loaded,
@@ -883,8 +900,17 @@ private fun PuzzleScreen(
                     selected = selected,
                     peers = peers,
                     sameDigits = sameDigits,
+                    centerMatches = centerMatches,
                     selectionBridge = selectionBridge,
-                    onSelection = { selected = it },
+                    onSelection = { next ->
+                        selected = next
+                        val marks = selectionBridge.centerQuery
+                        centerQuery = if (marks.isNullOrEmpty()) {
+                            null
+                        } else {
+                            CenterMarkQuery(selectionBridge.centerQueryCell, marks, selectionBridge.centerMarks)
+                        }
+                    },
                 )
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1099,7 +1125,12 @@ private fun ActiveRules(puzzle: Puzzle) {
 private class SelectionBridge {
     var cells: Set<Int> = emptySet()
     var values: List<Int> = emptyList()
+    var centerMarks: List<List<Int>> = emptyList()
+    var centerQueryCell: Int = -1
+    var centerQuery: List<Int>? = null
 }
+
+private data class CenterMarkQuery(val cell: Int, val marks: List<Int>, val board: List<List<Int>>)
 
 @Composable
 private fun PuzzleCanvas(
@@ -1109,6 +1140,7 @@ private fun PuzzleCanvas(
     selected: Set<Int>,
     peers: Set<Int>,
     sameDigits: Set<Int>,
+    centerMatches: Set<Int>,
     selectionBridge: SelectionBridge,
     onSelection: (Set<Int>) -> Unit,
 ) {
@@ -1145,10 +1177,12 @@ private fun PuzzleCanvas(
                         var last = start
                         var moved = false
                         var published: Set<Int>? = null
-                        fun publish(next: Set<Int>) {
-                            if (next == published) return
+                        fun publish(next: Set<Int>, centerMarks: List<Int>? = null) {
+                            if (next == published && centerMarks == selectionBridge.centerQuery) return
                             published = next
                             selectionBridge.cells = next
+                            selectionBridge.centerQueryCell = start
+                            selectionBridge.centerQuery = centerMarks
                             onSelectionState.value(next)
                         }
                         fun absorb(index: Int): Boolean {
@@ -1176,7 +1210,13 @@ private fun PuzzleCanvas(
                                     if (!next.pressed) {
                                         // Select immediately. A second tap can widen a placed digit afterwards.
                                         if (doubleTap) {
-                                            publish(selectionAfterDoubleTap(selectionBridge.values, start))
+                                            val digit = selectionBridge.values.getOrNull(start) ?: EMPTY
+                                            val marks = selectionBridge.centerMarks.getOrNull(start).orEmpty()
+                                            if (digit == EMPTY && marks.isNotEmpty()) {
+                                                publish(setOf(start), marks)
+                                            } else {
+                                                publish(selectionAfterDoubleTap(selectionBridge.values, start))
+                                            }
                                             lastTapCell = -1
                                         } else {
                                             publish(setOf(start))
@@ -1233,6 +1273,7 @@ private fun PuzzleCanvas(
                 sameDigit = index in sameDigits,
                 conflict = conflicts.any { grid.index(it) == index },
                 selected = index in selected,
+                centerMarks = index in centerMatches,
             )
             val cageLabels = loaded.puzzle.features.filterIsInstance<CageFeature>().mapNotNull { feature ->
                 if (feature.total == null) return@mapNotNull null
@@ -1268,6 +1309,7 @@ private fun PuzzleCanvas(
             }
             peers.forEach { wash(it, PeerTint) }
             sameDigits.forEach { wash(it, SameDigitTint) }
+            centerMatches.forEach { wash(it, CenterMarkTint) }
             conflicts.forEach { wash(grid.index(it), ConflictTint) }
             selected.forEach { wash(it, SelectTint) }
             for (feature in loaded.puzzle.features) {
@@ -1448,8 +1490,12 @@ private fun PuzzleCanvas(
                 if (index in selected || index in conflictCells) continue
                 ring(index, hue(Readable.sameRing, Readable.sameRingOnDark, index), ringWidth * 0.55f)
             }
+            for (index in centerMatches) {
+                if (index in selected || index in conflictCells || index in sameDigits) continue
+                ring(index, hue(Readable.centerMarksRing, Readable.centerMarksRingOnDark, index), ringWidth * 0.5f)
+            }
             for (index in peers) {
-                if (visible(index) || index in selected || index in conflictCells || index in sameDigits) continue
+                if (visible(index) || index in selected || index in conflictCells || index in sameDigits || index in centerMatches) continue
                 ring(index, Readable.peerRingOnDark.compose(), ringWidth * 0.45f)
             }
             play.colors.forEachIndexed { index, color ->

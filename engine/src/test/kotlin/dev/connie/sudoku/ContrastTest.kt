@@ -58,6 +58,7 @@ class ContrastTest {
             Readable.cellBackground(fogged = false, sameDigit = true),
             Readable.cellBackground(fogged = false, conflict = true),
             Readable.cellBackground(fogged = false, selected = true),
+            Readable.cellBackground(fogged = false, centerMarks = true),
         )
         for (line in lines) {
             val onPaper = contrastRatio(line, Readable.paper)

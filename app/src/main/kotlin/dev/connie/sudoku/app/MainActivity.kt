@@ -646,6 +646,7 @@ private fun PuzzleScreen(
     selectionBridge.cells = selected
     selectionBridge.values = play.values
     selectionBridge.centerMarks = play.centerMarks
+    selectionBridge.colors = play.colors
     var mode by remember { mutableStateOf(InputMode.Digit) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var confirmRestart by remember { mutableStateOf(false) }
@@ -1126,6 +1127,7 @@ private class SelectionBridge {
     var cells: Set<Int> = emptySet()
     var values: List<Int> = emptyList()
     var centerMarks: List<List<Int>> = emptyList()
+    var colors: List<String?> = emptyList()
     var centerQueryCell: Int = -1
     var centerQuery: List<Int>? = null
 }
@@ -1208,14 +1210,19 @@ private fun PuzzleCanvas(
                                     }
                                     next.consume()
                                     if (!next.pressed) {
-                                        // Select immediately. A second tap can widen a placed digit afterwards.
+                                        // Select immediately. A second tap widens by colour, then marks or digit.
                                         if (doubleTap) {
-                                            val digit = selectionBridge.values.getOrNull(start) ?: EMPTY
-                                            val marks = selectionBridge.centerMarks.getOrNull(start).orEmpty()
-                                            if (digit == EMPTY && marks.isNotEmpty()) {
-                                                publish(setOf(start), marks)
+                                            val color = selectionBridge.colors.getOrNull(start)?.takeIf { it.isNotEmpty() }
+                                            if (color != null) {
+                                                publish(selectionAfterDoubleTap(selectionBridge.values, selectionBridge.colors, start))
                                             } else {
-                                                publish(selectionAfterDoubleTap(selectionBridge.values, start))
+                                                val digit = selectionBridge.values.getOrNull(start) ?: EMPTY
+                                                val marks = selectionBridge.centerMarks.getOrNull(start).orEmpty()
+                                                if (digit == EMPTY && marks.isNotEmpty()) {
+                                                    publish(setOf(start), marks)
+                                                } else {
+                                                    publish(selectionAfterDoubleTap(selectionBridge.values, start))
+                                                }
                                             }
                                             lastTapCell = -1
                                         } else {

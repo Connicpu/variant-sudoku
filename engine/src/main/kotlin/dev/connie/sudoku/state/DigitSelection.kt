@@ -63,14 +63,35 @@ fun selectionAfterStationaryLongPress(current: Set<Int>, cell: Int): Set<Int> {
     return toggled
 }
 
+/** Every cell painted with [color]. A blank colour matches nothing. */
+fun cellsHoldingColor(colors: List<String?>, color: String): Set<Int> {
+    if (color.isEmpty()) return emptySet()
+    val found = LinkedHashSet<Int>()
+    for (index in colors.indices) {
+        if (colors[index] == color) found += index
+    }
+    return found
+}
+
 /**
- * A second tap on the same cell. A placed digit selects every cell with that
- * digit. An empty cell stays a normal tap: just that cell.
+ * A second tap on the same cell with no colour. A placed digit selects every
+ * cell with that digit. An empty cell stays a normal tap: just that cell.
  */
 fun selectionAfterDoubleTap(values: List<Int>, cell: Int): Set<Int> {
     val digit = values.getOrNull(cell) ?: EMPTY
     if (digit == EMPTY) return setOf(cell)
     return cellsHoldingDigit(values, digit)
+}
+
+/**
+ * A second tap. A cell holds one colour, so that colour selects every cell
+ * painted with it, ahead of a placed digit. With no colour, a placed digit
+ * selects every cell with that digit. An empty uncoloured cell stays just that cell.
+ */
+fun selectionAfterDoubleTap(values: List<Int>, colors: List<String?>, cell: Int): Set<Int> {
+    val color = colors.getOrNull(cell)?.takeIf { it.isNotEmpty() }
+    if (color != null) return cellsHoldingColor(colors, color)
+    return selectionAfterDoubleTap(values, cell)
 }
 
 /**

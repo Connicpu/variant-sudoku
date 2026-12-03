@@ -13,6 +13,7 @@ import dev.connie.sudoku.state.PlayState
 import dev.connie.sudoku.state.cellsHoldingDigit
 import dev.connie.sudoku.state.selectionAfterDoubleTap
 import dev.connie.sudoku.state.selectionAfterStationaryLongPress
+import dev.connie.sudoku.state.selectionAtLongPressThreshold
 import dev.connie.sudoku.io.PuzzleImporter
 import dev.connie.sudoku.model.ArrowFeature
 import dev.connie.sudoku.model.LineFeature
@@ -127,6 +128,9 @@ class SeesTest {
         assertFalse(15 in selectionAfterStationaryLongPress(setOf(0), 5))
         assertEquals(emptySet(), selectionAfterStationaryLongPress(setOf(5), 5))
         assertEquals(setOf(1), selectionAfterStationaryLongPress(emptySet(), 1))
+        assertEquals(setOf(4), selectionAtLongPressThreshold(emptySet(), 4))
+        assertEquals(setOf(1, 4), selectionAtLongPressThreshold(setOf(1), 4))
+        assertEquals(setOf(4), selectionAtLongPressThreshold(setOf(4), 4))
         assertEquals(setOf(0, 5, 15), selectionAfterDoubleTap(values, 0))
     }
 

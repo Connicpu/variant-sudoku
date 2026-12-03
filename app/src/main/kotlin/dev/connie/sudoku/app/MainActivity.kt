@@ -15,6 +15,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -625,6 +629,8 @@ private fun PuzzleRoute(
             progressDir = progressDir,
             videoUrl = videoUrl,
             sourceUrl = sourceUrl,
+            descriptionExpanded = library.descriptionExpanded(),
+            onDescriptionExpanded = library::setDescriptionExpanded,
             onProgressSaved = onProgressSaved,
             onBack = onBack,
         )
@@ -639,6 +645,8 @@ private fun PuzzleScreen(
     progressDir: File,
     videoUrl: String?,
     sourceUrl: String?,
+    descriptionExpanded: Boolean,
+    onDescriptionExpanded: (Boolean) -> Unit,
     onProgressSaved: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -646,6 +654,7 @@ private fun PuzzleScreen(
     val loaded = remember(puzzle.id, puzzle.contentHash()) { puzzle.load() }
     var play by remember(puzzle.id, puzzle.contentHash()) { mutableStateOf(restoredPlay(progressDir, puzzle)) }
     var selected by remember(puzzle.id) { mutableStateOf(setOf<Int>()) }
+    var showDescription by remember(puzzle.id) { mutableStateOf(descriptionExpanded) }
     var centerQuery by remember(puzzle.id) { mutableStateOf<CenterMarkQuery?>(null) }
     val selectionBridge = remember(puzzle.id) { SelectionBridge() }
     selectionBridge.cells = selected
@@ -800,30 +809,37 @@ private fun PuzzleScreen(
     Box(modifier = Modifier.fillMaxSize().systemSafePadding()) {
     Column(modifier = Modifier.fillMaxSize()) {
         PuzzleTopBar(title = puzzle.title, onBack = onBack, onRestart = { confirmRestart = true })
-        Column(
-            modifier = Modifier
-                .heightIn(max = 112.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            puzzle.author?.let { Text(it, color = GridInk.copy(alpha = 0.7f)) }
-            puzzle.rules?.let { Text(it, color = GridInk) }
-            ActiveRules(puzzle)
-            val video = videoUrl?.takeIf { it.isNotBlank() }
-            val source = sourceUrl?.takeIf { it.isNotBlank() }
-            if (video != null || source != null) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (video != null) {
-                        TextButton(onClick = { openLink(context, video) }) { Text("Watch the video") }
+        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+            DescriptionHeader(expanded = showDescription) {
+                showDescription = !showDescription
+                onDescriptionExpanded(showDescription)
+            }
+            if (showDescription) {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 112.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    puzzle.author?.let { Text(it, color = GridInk.copy(alpha = 0.7f)) }
+                    puzzle.rules?.let { Text(it, color = GridInk) }
+                    ActiveRules(puzzle)
+                    val video = videoUrl?.takeIf { it.isNotBlank() }
+                    val source = sourceUrl?.takeIf { it.isNotBlank() }
+                    if (video != null || source != null) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (video != null) {
+                                TextButton(onClick = { openLink(context, video) }) { Text("Watch the video") }
+                            }
+                            if (source != null) {
+                                TextButton(onClick = { openLink(context, source) }) { Text("Original puzzle") }
+                            }
+                        }
                     }
-                    if (source != null) {
-                        TextButton(onClick = { openLink(context, source) }) { Text("Original puzzle") }
+                    if (puzzle.notes.isNotEmpty()) {
+                        Text(puzzle.notes.joinToString(" "), color = Color(0xFF8C4A32), fontSize = 13.sp)
                     }
                 }
-            }
-            if (puzzle.notes.isNotEmpty()) {
-                Text(puzzle.notes.joinToString(" "), color = Color(0xFF8C4A32), fontSize = 13.sp)
             }
             warning?.let { Text(it, color = Color(0xFF8C4A32), fontSize = 13.sp) }
         }
@@ -992,6 +1008,25 @@ private fun PuzzleScreen(
                 Confetti(Modifier.fillMaxSize())
             }
         }
+    }
+}
+
+@Composable
+private fun DescriptionHeader(expanded: Boolean, onToggle: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .semantics {
+                role = Role.Button
+                contentDescription = if (expanded) "Hide description" else "Show description"
+            }
+            .clickable(onClick = onToggle),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(if (expanded) "▾" else "▸", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text("Description", color = GridInk, fontWeight = FontWeight.Medium)
     }
 }
 

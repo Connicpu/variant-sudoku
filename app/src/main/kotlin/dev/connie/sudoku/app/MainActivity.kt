@@ -107,6 +107,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import dev.connie.sudoku.catalog.CatalogIndex
 import dev.connie.sudoku.draw.CORNER_MARK_RATIO
+import dev.connie.sudoku.draw.CellShade
 import dev.connie.sudoku.draw.FilledMark
 import dev.connie.sudoku.draw.LittleKillerLayout
 import dev.connie.sudoku.draw.sideMargins
@@ -1324,7 +1325,7 @@ private fun PuzzleCanvas(
             val shadeByCell = HashMap<Int, Srgb>()
             for (feature in loaded.puzzle.features) {
                 if (feature !is CellShadeFeature) continue
-                val color = Srgb.parse(feature.fill)
+                val color = CellShade.drawn(Srgb.parse(feature.fill))
                 for (address in feature.cells) {
                     val index = runCatching { grid.indexOf(address) }.getOrNull() ?: continue
                     shadeByCell[index] = color
@@ -1361,7 +1362,7 @@ private fun PuzzleCanvas(
 
             for (feature in loaded.puzzle.features) {
                 if (feature !is CellShadeFeature) continue
-                val color = parseHex(feature.fill)
+                val color = CellShade.drawn(Srgb.parse(feature.fill)).compose()
                 for (address in feature.cells) {
                     val index = runCatching { grid.indexOf(address) }.getOrNull() ?: continue
                     drawRect(color, topLeft(index), Size(cell, cell))

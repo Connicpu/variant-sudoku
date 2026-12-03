@@ -1,5 +1,6 @@
 package dev.connie.sudoku
 
+import dev.connie.sudoku.draw.CellShade
 import dev.connie.sudoku.draw.Readable
 import dev.connie.sudoku.draw.Srgb
 import dev.connie.sudoku.draw.contrastRatio
@@ -14,6 +15,8 @@ import kotlin.test.assertTrue
 
 class CellShadeTest {
     private val warhol = listOf("#F7D038", "#34BBE6", "#D23BE7", "#EB7532", "#E6261F", "#CFCFCF")
+    private val lightFills = listOf("#CFCFCF", "#FFFFFF", "#D0D0FF")
+    private val otherFills = listOf("#A3E048", "#FF80FF")
 
     @Test
     fun aShadeRoundTripsAndAnUnknownFeatureIsSkipped() {
@@ -89,8 +92,20 @@ class CellShadeTest {
         assertTrue(order.indexOf("cell-shade") < order.indexOf("selection"))
         assertTrue(order.indexOf("selection") < order.indexOf("digits"))
         assertTrue(order.indexOf("player-color") < order.indexOf("digits"))
+        val pastels = warhol.map { CellShade.drawn(Srgb.parse(it)) }
+        for (i in pastels.indices) {
+            for (j in i + 1 until pastels.size) {
+                assertTrue(
+                    CellShade.separation(pastels[i], pastels[j]) >= 28.0,
+                    "${warhol[i]} and ${warhol[j]} pastels are too close",
+                )
+            }
+        }
         for (hex in warhol) {
-            val shade = Srgb.parse(hex)
+            val raw = Srgb.parse(hex)
+            val shade = CellShade.drawn(raw)
+            assertTrue(CellShade.separation(shade, Readable.paper) < CellShade.separation(raw, Readable.paper), "$hex was not softened")
+            assertTrue(shade.luminance() > raw.luminance(), "$hex did not get lighter")
             val bare = Readable.cellBackground(fogged = false, base = shade)
             val selected = Readable.cellBackground(fogged = false, base = shade, selected = true)
             val same = Readable.cellBackground(fogged = false, base = shade, sameDigit = true)
@@ -105,6 +120,16 @@ class CellShadeTest {
             assertAtLeast(Readable.LARGE_TEXT, Readable.enteredInk(bare), bare, "entered on $hex")
             assertAtLeast(Readable.SMALL_TEXT, Readable.markInk(bare), bare, "marks on $hex")
             assertAtLeast(Readable.LARGE_TEXT, Readable.givenInk(selected), selected, "given on selected $hex")
+        }
+        for (hex in lightFills + otherFills) {
+            val raw = Srgb.parse(hex)
+            val shade = CellShade.drawn(raw)
+            assertTrue(CellShade.separation(shade, Readable.paper) >= 16.0, "$hex vanished into the paper: $shade")
+            assertTrue(CellShade.separation(shade, Readable.paper) < CellShade.separation(raw, Readable.paper) || hex == "#FFFFFF", "$hex was not softened")
+            assertAtLeast(Readable.SMALL_TEXT, Readable.markInk(shade), shade, "marks on $hex")
+        }
+        for (hex in lightFills) {
+            assertTrue(CellShade.drawn(Srgb.parse(hex)).luminance() >= 0.70, "$hex turned muddy")
         }
     }
 

@@ -129,7 +129,7 @@ Feature `type` values: `line` (styles include `plain`, `thermometer`, `whisper`,
 
 Outside clues use `side` (`top`, `bottom`, `left`, `right`) and a 0-based `index`. Little killers also carry `direction` (`DR`, `DL`, `UR`, `UL`) and `start`. The sum sits in that margin cell, beside a short arrow whose line runs through the first cell of the diagonal. Only a side that has a clue gives up space for it. A cage feature draws `label` when it is set, and otherwise draws `total`, so a comparison cage can show `>3` or a contained digit.
 
-`PlayState` is a second JSON document: values, corner marks, centre marks, colours, undo snapshots, and a timer. `elapsedMillis` is the accumulated time. While `timerRunning` is true, the displayed time adds `now - timerAnchorEpochMillis`. `freeze` bakes that in for a save. Undo stores full board snapshots (capped at 200). Entering a digit clears that cell's pencil marks. Givens are rejected by the edit functions.
+`PlayState` is a second JSON document: values, corner marks, centre marks, colours, undo snapshots, and a timer. `elapsedMillis` is the accumulated time. While `timerRunning` is true, the displayed time adds `now - timerAnchorEpochMillis`. On the play screen the clock is one line, `mm:ss` until an hour and `h:mm:ss` after, beside Pause, Undo, and Redo. `freeze` bakes that in for a save. Undo stores full board snapshots (capped at 200). Entering a digit clears that cell's pencil marks. Givens are rejected by the edit functions.
 
 ## Importing f-puzzles and SudokuPad
 

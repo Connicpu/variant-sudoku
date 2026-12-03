@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -93,6 +94,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -137,6 +139,7 @@ import dev.connie.sudoku.model.Puzzle
 import dev.connie.sudoku.model.RawFeature
 import dev.connie.sudoku.model.ShapeFeature
 import dev.connie.sudoku.progress.ProgressFiles
+import dev.connie.sudoku.progress.formatElapsed
 import dev.connie.sudoku.progress.ProgressGlance
 import dev.connie.sudoku.progress.ProgressStatus
 import dev.connie.sudoku.progress.contentHash
@@ -665,7 +668,7 @@ private fun PuzzleScreen(
     var mode by remember { mutableStateOf(InputMode.Digit) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var confirmRestart by remember { mutableStateOf(false) }
-    // validate() stays empty on a legal but unfinished grid, so "No conflicts" is not a
+    // validate() stays empty on a legal but unfinished grid, so a quiet board is not a
     // win. The previous screen stored isSolved and then ignored it, which left the clock running.
     val solved = remember(play.values, puzzle.id) { play.isSolved(loaded) }
     // Armed only after this visit has seen an unsolved board, so opening a finished
@@ -860,12 +863,19 @@ private fun PuzzleScreen(
                     )
                 }
             }
-            FlowRow(
-                modifier = Modifier.padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(elapsed, fontWeight = FontWeight.Medium, modifier = Modifier.align(Alignment.CenterVertically))
+                Text(
+                    elapsed,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.widthIn(min = 56.dp),
+                )
                 TextButton(
                     onClick = {
                         play = if (play.timerRunning) {
@@ -879,16 +889,6 @@ private fun PuzzleScreen(
                 ) { Text(if (solved) "Paused" else if (play.timerRunning) "Pause" else "Resume") }
                 TextButton(onClick = { play = play.undo() }, enabled = !solved) { Text("Undo") }
                 TextButton(onClick = { play = play.redo() }, enabled = !solved) { Text("Redo") }
-                Text(
-                    when {
-                        solved -> "Solved"
-                        conflicts.isEmpty() -> "No conflicts"
-                        else -> "${conflicts.size} conflicting cells"
-                    },
-                    modifier = Modifier.align(Alignment.CenterVertically),
-                    color = if (solved || conflicts.isEmpty()) Ink else Color(0xFF9C3B2E),
-                    fontWeight = if (solved) FontWeight.SemiBold else FontWeight.Normal,
-                )
             }
             val focus = selected.singleOrNull()
             val focusDigit = focus?.let { play.values.getOrNull(it) } ?: EMPTY
@@ -2063,11 +2063,6 @@ private fun openLink(context: android.content.Context, url: String) {
     } catch (_: ActivityNotFoundException) {
         // No browser or YouTube app can take this link.
     }
-}
-
-private fun formatElapsed(millis: Long): String {
-    val seconds = millis / 1000
-    return "%d:%02d".format(seconds / 60, seconds % 60)
 }
 
 private fun restoredPlay(directory: File, puzzle: Puzzle): PlayState {

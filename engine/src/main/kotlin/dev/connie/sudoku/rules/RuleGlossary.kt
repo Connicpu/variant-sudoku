@@ -77,7 +77,7 @@ fun ruleBlurb(spec: ConstraintSpec): RuleBlurb = when (spec) {
     is KropkiSpec -> RuleBlurb("Kropki", "A white dot is a difference of 1. A black dot is a ratio of 2.")
     is XvSpec -> RuleBlurb("XV", "An X sums to 10. A V sums to 5.")
     is ConsecutiveSpec -> RuleBlurb("Consecutive", "Marked neighbours are consecutive digits.")
-    is InequalitySpec -> RuleBlurb("Inequality", "The marked cell is smaller than its neighbour.")
+    is InequalitySpec -> RuleBlurb("Inequality", "The chevron on the border points toward the smaller digit.")
     is AntiKnightSpec -> RuleBlurb("Anti-knight", "Cells a knight's move apart cannot hold the same digit.")
     is AntiKingSpec -> RuleBlurb("Anti-king", "Cells a king's move apart cannot hold the same digit.")
     is DiagonalSpec -> RuleBlurb("Diagonal", "Each marked diagonal contains each digit once.")

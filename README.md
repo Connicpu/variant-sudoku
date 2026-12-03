@@ -108,7 +108,7 @@ Constraint `type` values:
 | `negative-sum` | Every orthogonal edge, except pairs listed in `except`, is forbidden from summing to any value in `sums`. `{ "type": "negative-sum", "sums": [3] }` means no adjacent pair sums to 3. |
 | `consecutive` | Marked edges differ by 1. `negative` forbids that on every other orthogonal edge. |
 | `nonconsecutive` | No two orthogonally adjacent cells differ by 1. An empty `cells` list covers the whole grid. A list limits the rule to pairs whose both cells are in it. |
-| `inequality` | Each pair is `[smaller, larger]`. |
+| `inequality` | Each pair is `[smaller, larger]`. The grid draws a chevron on the shared border: the point faces the smaller cell and the open side faces the larger cell. |
 | `anti-knight`, `anti-king` | Equal digits cannot be a knight move or a king move apart. |
 | `diagonal` | `which` is `main` (top-left to bottom-right), `anti`, or `both`. |
 | `disjoint-groups` | Cells in the same position within each box are a house. Needs a regular box size. |

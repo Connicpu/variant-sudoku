@@ -107,6 +107,7 @@ import dev.connie.sudoku.catalog.CatalogIndex
 import dev.connie.sudoku.draw.CORNER_MARK_RATIO
 import dev.connie.sudoku.draw.FilledMark
 import dev.connie.sudoku.draw.LittleKillerLayout
+import dev.connie.sudoku.draw.sideMargins
 import dev.connie.sudoku.draw.MarkShape
 import dev.connie.sudoku.draw.ParityMarks
 import dev.connie.sudoku.draw.inequalityDirection
@@ -847,12 +848,10 @@ private fun PuzzleScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(bottom = 4.dp),
         ) {
             if (solved) {
-                Surface(color = Ink, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Surface(color = Ink, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                     Text(
                         "Solved in $elapsed",
                         color = Paper,
@@ -862,6 +861,7 @@ private fun PuzzleScreen(
                 }
             }
             FlowRow(
+                modifier = Modifier.padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -914,7 +914,7 @@ private fun PuzzleScreen(
                     index == armedCenter.cell || play.showsCell(puzzle, index)
                 }
             }
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 2.dp)) {
                 PuzzleCanvas(
                     loaded = loaded,
                     play = play,
@@ -935,7 +935,10 @@ private fun PuzzleScreen(
                     },
                 )
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                modifier = Modifier.padding(horizontal = 8.dp).padding(top = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 InputMode.entries.forEach { choice ->
                     FilterChip(
                         selected = mode == choice,
@@ -945,7 +948,7 @@ private fun PuzzleScreen(
                 }
             }
             if (mode == InputMode.Color) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(modifier = Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PlayerColors.forEach { hex ->
                         Box(
                             modifier = Modifier
@@ -963,7 +966,7 @@ private fun PuzzleScreen(
                 val exhausted = remember(play.values, loaded.placementTargets) {
                     loaded.grid.digits.filter { digitExhausted(play.values, it, loaded.placementTargets) }.toSet()
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(modifier = Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     loaded.grid.digits.forEach { digit ->
                         val full = digit in exhausted
                         Button(
@@ -1187,18 +1190,20 @@ private fun PuzzleCanvas(
     onSelection: (Set<Int>) -> Unit,
 ) {
     val grid = loaded.grid
-    val outside = loaded.puzzle.features.any { it is OutsideFeature }
-    val littleKiller = loaded.puzzle.features.any { it is OutsideFeature && it.kind == "little-killer" }
+    val margins = sideMargins(
+        loaded.puzzle.features.filterIsInstance<OutsideFeature>().map { it.side }.toSet(),
+        loaded.puzzle.features.filterIsInstance<OutsideFeature>().filter { it.kind == "little-killer" }.map { it.side }.toSet(),
+    )
     val onSelectionState = rememberUpdatedState(onSelection)
     val haptic = LocalHapticFeedback.current
     Box(modifier = Modifier.fillMaxSize()) {
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(grid.rows, grid.cols, outside, littleKiller) {
+                .pointerInput(grid.rows, grid.cols, margins) {
                     val slop = viewConfiguration.touchSlop
                     fun cellAt(position: Offset): Int? {
-                        val metrics = metrics(size.width.toFloat(), size.height.toFloat(), grid.rows, grid.cols, outside, littleKiller)
+                        val metrics = metrics(size.width.toFloat(), size.height.toFloat(), grid.rows, grid.cols, margins)
                         val col = ((position.x - metrics.origin.x) / metrics.cell).toInt()
                         val row = ((position.y - metrics.origin.y) / metrics.cell).toInt()
                         if (row !in 0 until grid.rows || col !in 0 until grid.cols) return null
@@ -1306,7 +1311,7 @@ private fun PuzzleCanvas(
                     }
                 },
         ) {
-            val metrics = metrics(size.width, size.height, grid.rows, grid.cols, outside, littleKiller)
+            val metrics = metrics(size.width, size.height, grid.rows, grid.cols, margins)
             val cell = metrics.cell
             val origin = metrics.origin
             fun center(index: Int): Offset {
@@ -1862,6 +1867,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawOutside(
             originY = origin.y,
             canvasWidth = size.width,
             canvasHeight = size.height,
+            start = feature.start,
         )
         drawLittleKillerArrow(placed.tailX, placed.tailY, placed.tipX, placed.tipY, cell)
         drawBoldLabel(feature.text, Offset(placed.numberX, placed.numberY), placed.textSize, GridInk)
@@ -1968,8 +1974,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLittleKillerArr
     val length = kotlin.math.hypot(alongX.toDouble(), alongY.toDouble()).toFloat().coerceAtLeast(0.001f)
     val ux = alongX / length
     val uy = alongY / length
-    val head = cell * 0.34f
-    val wing = cell * 0.20f
+    val head = cell * LittleKillerLayout.HEAD
+    val wing = cell * LittleKillerLayout.WING
     val baseX = tipX - ux * head
     val baseY = tipY - uy * head
     drawLine(
@@ -2015,13 +2021,14 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLabel(text: Str
 
 private data class Metrics(val cell: Float, val origin: Offset)
 
-private fun metrics(width: Float, height: Float, rows: Int, cols: Int, outside: Boolean, littleKiller: Boolean = false): Metrics {
-    val margin = when {
-        littleKiller -> LittleKillerLayout.MARGIN
-        outside -> 0.7f
-        else -> 0.08f
-    }
-    val frame = boardFrame(width, height, rows, cols, margin)
+private fun metrics(
+    width: Float,
+    height: Float,
+    rows: Int,
+    cols: Int,
+    margins: dev.connie.sudoku.draw.SideMargins,
+): Metrics {
+    val frame = boardFrame(width, height, rows, cols, margins.left, margins.right, margins.top, margins.bottom)
     return Metrics(frame.cell, Offset(frame.originX, frame.originY))
 }
 

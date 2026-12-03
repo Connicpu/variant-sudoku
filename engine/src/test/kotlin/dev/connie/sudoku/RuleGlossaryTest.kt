@@ -25,6 +25,7 @@ import dev.connie.sudoku.model.Fog
 import dev.connie.sudoku.model.GermanWhisperSpec
 import dev.connie.sudoku.model.InequalitySpec
 import dev.connie.sudoku.model.KillerSpec
+import dev.connie.sudoku.model.LineFeature
 import dev.connie.sudoku.model.KropkiSpec
 import dev.connie.sudoku.model.LittleKillerClueSpec
 import dev.connie.sudoku.model.LittleKillerSpec
@@ -57,6 +58,7 @@ import dev.connie.sudoku.rules.activeRules
 import dev.connie.sudoku.rules.ruleBlurb
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class RuleGlossaryTest {
@@ -92,6 +94,49 @@ class RuleGlossaryTest {
             listOf("Rows", "Columns", "Thermo", "Anti-knight", "Fog of war"),
             activeRules(puzzle).map { it.name },
         )
+    }
+
+    @Test
+    fun aPlainThermoDoesNotMentionASlowThermo() {
+        val plain = ruleBlurb(ThermometerSpec(lines = listOf(listOf("r1c1", "r1c2"))))
+        assertFalse(plain.definition.contains("slow", ignoreCase = true))
+        assertTrue(plain.definition.contains("increase"))
+        val shown = activeRules(
+            puzzle(listOf(ThermometerSpec(lines = listOf(listOf("r1c1", "r1c2")))), fog = null),
+        ).single { it.name == "Thermo" }
+        assertFalse(shown.definition.contains("slow", ignoreCase = true))
+    }
+
+    @Test
+    fun aSlowThermoMentionsSlowAndNotTheStrictRule() {
+        val slow = ruleBlurb(ThermometerSpec(lines = listOf(listOf("r1c1", "r1c2")), slow = true))
+        assertTrue(slow.definition.contains("slow", ignoreCase = true))
+        assertFalse(slow.definition.contains("increase"))
+        val fromALine = puzzle(
+            listOf(ThermometerSpec(lines = listOf(listOf("r1c1", "r1c2")))),
+            fog = null,
+        ).copy(features = listOf(LineFeature("t", listOf("r1c1", "r1c2"), "thermometer", slow = true)))
+        val shown = activeRules(fromALine).single { it.name == "Thermo" }
+        assertTrue(shown.definition.contains("slow", ignoreCase = true))
+        assertFalse(shown.definition.contains("increase"))
+    }
+
+    @Test
+    fun glossaryEntriesOmitSiblingVariantsThePuzzleDoesNotUse() {
+        val white = ruleBlurb(KropkiSpec(white = listOf(DigitEdge(listOf("r1c1", "r1c2")))))
+        assertFalse(white.definition.contains("black", ignoreCase = true))
+        val killer = ruleBlurb(KillerSpec(cages = listOf(CageSpec(listOf("r1c1", "r1c2"), 3))))
+        assertFalse(killer.definition.contains("otherwise"))
+        assertFalse(killer.definition.contains("may repeat"))
+        val xv = ruleBlurb(XvSpec(x = listOf(listOf("r1c1", "r1c2"))))
+        assertFalse(xv.definition.contains("V "))
+        val even = ruleBlurb(ParitySpec(even = listOf("r1c1")))
+        assertFalse(even.definition.contains("odd", ignoreCase = true))
+        val arrow = ruleBlurb(ArrowsSpec(arrows = listOf(ArrowSpec(listOf("r1c1"), listOf(listOf("r1c2"))))))
+        assertFalse(arrow.definition.contains("several"))
+        val negative = ruleBlurb(KropkiSpec(negativeWhite = true))
+        assertTrue(negative.definition.contains("white"))
+        assertFalse(negative.definition.contains("black", ignoreCase = true))
     }
 }
 

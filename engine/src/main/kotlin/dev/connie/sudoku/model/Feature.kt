@@ -102,7 +102,8 @@ data class OutsideFeature(
 
 /**
  * A mark drawn on a cell. [kind] is `circle`, `square`, `dot`, `min`, or `max`.
- * Even cells are usually circles and odd cells squares; that mapping lives in the importer.
+ * A circle or a square is a filled grey shape. Even cells are usually circles and
+ * odd cells squares; that mapping lives in the importer.
  */
 @Serializable
 @SerialName("cell-mark")

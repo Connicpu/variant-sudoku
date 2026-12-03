@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.SystemClock
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -100,7 +101,12 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import dev.connie.sudoku.catalog.CatalogIndex
 import dev.connie.sudoku.draw.CORNER_MARK_RATIO
+import dev.connie.sudoku.draw.FilledMark
+import dev.connie.sudoku.draw.LittleKillerLayout
+import dev.connie.sudoku.draw.MarkShape
+import dev.connie.sudoku.draw.ParityMarks
 import dev.connie.sudoku.draw.inequalityDirection
+import dev.connie.sudoku.draw.boardFrame
 import dev.connie.sudoku.draw.cellsCrossed
 import dev.connie.sudoku.draw.centerBand
 import dev.connie.sudoku.draw.placeCornerMarks
@@ -145,7 +151,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import kotlin.math.min
 import kotlin.random.Random
 
 class MainActivity : ComponentActivity() {
@@ -1148,16 +1153,17 @@ private fun PuzzleCanvas(
 ) {
     val grid = loaded.grid
     val outside = loaded.puzzle.features.any { it is OutsideFeature }
+    val littleKiller = loaded.puzzle.features.any { it is OutsideFeature && it.kind == "little-killer" }
     val onSelectionState = rememberUpdatedState(onSelection)
     val haptic = LocalHapticFeedback.current
     Box(modifier = Modifier.fillMaxSize()) {
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(grid.rows, grid.cols, outside) {
+                .pointerInput(grid.rows, grid.cols, outside, littleKiller) {
                     val slop = viewConfiguration.touchSlop
                     fun cellAt(position: Offset): Int? {
-                        val metrics = metrics(size.width.toFloat(), size.height.toFloat(), grid.rows, grid.cols, outside)
+                        val metrics = metrics(size.width.toFloat(), size.height.toFloat(), grid.rows, grid.cols, outside, littleKiller)
                         val col = ((position.x - metrics.origin.x) / metrics.cell).toInt()
                         val row = ((position.y - metrics.origin.y) / metrics.cell).toInt()
                         if (row !in 0 until grid.rows || col !in 0 until grid.cols) return null
@@ -1265,7 +1271,7 @@ private fun PuzzleCanvas(
                     }
                 },
         ) {
-            val metrics = metrics(size.width, size.height, grid.rows, grid.cols, outside)
+            val metrics = metrics(size.width, size.height, grid.rows, grid.cols, outside, littleKiller)
             val cell = metrics.cell
             val origin = metrics.origin
             fun center(index: Int): Offset {
@@ -1320,6 +1326,26 @@ private fun PuzzleCanvas(
             conflicts.forEach { wash(grid.index(it), ConflictTint) }
             selected.forEach { wash(it, SelectTint) }
             for (feature in loaded.puzzle.features) {
+                val mark = when (feature) {
+                    is CellMarkFeature -> ParityMarks.cellMark(feature.kind, feature.color)
+                    is ShapeFeature -> {
+                        if (feature.kind == "circle" && feature.text == null && feature.cells.toSet() in arrowBulbs) {
+                            null
+                        } else {
+                            ParityMarks.shapeCircle(feature.kind, feature.text, feature.fill, feature.cells.size)
+                        }
+                    }
+                    else -> null
+                } ?: continue
+                val address = when (feature) {
+                    is CellMarkFeature -> feature.cell
+                    is ShapeFeature -> feature.cells.firstOrNull()
+                    else -> null
+                } ?: continue
+                val index = runCatching { grid.indexOf(address) }.getOrNull() ?: continue
+                drawFilledMark(mark, center(index), cell)
+            }
+            for (feature in loaded.puzzle.features) {
                 when (feature) {
                     is LineFeature -> drawPolyline(
                         feature.cells.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() },
@@ -1347,18 +1373,22 @@ private fun PuzzleCanvas(
                         cageInk(feature, grid, ::ground),
                     )
                     is CellMarkFeature -> {
-                        val index = runCatching { grid.indexOf(feature.cell) }.getOrNull()
-                        if (index != null) {
-                        val c = center(index)
-                        when (feature.kind) {
-                            "square", "min", "max" -> drawRect(
-                                GridInk,
-                                Offset(c.x - cell * 0.22f, c.y - cell * 0.22f),
-                                Size(cell * 0.44f, cell * 0.44f),
-                                style = Stroke(cell * 0.04f),
-                            )
-                            else -> drawCircle(GridInk, cell * 0.22f, c, style = Stroke(cell * 0.045f))
-                        }
+                        if (ParityMarks.cellMark(feature.kind, feature.color) != null) Unit
+                        else {
+                            val index = runCatching { grid.indexOf(feature.cell) }.getOrNull()
+                            if (index != null) {
+                                val c = center(index)
+                                if (feature.kind == "dot") {
+                                    drawCircle(GridInk, cell * 0.12f, c)
+                                } else {
+                                    drawRect(
+                                        GridInk,
+                                        Offset(c.x - cell * 0.22f, c.y - cell * 0.22f),
+                                        Size(cell * 0.44f, cell * 0.44f),
+                                        style = Stroke(cell * 0.04f),
+                                    )
+                                }
+                            }
                         }
                     }
                     is EdgeFeature -> {
@@ -1410,7 +1440,12 @@ private fun PuzzleCanvas(
                         }
                     }
                     is ShapeFeature -> {
+                        val parity = feature.kind == "circle" &&
+                            feature.text == null &&
+                            feature.cells.toSet() !in arrowBulbs &&
+                            ParityMarks.shapeCircle(feature.kind, feature.text, feature.fill, feature.cells.size) != null
                         if (feature.kind == "circle" && feature.text == null && feature.cells.toSet() in arrowBulbs) Unit
+                        else if (parity) Unit
                         else drawShape(grid, feature, cell, origin)
                     }
                     is LabelFeature -> feature.cell?.let { address ->
@@ -1779,26 +1814,25 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawOutside(
         "left" -> Offset(origin.x - cell * 0.4f, origin.y + (along + 0.5f) * cell)
         else -> Offset(origin.x + cols * cell + cell * 0.4f, origin.y + (along + 0.5f) * cell)
     }
-    drawLabel(feature.text, point, cell * 0.28f, GridInk)
     if (feature.kind == "little-killer") {
-        val step = when (feature.direction) {
-            "DR" -> Offset(1f, 1f)
-            "DL" -> Offset(-1f, 1f)
-            "UR" -> Offset(1f, -1f)
-            "UL" -> Offset(-1f, -1f)
-            else -> null
-        }
-        if (step != null) {
-            val length = cell * 0.22f
-            val start = Offset(point.x - step.x * length * 0.15f, point.y - step.y * length * 0.15f)
-            val end = Offset(point.x + step.x * length, point.y + step.y * length)
-            drawLine(GridInk, start, end, strokeWidth = cell * 0.045f, cap = StrokeCap.Round)
-            val back = Offset(-step.y, step.x)
-            val head = length * 0.45f
-            drawLine(GridInk, end, Offset(end.x - step.x * head + back.x * head * 0.6f, end.y - step.y * head + back.y * head * 0.6f), strokeWidth = cell * 0.04f, cap = StrokeCap.Round)
-            drawLine(GridInk, end, Offset(end.x - step.x * head - back.x * head * 0.6f, end.y - step.y * head - back.y * head * 0.6f), strokeWidth = cell * 0.04f, cap = StrokeCap.Round)
-        }
+        val placed = LittleKillerLayout.place(
+            side = feature.side,
+            index = feature.index,
+            direction = feature.direction ?: "DR",
+            text = feature.text,
+            rows = rows,
+            cols = cols,
+            cell = cell,
+            originX = origin.x,
+            originY = origin.y,
+            canvasWidth = size.width,
+            canvasHeight = size.height,
+        )
+        drawLittleKillerArrow(placed.tailX, placed.tailY, placed.tipX, placed.tipY, cell)
+        drawBoldLabel(feature.text, Offset(placed.numberX, placed.numberY), placed.textSize, GridInk)
+        return
     }
+    drawLabel(feature.text, point, cell * 0.28f, GridInk)
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMarks(
@@ -1877,6 +1911,64 @@ private fun baseline(paint: Paint, centerY: Float): Float {
     return centerY - (metrics.ascent + metrics.descent) / 2f
 }
 
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFilledMark(mark: FilledMark, at: Offset, cell: Float) {
+    val color = parseHex(mark.color)
+    if (mark.shape == MarkShape.Circle) {
+        drawCircle(color, cell * mark.sizeRatio / 2f, at)
+    } else {
+        val side = cell * mark.sizeRatio
+        drawRect(color, Offset(at.x - side / 2f, at.y - side / 2f), Size(side, side))
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLittleKillerArrow(
+    tailX: Float,
+    tailY: Float,
+    tipX: Float,
+    tipY: Float,
+    cell: Float,
+) {
+    val alongX = tipX - tailX
+    val alongY = tipY - tailY
+    val length = kotlin.math.hypot(alongX.toDouble(), alongY.toDouble()).toFloat().coerceAtLeast(0.001f)
+    val ux = alongX / length
+    val uy = alongY / length
+    val head = cell * 0.34f
+    val wing = cell * 0.20f
+    val baseX = tipX - ux * head
+    val baseY = tipY - uy * head
+    drawLine(
+        GridInk,
+        Offset(tailX, tailY),
+        Offset(baseX, baseY),
+        strokeWidth = cell * LittleKillerLayout.STROKE,
+        cap = StrokeCap.Round,
+    )
+    val path = Path().apply {
+        moveTo(tipX, tipY)
+        lineTo(baseX - uy * wing, baseY + ux * wing)
+        lineTo(baseX + uy * wing, baseY - ux * wing)
+        close()
+    }
+    drawPath(path, GridInk)
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBoldLabel(text: String, at: Offset, size: Float, color: Color) {
+    if (text.isEmpty()) return
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = android.graphics.Color.argb((color.alpha * 255).toInt(), (color.red * 255).toInt(), (color.green * 255).toInt(), (color.blue * 255).toInt())
+        textAlign = Paint.Align.CENTER
+        textSize = size
+        typeface = Typeface.DEFAULT_BOLD
+    }
+    val measured = paint.measureText(text)
+    val metrics = paint.fontMetrics
+    val halfWidth = measured / 2f
+    val halfHeight = (metrics.descent - metrics.ascent) / 2f
+    val (x, y) = LittleKillerLayout.clamp(at.x, at.y, halfWidth, halfHeight, this.size.width, this.size.height)
+    drawContext.canvas.nativeCanvas.drawText(text, x, baseline(paint, y), paint)
+}
+
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLabel(text: String, at: Offset, size: Float, color: Color) {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = android.graphics.Color.argb((color.alpha * 255).toInt(), (color.red * 255).toInt(), (color.green * 255).toInt(), (color.blue * 255).toInt())
@@ -1888,12 +1980,14 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLabel(text: Str
 
 private data class Metrics(val cell: Float, val origin: Offset)
 
-private fun metrics(width: Float, height: Float, rows: Int, cols: Int, outside: Boolean): Metrics {
-    val margin = if (outside) 0.7f else 0.08f
-    val cell = min(width / (cols + margin * 2), if (height > 0f) height / (rows + margin * 2) else width / cols)
-    val gridWidth = cell * cols
-    val origin = Offset((width - gridWidth) / 2f, cell * margin)
-    return Metrics(cell, origin)
+private fun metrics(width: Float, height: Float, rows: Int, cols: Int, outside: Boolean, littleKiller: Boolean = false): Metrics {
+    val margin = when {
+        littleKiller -> LittleKillerLayout.MARGIN
+        outside -> 0.7f
+        else -> 0.08f
+    }
+    val frame = boardFrame(width, height, rows, cols, margin)
+    return Metrics(frame.cell, Offset(frame.originX, frame.originY))
 }
 
 private fun arrowInk(hex: String?): Color =

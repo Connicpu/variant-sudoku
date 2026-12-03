@@ -27,7 +27,7 @@ import dev.connie.sudoku.model.ExtraRegionSpec
 import dev.connie.sudoku.model.Feature
 import dev.connie.sudoku.model.Fog
 import dev.connie.sudoku.model.GermanWhisperSpec
-import dev.connie.sudoku.model.HighlightFeature
+import dev.connie.sudoku.model.CellShadeFeature
 import dev.connie.sudoku.model.KillerSpec
 import dev.connie.sudoku.model.KropkiSpec
 import dev.connie.sudoku.model.LabelFeature
@@ -364,6 +364,7 @@ object FPuzzlesImporter {
         val corners = linkedMapOf<String, List<Int>>()
         val centers = linkedMapOf<String, List<Int>>()
         val colors = linkedMapOf<String, String>()
+        val shades = linkedMapOf<String, MutableList<String>>()
         parsed.cells.forEachIndexed { index, cell ->
             val at = address(index, n)
             if (cell.value != null && cell.value != 0) {
@@ -372,8 +373,11 @@ object FPuzzlesImporter {
             val corner = cell.cornerMarks.ifEmpty { cell.givenMarks }
             if (corner.isNotEmpty()) corners[at] = corner
             if (cell.centerMarks.isNotEmpty()) centers[at] = cell.centerMarks
-            cell.color?.let { features += HighlightFeature(next("highlight"), at, it) }
+            cell.color?.let { shades.getOrPut(it) { mutableListOf() } += at }
             cell.playerColor?.let { colors[at] = it }
+        }
+        for ((fill, cells) in shades) {
+            features += CellShadeFeature(next("shade"), cells, fill)
         }
 
         for (key in root.keys) {
@@ -843,15 +847,26 @@ object FPuzzlesImporter {
                 shape.string("outlineC"),
             )
         }
+        val rectangleShades = linkedMapOf<String, MutableList<String>>()
         for (shape in root["rectangle"].objects()) {
-            features += ShapeFeature(
-                next("shape"),
-                "rectangle",
-                shape.strings("cells").map { canonical(it) },
-                shape.string("value"),
-                shape.string("baseC"),
-                shape.string("outlineC"),
-            )
+            val cells = shape.strings("cells").map { canonical(it) }
+            val text = shape.string("value")
+            val fill = shape.string("baseC")
+            if (text.isNullOrBlank() && !fill.isNullOrBlank() && cells.isNotEmpty()) {
+                rectangleShades.getOrPut(fill) { mutableListOf() } += cells
+            } else {
+                features += ShapeFeature(
+                    next("shape"),
+                    "rectangle",
+                    cells,
+                    text,
+                    fill,
+                    shape.string("outlineC"),
+                )
+            }
+        }
+        for ((fill, cells) in rectangleShades) {
+            features += CellShadeFeature(next("shade"), cells.distinct(), fill)
         }
         for (text in root["text"].objects()) {
             val value = text.string("value") ?: continue

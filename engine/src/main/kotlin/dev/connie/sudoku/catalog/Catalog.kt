@@ -129,7 +129,9 @@ fun variantTags(puzzle: Puzzle): List<String> {
     val named = tags.map { catalogTag(it) }.filter { it.isNotEmpty() }.distinct().sorted()
     if (named.isNotEmpty()) return named
     val variantDrawing = puzzle.features.any {
-        it !is dev.connie.sudoku.model.LabelFeature && it !is dev.connie.sudoku.model.HighlightFeature
+        it !is dev.connie.sudoku.model.LabelFeature &&
+            it !is dev.connie.sudoku.model.HighlightFeature &&
+            it !is dev.connie.sudoku.model.CellShadeFeature
     }
     return if (variantDrawing || puzzle.fog != null) emptyList() else listOf("classic")
 }

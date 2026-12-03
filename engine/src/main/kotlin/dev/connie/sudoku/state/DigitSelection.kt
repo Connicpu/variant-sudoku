@@ -72,3 +72,18 @@ fun selectionAfterDoubleTap(values: List<Int>, cell: Int): Set<Int> {
     if (digit == EMPTY) return setOf(cell)
     return cellsHoldingDigit(values, digit)
 }
+
+/**
+ * Cells whose center marks contain every digit in [required], including extras.
+ * An empty [required] list matches nothing. Order does not matter.
+ */
+fun cellsWithAllCenterMarks(centerMarks: List<List<Int>>, required: Collection<Int>): Set<Int> {
+    if (required.isEmpty()) return emptySet()
+    val need = required.toSet()
+    val found = LinkedHashSet<Int>()
+    for (index in centerMarks.indices) {
+        val marks = centerMarks[index]
+        if (need.all { it in marks }) found += index
+    }
+    return found
+}

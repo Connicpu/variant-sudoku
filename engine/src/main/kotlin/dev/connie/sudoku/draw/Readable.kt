@@ -88,6 +88,8 @@ object Readable {
     val conflict = Srgb.parse("#E8B0A0")
     /** Muted sky blue. Soft, and clearly blue on the cream paper. */
     val select = Srgb.parse("#B9D4EE")
+    /** Soft sage for cells whose center marks contain a chosen set. */
+    val centerMarks = Srgb.parse("#C5DDD0")
     /**
      * The pigments are already light, so these opacities read as a moderate tint.
      * A grey thermometer still sits on a ground close to the paper.
@@ -96,16 +98,19 @@ object Readable {
     const val sameAlpha = 0x9E
     const val conflictAlpha = 0x8C
     const val selectAlpha = 0xB3
+    const val centerMarksAlpha = 0x9E
     /** Outline on a revealed cell. Deeper than the wash, still muted. */
     val peerRing = Srgb.parse("#8A8174")
     val sameRing = Srgb.parse("#6A5890")
     val conflictRing = Srgb.parse("#A84E3C")
     val selectRing = Srgb.parse("#4E789C")
+    val centerMarksRing = Srgb.parse("#5E8F78")
     /** Same hues, light enough to read on fog. */
     val peerRingOnDark = Srgb.parse("#E7E0D4")
     val sameRingOnDark = Srgb.parse("#E4DCF2")
     val conflictRingOnDark = Srgb.parse("#F6D5CC")
     val selectRingOnDark = Srgb.parse("#D7E8F6")
+    val centerMarksRingOnDark = Srgb.parse("#D7EDE3")
 
     val playerColors = listOf("#F4D35E", "#EE964B", "#F95738", "#8AC926", "#1982C4", "#6A4C93")
     /** Grey fill for a digit key whose digit is already placed N times. */
@@ -181,11 +186,13 @@ object Readable {
         sameDigit: Boolean = false,
         conflict: Boolean = false,
         selected: Boolean = false,
+        centerMarks: Boolean = false,
     ): Srgb {
         if (fogged) return fog
         var color = paper
         if (peer) color = this.peer.over(color, peerAlpha / 255.0)
         if (sameDigit) color = this.sameDigit.over(color, sameAlpha / 255.0)
+        if (centerMarks) color = this.centerMarks.over(color, centerMarksAlpha / 255.0)
         if (conflict) color = this.conflict.over(color, conflictAlpha / 255.0)
         if (selected) color = this.select.over(color, selectAlpha / 255.0)
         return color

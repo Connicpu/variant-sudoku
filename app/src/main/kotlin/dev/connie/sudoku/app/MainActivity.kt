@@ -16,7 +16,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -133,7 +135,9 @@ import dev.connie.sudoku.samples.SamplePuzzles
 import dev.connie.sudoku.state.PlayState
 import dev.connie.sudoku.state.digitExhausted
 import dev.connie.sudoku.state.selectionAfterDoubleTap
+import dev.connie.sudoku.rules.activeRules
 import dev.connie.sudoku.state.selectionAfterStationaryLongPress
+import dev.connie.sudoku.state.selectionAtLongPressThreshold
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -794,6 +798,7 @@ private fun PuzzleScreen(
         ) {
             puzzle.author?.let { Text(it, color = GridInk.copy(alpha = 0.7f)) }
             puzzle.rules?.let { Text(it, color = GridInk) }
+            ActiveRules(puzzle)
             val video = videoUrl?.takeIf { it.isNotBlank() }
             val source = sourceUrl?.takeIf { it.isNotBlank() }
             if (video != null || source != null) {
@@ -1052,6 +1057,44 @@ private fun burstPieces(): List<ConfettiPiece> {
     }
 }
 
+private const val RULES_ALWAYS_OPEN = 6
+
+@Composable
+private fun ActiveRules(puzzle: Puzzle) {
+    val rules = remember(puzzle.contentHash(), puzzle.fog != null, puzzle.constraints) { activeRules(puzzle) }
+    if (rules.isEmpty()) return
+    val collapsible = rules.size > RULES_ALWAYS_OPEN
+    var open by rememberSaveable(puzzle.id) { mutableStateOf(true) }
+    if (collapsible) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { open = !open },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("Rules", color = GridInk, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+            Text(
+                if (open) "Hide" else "${rules.size}",
+                color = Ink,
+                fontSize = 13.sp,
+            )
+        }
+    } else {
+        Text("Rules", color = GridInk, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+    }
+    if (!collapsible || open) {
+        rules.forEach { rule ->
+            Text(
+                "${rule.name}: ${rule.definition}",
+                color = GridInk,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+            )
+        }
+    }
+}
+
 private class SelectionBridge {
     var cells: Set<Int> = emptySet()
     var values: List<Int> = emptyList()
@@ -1071,6 +1114,7 @@ private fun PuzzleCanvas(
     val grid = loaded.grid
     val outside = loaded.puzzle.features.any { it is OutsideFeature }
     val onSelectionState = rememberUpdatedState(onSelection)
+    val haptic = LocalHapticFeedback.current
     Box(modifier = Modifier.fillMaxSize()) {
         Canvas(
             modifier = Modifier
@@ -1152,6 +1196,8 @@ private fun PuzzleCanvas(
                         } catch (_: PointerEventTimeoutCancellationException) {
                             extend = true
                             lastTapCell = -1
+                            publish(selectionAtLongPressThreshold(base, start))
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         }
                         if (tapped) return@awaitEachGesture
                         while (true) {

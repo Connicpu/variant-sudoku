@@ -51,6 +51,12 @@ fun cellsHoldingDigit(values: List<Int>, digit: Int): Set<Int> {
  * A long-press that does not drag. The cell is added to the selection, or
  * removed if it was already selected. Placed digits and empty cells both toggle.
  */
+/**
+ * The moment a long-press arms. The cell is in the selection immediately, so the
+ * highlight appears before the finger lifts. A later drag keeps it and adds cells.
+ */
+fun selectionAtLongPressThreshold(current: Set<Int>, cell: Int): Set<Int> = current + cell
+
 fun selectionAfterStationaryLongPress(current: Set<Int>, cell: Int): Set<Int> {
     val toggled = current.toMutableSet()
     if (!toggled.add(cell)) toggled.remove(cell)

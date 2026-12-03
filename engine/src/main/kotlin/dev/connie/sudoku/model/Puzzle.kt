@@ -32,6 +32,7 @@ data class Puzzle(
     val givens: Map<String, Int> = emptyMap(),
     val entered: Map<String, Int> = emptyMap(),
     val solution: List<Int>? = null,
+    @Serializable(with = FeatureListSerializer::class)
     val features: List<Feature> = emptyList(),
     val constraints: List<ConstraintSpec> = emptyList(),
     val startingCornerMarks: Map<String, List<Int>> = emptyMap(),

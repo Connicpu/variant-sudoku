@@ -187,9 +187,10 @@ object Readable {
         conflict: Boolean = false,
         selected: Boolean = false,
         centerMarks: Boolean = false,
+        base: Srgb? = null,
     ): Srgb {
         if (fogged) return fog
-        var color = paper
+        var color = base ?: paper
         if (peer) color = this.peer.over(color, peerAlpha / 255.0)
         if (sameDigit) color = this.sameDigit.over(color, sameAlpha / 255.0)
         if (centerMarks) color = this.centerMarks.over(color, centerMarksAlpha / 255.0)

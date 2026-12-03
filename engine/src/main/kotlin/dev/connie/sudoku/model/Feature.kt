@@ -115,6 +115,18 @@ data class CellMarkFeature(
     val text: String? = null,
 ) : Feature
 
+/**
+ * A full-cell background, one feature per colour. Painted under the grid, the
+ * lines, and the digits. Player colouring lives on the play state, not here.
+ */
+@Serializable
+@SerialName("cell-shade")
+data class CellShadeFeature(
+    override val id: String,
+    val cells: List<String> = emptyList(),
+    val fill: String,
+) : Feature
+
 /** Author colouring of a cell. Player colouring lives on the play state, not here. */
 @Serializable
 @SerialName("highlight")

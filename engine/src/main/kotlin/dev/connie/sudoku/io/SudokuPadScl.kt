@@ -12,6 +12,7 @@ import dev.connie.sudoku.model.BoxesSpec
 import dev.connie.sudoku.model.CageFeature
 import dev.connie.sudoku.model.CageSpec
 import dev.connie.sudoku.model.CellRef
+import dev.connie.sudoku.model.CellShadeFeature
 import dev.connie.sudoku.model.ColumnsSpec
 import dev.connie.sudoku.model.ConsecutiveSpec
 import dev.connie.sudoku.model.ConstraintSpec
@@ -152,7 +153,21 @@ object SudokuPadScl {
         val evenCells = mutableListOf<String>()
         val oddCells = mutableListOf<String>()
         val blueSquares = mutableListOf<String>()
+        val shadeByColor = linkedMapOf<String, MutableList<String>>()
+        val fullCellShades = mutableSetOf<SclShape>()
+        for (shape in underlays) {
+            val fill = shape.fill
+            if (fill == null || !fullCellShade(shape)) continue
+            val cells = cellsInside(shape, rows, cols)
+            if (cells.isEmpty()) continue
+            shadeByColor.getOrPut(fill) { mutableListOf() } += cells
+            fullCellShades += shape
+        }
+        for ((fill, cells) in shadeByColor) {
+            features += CellShadeFeature(next("shade"), cells.distinct(), fill)
+        }
         for (shape in underlays + overlays) {
+            if (shape in fullCellShades) continue
             val drawn = drawShape(shape, rows, cols, ::next, kropkiWhite, kropkiBlack, xvX, xvV, evenCells, oddCells, blueSquares)
             if (drawn != null) features += drawn
         }
@@ -488,6 +503,11 @@ private fun readShapes(element: JsonElement?): List<SclShape> =
             text = shape.string("text") ?: shape.intFlexible("text")?.toString(),
         )
     }
+
+private fun fullCellShade(shape: SclShape): Boolean {
+    if (shape.rounded || !shape.text.isNullOrBlank() || shape.fill.isNullOrBlank()) return false
+    return shape.width >= 0.9 && shape.height >= 0.9
+}
 
 private fun drawShape(
     shape: SclShape,

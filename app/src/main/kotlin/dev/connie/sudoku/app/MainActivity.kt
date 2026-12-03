@@ -127,6 +127,7 @@ import dev.connie.sudoku.engine.load
 import dev.connie.sudoku.model.ArrowFeature
 import dev.connie.sudoku.model.CageFeature
 import dev.connie.sudoku.model.CellMarkFeature
+import dev.connie.sudoku.model.CellShadeFeature
 import dev.connie.sudoku.model.CellRef
 import dev.connie.sudoku.model.CornerFeature
 import dev.connie.sudoku.model.EMPTY
@@ -1320,6 +1321,15 @@ private fun PuzzleCanvas(
             }
             fun topLeft(index: Int) = Offset(origin.x + grid.cellOf(index).col * cell, origin.y + grid.cellOf(index).row * cell)
             fun visible(index: Int) = play.showsCell(loaded.puzzle, index)
+            val shadeByCell = HashMap<Int, Srgb>()
+            for (feature in loaded.puzzle.features) {
+                if (feature !is CellShadeFeature) continue
+                val color = Srgb.parse(feature.fill)
+                for (address in feature.cells) {
+                    val index = runCatching { grid.indexOf(address) }.getOrNull() ?: continue
+                    shadeByCell[index] = color
+                }
+            }
             fun ground(index: Int): Srgb = Readable.cellBackground(
                 fogged = !visible(index),
                 peer = index in peers,
@@ -1327,6 +1337,7 @@ private fun PuzzleCanvas(
                 conflict = conflicts.any { grid.index(it) == index },
                 selected = index in selected,
                 centerMarks = index in centerMatches,
+                base = shadeByCell[index],
             )
             val cageLabels = loaded.puzzle.features.filterIsInstance<CageFeature>().mapNotNull { feature ->
                 if (feature.total == null) return@mapNotNull null
@@ -1348,6 +1359,14 @@ private fun PuzzleCanvas(
                 clipPath(cover) { block() }
             }
 
+            for (feature in loaded.puzzle.features) {
+                if (feature !is CellShadeFeature) continue
+                val color = parseHex(feature.fill)
+                for (address in feature.cells) {
+                    val index = runCatching { grid.indexOf(address) }.getOrNull() ?: continue
+                    drawRect(color, topLeft(index), Size(cell, cell))
+                }
+            }
             clipToRevealed {
             for (feature in loaded.puzzle.features) {
                 if (feature is HighlightFeature) {

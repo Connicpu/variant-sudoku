@@ -106,7 +106,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import dev.connie.sudoku.catalog.CatalogIndex
+import dev.connie.sudoku.draw.ArrowPill
 import dev.connie.sudoku.draw.CORNER_MARK_RATIO
+import dev.connie.sudoku.draw.Plane
 import dev.connie.sudoku.draw.CellShade
 import dev.connie.sudoku.draw.FilledMark
 import dev.connie.sudoku.draw.LittleKillerLayout
@@ -1346,6 +1348,12 @@ private fun PuzzleCanvas(
             }.toSet()
             val hasFog = loaded.puzzle.fog != null
             val arrowBulbs = loaded.puzzle.features.filterIsInstance<ArrowFeature>().map { it.bulb.toSet() }
+            fun shapePill(bulb: List<String>): Boolean {
+                val cells = bulb.toSet()
+                return cells.size > 1 && loaded.puzzle.features.any { feature ->
+                    feature is ShapeFeature && feature.kind == "circle" && feature.cells.toSet() == cells
+                }
+            }
             fun clipToRevealed(block: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit) {
                 if (!hasFog) {
                     block()
@@ -1420,10 +1428,11 @@ private fun PuzzleCanvas(
                         feature.lines.map { line -> line.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() } },
                         cell,
                         ::center,
-                    arrowInk(feature.color),
-                    heads = false,
-                    visible = ::visible,
-                )
+                        arrowInk(feature.color),
+                        heads = false,
+                        visible = ::visible,
+                        ownBulb = !shapePill(feature.bulb),
+                    )
                     is CageFeature -> drawCage(
                         grid,
                         feature.cells,
@@ -1500,11 +1509,14 @@ private fun PuzzleCanvas(
                         }
                     }
                     is ShapeFeature -> {
+                        val arrowCircle = feature.kind == "circle" &&
+                            feature.text == null &&
+                            feature.cells.toSet() in arrowBulbs
                         val parity = feature.kind == "circle" &&
                             feature.text == null &&
-                            feature.cells.toSet() !in arrowBulbs &&
+                            !arrowCircle &&
                             ParityMarks.shapeCircle(feature.kind, feature.text, feature.fill, feature.cells.size) != null
-                        if (feature.kind == "circle" && feature.text == null && feature.cells.toSet() in arrowBulbs) Unit
+                        if (arrowCircle && feature.cells.size < 2) Unit
                         else if (parity) Unit
                         else drawShape(grid, feature, cell, origin)
                     }
@@ -1542,6 +1554,7 @@ private fun PuzzleCanvas(
                     arrowInk(feature.color),
                     heads = true,
                     visible = ::visible,
+                    ownBulb = false,
                 )
             }
 
@@ -1636,6 +1649,40 @@ private fun PuzzleCanvas(
     }
 }
 
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPill(
+    start: Plane,
+    end: Plane,
+    radius: Float,
+    color: Color,
+    stroke: Float,
+) {
+    val axis = end - start
+    val length = axis.length().coerceAtLeast(0.001f)
+    val forwardX = axis.x / length
+    val forwardY = axis.y / length
+    val sideX = -forwardY
+    val sideY = forwardX
+    val path = Path()
+    path.moveTo(start.x - sideX * radius, start.y - sideY * radius)
+    path.lineTo(end.x - sideX * radius, end.y - sideY * radius)
+    val forwardDegrees = Math.toDegrees(kotlin.math.atan2(forwardY.toDouble(), forwardX.toDouble())).toFloat()
+    path.arcTo(
+        Rect(end.x - radius, end.y - radius, end.x + radius, end.y + radius),
+        forwardDegrees - 90f,
+        180f,
+        false,
+    )
+    path.lineTo(start.x + sideX * radius, start.y + sideY * radius)
+    path.arcTo(
+        Rect(start.x - radius, start.y - radius, start.x + radius, start.y + radius),
+        forwardDegrees + 90f,
+        180f,
+        false,
+    )
+    path.close()
+    if (stroke <= 0f) drawPath(path, color) else drawPath(path, color, style = Stroke(width = stroke))
+}
+
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawEdge(x1: Float, y1: Float, x2: Float, y2: Float, unused: Boolean, thick: Boolean) {
     drawLine(GridInk, Offset(x1, y1), Offset(x2, y2), strokeWidth = if (thick) 4f else 1.2f)
 }
@@ -1648,18 +1695,31 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawArrow(
     color: Color,
     heads: Boolean,
     visible: (Int) -> Boolean = { true },
+    ownBulb: Boolean = true,
 ) {
     if (bulb.isEmpty()) return
-    val radius = cell * 0.36f
+    val radius = cell * ArrowPill.RADIUS_CELLS
     val stroke = (cell * 0.045f).coerceAtLeast(1.6f)
-    if (!heads) {
-        bulb.forEach { index ->
-            drawCircle(color, radius, center(index), style = Stroke(width = stroke))
+    val bulbCenters = bulb.map { center(it) }.map { Plane(it.x, it.y) }
+    val pill = ArrowPill.centerLine(bulbCenters, cell)
+    if (!heads && ownBulb) {
+        if (pill != null) {
+            drawPill(pill.first, pill.second, radius, color, stroke)
+        } else {
+            bulb.forEach { index ->
+                drawCircle(color, radius, center(index), style = Stroke(width = stroke))
+            }
         }
     }
     for (shaft in shafts) {
         if (shaft.isEmpty()) continue
-        val points = arrowPoints(bulb, shaft, center, radius)
+        val points = if (pill != null) {
+            val anchor = ArrowPill.shaftAnchor(bulbCenters, Plane(center(shaft.first()).x, center(shaft.first()).y), cell)
+            val start = anchor?.let { Offset(it.x, it.y) } ?: center(shaft.first())
+            listOf(start) + shaft.map(center)
+        } else {
+            arrowPoints(bulb, shaft, center, radius)
+        }
         if (points.size < 2) continue
         val showHead = arrowHeadVisible(shaft, visible)
         if (!heads) {
@@ -1804,6 +1864,25 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawShape(
 ) {
     val indexes = feature.cells.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() }
     if (indexes.isEmpty()) return
+    if (feature.kind == "circle" && indexes.size > 1) {
+        val centers = indexes.map { index ->
+            val at = grid.cellOf(index)
+            Plane(origin.x + (at.col + 0.5f) * cell, origin.y + (at.row + 0.5f) * cell)
+        }
+        val pill = ArrowPill.centerLine(centers, cell)
+        if (pill != null) {
+            val fill = parseHex(feature.fill ?: "#00000000")
+            val stroke = parseHex(feature.stroke ?: "#5C6B64")
+            val radius = cell * ArrowPill.RADIUS_CELLS
+            if (fill.alpha > 0.01f) drawPill(pill.first, pill.second, radius, fill, 0f)
+            drawPill(pill.first, pill.second, radius, stroke, (cell * 0.045f).coerceAtLeast(1.6f))
+            feature.text?.let { text ->
+                val mid = Plane((pill.first.x + pill.second.x) / 2f, (pill.first.y + pill.second.y) / 2f)
+                drawLabel(text, Offset(mid.x, mid.y), cell * 0.28f, stroke)
+            }
+            return
+        }
+    }
     val rows = indexes.map { grid.cellOf(it).row }
     val cols = indexes.map { grid.cellOf(it).col }
     val left = origin.x + cols.min() * cell + cell * 0.08f

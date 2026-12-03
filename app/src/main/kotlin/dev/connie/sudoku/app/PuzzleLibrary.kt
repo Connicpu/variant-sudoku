@@ -1,6 +1,7 @@
 package dev.connie.sudoku.app
 
 import android.content.Context
+import android.content.SharedPreferences
 import dev.connie.sudoku.catalog.CatalogIndex
 import dev.connie.sudoku.catalog.DEFAULT_CATALOG_BASE_URL
 import dev.connie.sudoku.catalog.catalogIndexUrl
@@ -27,9 +28,20 @@ data class LoadedPuzzleFile(
  */
 class PuzzleLibrary(context: Context) {
     private val root = File(context.filesDir, "catalog")
+    private val prefs: SharedPreferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     init {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_BASE).apply()
+        prefs.edit().remove(KEY_BASE).apply()
+    }
+
+    /** The description row. Missing means collapsed. The same choice applies to every puzzle. */
+    fun descriptionExpanded(): Boolean =
+        dev.connie.sudoku.draw.descriptionExpanded(
+            if (prefs.contains(KEY_DESCRIPTION)) prefs.getBoolean(KEY_DESCRIPTION, false) else null,
+        )
+
+    fun setDescriptionExpanded(expanded: Boolean) {
+        prefs.edit().putBoolean(KEY_DESCRIPTION, expanded).apply()
     }
 
     fun baseUrl(): String = DEFAULT_CATALOG_BASE_URL
@@ -111,6 +123,7 @@ class PuzzleLibrary(context: Context) {
     companion object {
         private const val PREFS = "catalog"
         private const val KEY_BASE = "base_url"
+        private const val KEY_DESCRIPTION = "description_expanded"
     }
 }
 

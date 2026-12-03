@@ -106,7 +106,11 @@ private fun describe(specs: List<ConstraintSpec>, features: List<Feature>, digit
 private fun thermoBlurb(specs: List<ThermometerSpec>, features: List<Feature>): RuleBlurb {
     val lines = features.filterIsInstance<LineFeature>().filter { it.style == "thermometer" }
     val slow = specs.any { it.slow } || lines.any { it.slow }
-    val strict = if (lines.isNotEmpty()) lines.any { !it.slow } else specs.any { !it.slow }
+    // A slow constraint covers its lines even when the drawn line omits the flag.
+    // A non-slow line counts as strict only when a non-slow constraint is present,
+    // or when the lines themselves mix slow and strict.
+    val strict = specs.any { !it.slow } && (lines.isEmpty() || lines.any { !it.slow }) &&
+        !(lines.isNotEmpty() && lines.all { it.slow })
     val text = when {
         slow && strict -> "Digits strictly increase from the bulb. Digits on a slow thermo do not decrease."
         slow -> "Digits on a slow thermo do not decrease from the bulb."
@@ -218,13 +222,14 @@ private fun kropkiBlurb(specs: List<KropkiSpec>): RuleBlurb {
         }
     }
     if (specs.any { it.negativeWhite }) {
-        sentences += "Orthogonal neighbours without a white dot do not differ by 1."
+        sentences += "Neighbouring cells without a white dot cannot differ by 1."
     }
     if (specs.any { it.negativeBlack }) {
-        sentences += "Orthogonal neighbours without a black dot are not in the ratio 2."
+        sentences += "Neighbouring cells without a black dot cannot be in a 1:2 ratio."
     }
     if (sentences.isEmpty()) sentences += "A dot constrains the two cells it joins."
-    return RuleBlurb("Kropki", sentences.joinToString(" "))
+    val negative = specs.any { it.negativeWhite || it.negativeBlack }
+    return RuleBlurb(if (negative) "Kropki (negative)" else "Kropki", sentences.joinToString(" "))
 }
 
 private fun xvBlurb(specs: List<XvSpec>): RuleBlurb {
@@ -238,26 +243,28 @@ private fun xvBlurb(specs: List<XvSpec>): RuleBlurb {
         sentences += if (sums.size == 1) "A V sums to ${sums.first()}." else "A V sums to the total given for that clue."
     }
     if (specs.any { it.negative }) {
-        val totals = specs.filter { it.negative }.flatMap { listOf(it.xSum, it.vSum) }.distinct()
-        sentences += "Unmarked orthogonal neighbours cannot sum to ${totals.joinToString(" or ")}."
+        val totals = specs.filter { it.negative }.flatMap { listOf(it.xSum, it.vSum) }.distinct().sorted()
+        sentences += "Neighbouring cells without an X or a V cannot sum to ${totals.joinToString(" or ")}."
     }
-    val extra = specs.flatMap { it.forbiddenSums }.distinct()
+    val extra = specs.flatMap { it.forbiddenSums }.distinct().sorted()
     if (extra.isNotEmpty()) {
         sentences += "Unmarked orthogonal neighbours cannot sum to ${extra.joinToString(" or ")}."
     }
     if (sentences.isEmpty()) sentences += "The marked pair of digits sums to its clue."
-    return RuleBlurb("XV", sentences.joinToString(" "))
+    val negative = specs.any { it.negative }
+    return RuleBlurb(if (negative) "XV (negative)" else "XV", sentences.joinToString(" "))
 }
 
 private fun consecutiveBlurb(specs: List<ConsecutiveSpec>): RuleBlurb {
     val marked = specs.any { it.edges.isNotEmpty() }
     val negative = specs.any { it.negative }
     val text = when {
-        marked && negative -> "Marked neighbours are consecutive. Other orthogonal neighbours are not."
-        negative -> "Orthogonal neighbours cannot be consecutive digits."
+        marked && negative ->
+            "A marked bar joins consecutive digits. Neighbouring cells without a marker cannot hold consecutive digits."
+        negative -> "Neighbouring cells without a marker cannot hold consecutive digits."
         else -> "Marked neighbours are consecutive digits."
     }
-    return RuleBlurb("Consecutive", text)
+    return RuleBlurb(if (negative) "Consecutive (negative)" else "Consecutive", text)
 }
 
 private fun diagonalBlurb(specs: List<DiagonalSpec>): RuleBlurb {

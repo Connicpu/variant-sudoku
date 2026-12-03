@@ -24,8 +24,10 @@ import dev.connie.sudoku.model.ExtraRegionSpec
 import dev.connie.sudoku.model.Fog
 import dev.connie.sudoku.model.GermanWhisperSpec
 import dev.connie.sudoku.model.InequalitySpec
+import dev.connie.sudoku.io.PuzzleJson
 import dev.connie.sudoku.model.KillerSpec
 import dev.connie.sudoku.model.LineFeature
+import java.io.File
 import dev.connie.sudoku.model.KropkiSpec
 import dev.connie.sudoku.model.LittleKillerClueSpec
 import dev.connie.sudoku.model.LittleKillerSpec
@@ -135,8 +137,122 @@ class RuleGlossaryTest {
         val arrow = ruleBlurb(ArrowsSpec(arrows = listOf(ArrowSpec(listOf("r1c1"), listOf(listOf("r1c2"))))))
         assertFalse(arrow.definition.contains("several"))
         val negative = ruleBlurb(KropkiSpec(negativeWhite = true))
-        assertTrue(negative.definition.contains("white"))
+        assertEquals("Kropki (negative)", negative.name)
+        assertTrue(negative.definition.contains("without a white dot"))
         assertFalse(negative.definition.contains("black", ignoreCase = true))
+    }
+
+    @Test
+    fun negativeConsecutiveOnAntiKnightDoesNotClaimMarkedBars() {
+        val blurb = ruleBlurb(ConsecutiveSpec(negative = true))
+        assertEquals("Consecutive (negative)", blurb.name)
+        assertTrue(blurb.name.length <= 24)
+        assertTrue(blurb.definition.contains("without a marker"))
+        assertTrue(blurb.definition.contains("cannot"))
+        assertFalse(blurb.definition.contains("Marked neighbours are consecutive"))
+        val shown = activeRules(
+            puzzle(
+                listOf(
+                    RowsSpec(),
+                    ColumnsSpec(),
+                    BoxesSpec(),
+                    AntiKnightSpec(),
+                    ConsecutiveSpec(negative = true),
+                ),
+                fog = null,
+            ),
+        ).single { it.name.startsWith("Consecutive") }
+        assertEquals(blurb, shown)
+    }
+
+    @Test
+    fun negativeKropkiAndXvDescribeUnmarkedNeighbours() {
+        val kropki = ruleBlurb(KropkiSpec(negativeWhite = true, negativeBlack = true))
+        assertEquals("Kropki (negative)", kropki.name)
+        assertTrue(kropki.definition.contains("without a white dot"))
+        assertTrue(kropki.definition.contains("without a black dot"))
+        assertFalse(kropki.definition.contains("joins"))
+        val xv = ruleBlurb(XvSpec(negative = true, xSum = 3, vSum = 3))
+        assertEquals("XV (negative)", xv.name)
+        assertTrue(xv.definition.contains("cannot sum to 3"))
+        assertFalse(xv.definition.contains("An X sums"))
+        assertFalse(xv.definition.contains("A V sums"))
+    }
+
+    @Test
+    fun catalogPuzzlesOnlyStateRulesTheirDataEnables() {
+        val dir = listOf(
+            File("/workspace/sudoku-catalog/site/puzzles"),
+            File("/tmp/puzzles"),
+            File("/workspace/catalog/puzzles"),
+        ).firstOrNull { it.isDirectory && it.listFiles { f -> f.extension == "json" }.orEmpty().isNotEmpty() }
+            ?: return
+        val problems = mutableListOf<String>()
+        for (file in dir.listFiles { f -> f.extension == "json" }.orEmpty()) {
+            val puzzle = runCatching { PuzzleJson.decode(file.readText()) }.getOrNull() ?: continue
+            val rules = activeRules(puzzle)
+            fun line(prefix: String) = rules.singleOrNull { it.name.startsWith(prefix) }
+            fun bad(message: String) { problems += "${file.name}: $message" }
+            val consecutive = puzzle.constraints.filterIsInstance<ConsecutiveSpec>()
+            if (consecutive.isNotEmpty()) {
+                val shown = line("Consecutive")
+                if (shown == null) bad("missing consecutive") else {
+                    val negative = consecutive.any { it.negative }
+                    val marked = consecutive.any { it.edges.isNotEmpty() }
+                    if (negative && !shown.name.contains("negative")) bad("consecutive name ${shown.name}")
+                    if (!negative && shown.name.contains("negative")) bad("consecutive name ${shown.name}")
+                    if (negative && !marked && shown.definition.contains("Marked neighbours are consecutive")) {
+                        bad(shown.definition)
+                    }
+                    if (!negative && shown.definition.contains("without a marker")) bad(shown.definition)
+                }
+            }
+            val kropki = puzzle.constraints.filterIsInstance<KropkiSpec>()
+            if (kropki.isNotEmpty()) {
+                val shown = line("Kropki")
+                if (shown == null) bad("missing kropki") else {
+                    val negative = kropki.any { it.negativeWhite || it.negativeBlack }
+                    if (negative != shown.name.contains("negative")) bad("kropki name ${shown.name}")
+                    if (kropki.none { it.negativeWhite || it.white.isNotEmpty() } &&
+                        shown.definition.contains("white", ignoreCase = true)
+                    ) bad(shown.definition)
+                    if (kropki.none { it.negativeBlack } && kropki.none { it.black.isNotEmpty() } &&
+                        shown.definition.contains("black", ignoreCase = true)
+                    ) bad(shown.definition)
+                    if (kropki.none { it.white.isNotEmpty() } && shown.definition.contains("joins digits that differ")) {
+                        bad(shown.definition)
+                    }
+                }
+            }
+            val xv = puzzle.constraints.filterIsInstance<XvSpec>()
+            if (xv.isNotEmpty()) {
+                val shown = line("XV")
+                if (shown == null) bad("missing xv") else {
+                    if (xv.any { it.negative } != shown.name.contains("negative")) bad("xv name ${shown.name}")
+                    if (xv.none { it.x.isNotEmpty() } && shown.definition.contains("An X sums")) bad(shown.definition)
+                    if (xv.none { it.v.isNotEmpty() } && shown.definition.contains("A V sums")) bad(shown.definition)
+                }
+            }
+            val thermos = puzzle.constraints.filterIsInstance<ThermometerSpec>()
+            if (thermos.isNotEmpty()) {
+                val shown = line("Thermo")
+                if (shown == null) bad("missing thermo") else {
+                    val lines = puzzle.features.filterIsInstance<LineFeature>().filter { it.style == "thermometer" }
+                    val slow = thermos.any { it.slow } || lines.any { it.slow }
+                    if (slow && !shown.definition.contains("slow")) bad(shown.definition)
+                    if (!slow && shown.definition.contains("slow", ignoreCase = true)) bad(shown.definition)
+                    if (thermos.all { it.slow } && shown.definition.contains("strictly increase")) bad(shown.definition)
+                }
+            }
+            val killers = puzzle.constraints.filterIsInstance<KillerSpec>()
+            if (killers.isNotEmpty() && killers.all { !it.unique }) {
+                val shown = line("Killer")
+                if (shown == null) bad("missing killer") else if (shown.definition.contains("do not repeat")) {
+                    bad(shown.definition)
+                }
+            }
+        }
+        assertTrue(problems.isEmpty(), problems.joinToString("\n"))
     }
 }
 

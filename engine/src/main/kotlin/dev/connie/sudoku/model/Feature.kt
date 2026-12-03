@@ -59,7 +59,8 @@ data class ArrowFeature(
  * A mark on the border between two cells: kropki dot, XV, consecutive bar, inequality.
  *
  * [kind] is one of `kropki-white`, `kropki-black`, `xv-x`, `xv-v`, `consecutive`, `inequality`.
- * For `inequality`, [pointsTo] is the address of the smaller cell.
+ * For `inequality`, [pointsTo] is the address of the smaller cell. The grid draws a
+ * chevron on the shared border, point toward that cell and open side toward the other.
  */
 @Serializable
 @SerialName("edge")

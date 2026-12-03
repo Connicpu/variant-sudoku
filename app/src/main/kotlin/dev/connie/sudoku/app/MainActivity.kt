@@ -100,6 +100,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import dev.connie.sudoku.catalog.CatalogIndex
 import dev.connie.sudoku.draw.CORNER_MARK_RATIO
+import dev.connie.sudoku.draw.inequalityDirection
 import dev.connie.sudoku.draw.cellsCrossed
 import dev.connie.sudoku.draw.centerBand
 import dev.connie.sudoku.draw.placeCornerMarks
@@ -1321,10 +1322,31 @@ private fun PuzzleCanvas(
                                     "xv-x" -> drawLabel("X", mid, cell * 0.32f, GridInk)
                                     "xv-v" -> drawLabel("V", mid, cell * 0.32f, GridInk)
                                     "consecutive" -> drawLine(GridInk, center(a), center(b), strokeWidth = cell * 0.08f)
-                                    else -> {
-                                        val fill = if (feature.kind == "kropki-black") GridInk else Paper
-                                        drawCircle(fill, cell * 0.09f, mid)
+                                    "inequality" -> {
+                                        val direction = inequalityDirection(feature.cells, feature.pointsTo)
+                                        if (direction != null) drawInequalityChevron(mid, direction.col, direction.row, cell, GridInk)
+                                    }
+                                    "kropki-black" -> {
+                                        drawCircle(GridInk, cell * 0.09f, mid)
+                                    }
+                                    "kropki-white" -> {
+                                        drawCircle(Paper, cell * 0.09f, mid)
                                         drawCircle(GridInk, cell * 0.09f, mid, style = Stroke(1.5f))
+                                    }
+                                    "tick" -> {
+                                        val dx = center(b).x - center(a).x
+                                        val dy = center(b).y - center(a).y
+                                        val span = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(0.001f)
+                                        val acrossX = -dy / span
+                                        val acrossY = dx / span
+                                        val half = cell * 0.08f
+                                        drawLine(
+                                            GridInk,
+                                            Offset(mid.x - acrossX * half, mid.y - acrossY * half),
+                                            Offset(mid.x + acrossX * half, mid.y + acrossY * half),
+                                            strokeWidth = cell * 0.04f,
+                                            cap = StrokeCap.Round,
+                                        )
                                     }
                                 }
                             }
@@ -1560,6 +1582,26 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawArrowHead(point
     arrowHead.lineTo(neck.x - side.x, neck.y - side.y)
     arrowHead.close()
     drawPath(arrowHead, color)
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawInequalityChevron(
+    mid: Offset,
+    col: Int,
+    row: Int,
+    cell: Float,
+    color: Color,
+) {
+    val alongX = col.toFloat()
+    val alongY = row.toFloat()
+    val sideX = -alongY
+    val sideY = alongX
+    val reach = cell * 0.16f
+    val wing = cell * 0.11f
+    val tip = Offset(mid.x + alongX * reach, mid.y + alongY * reach)
+    val open = Offset(mid.x - alongX * reach, mid.y - alongY * reach)
+    val width = cell * 0.05f
+    drawLine(color, Offset(open.x + sideX * wing, open.y + sideY * wing), tip, strokeWidth = width, cap = StrokeCap.Round)
+    drawLine(color, Offset(open.x - sideX * wing, open.y - sideY * wing), tip, strokeWidth = width, cap = StrokeCap.Round)
 }
 
 private fun defaultLineColor(style: String): String = when (style) {

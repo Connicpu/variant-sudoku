@@ -30,6 +30,22 @@ enum class ProgressStatus {
     Completed,
 }
 
+/**
+ * One line for the play-screen clock. Under an hour every value is `mm:ss`,
+ * so 9:59 and 10:00 are the same width. An hour or more is `h:mm:ss`.
+ */
+fun formatElapsed(millis: Long): String {
+    val total = millis.coerceAtLeast(0) / 1000
+    val seconds = (total % 60).toInt()
+    val minutes = ((total / 60) % 60).toInt()
+    val hours = total / 3600
+    return if (hours > 0) {
+        "%d:%02d:%02d".format(hours, minutes, seconds)
+    } else {
+        "%02d:%02d".format(minutes, seconds)
+    }
+}
+
 /** What the catalog list needs from a saved session: the sticky state, and the clock if one was stored. */
 data class ProgressGlance(
     val status: ProgressStatus,

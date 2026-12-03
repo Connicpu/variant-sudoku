@@ -3,6 +3,7 @@ package dev.connie.sudoku
 import dev.connie.sudoku.engine.load
 import dev.connie.sudoku.model.Fog
 import dev.connie.sudoku.progress.ProgressFiles
+import dev.connie.sudoku.progress.formatElapsed
 import dev.connie.sudoku.progress.ProgressStatus
 import dev.connie.sudoku.progress.contentHash
 import dev.connie.sudoku.progress.frozenForStorage
@@ -92,5 +93,21 @@ class ProgressTest {
         val leftPaused = pausedOnScreen.storedSession(9_000)
         assertFalse(leftPaused.timerRunning)
         assertEquals(3_000, leftPaused.elapsedMillis)
+    }
+
+    @Test
+    fun theClockStaysOneWidthUntilAnHourAndThenShowsHours() {
+        assertEquals("00:00", formatElapsed(0))
+        assertEquals("00:59", formatElapsed(59_000))
+        assertEquals("09:59", formatElapsed(9 * 60_000 + 59_000))
+        assertEquals("10:00", formatElapsed(10 * 60_000))
+        assertEquals("59:59", formatElapsed(59 * 60_000 + 59_000))
+        assertEquals(5, formatElapsed(0).length)
+        assertEquals(5, formatElapsed(10 * 60_000).length)
+        assertEquals("1:00:00", formatElapsed(3_600_000))
+        assertEquals("1:01:01", formatElapsed(3_600_000 + 61_000))
+        assertEquals("100:00:00", formatElapsed(100L * 3_600_000))
+        assertEquals(7, formatElapsed(3_600_000).length)
+        assertEquals(7, formatElapsed(9 * 3_600_000 + 59_000).length)
     }
 }

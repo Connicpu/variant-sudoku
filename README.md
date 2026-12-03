@@ -92,7 +92,7 @@ Constraint `type` values:
 | `rows`, `columns`, `boxes`, `regions` | The house rules. Irregular sudoku uses `regions` instead of `boxes`. |
 | `killer` | `cages: [{cells, sum, op, contains}]`. Digits do not repeat unless `unique` is false. `op` is `=`, `>`, `>=`, `<`, `<=`, or `!=` and compares the cage with `sum`. `contains` lists digits that must each appear at least once. A missing sum is distinctness only. |
 | `thermometer` | Bulb is the first cell. Strictly increasing, or non-decreasing when `slow` is true. |
-| `arrow` | `arrows: [{bulb, lines}]`. Shaft cells outside the bulb sum to the bulb. One bulb cell is that digit. A pill reads its cells in order as a multi-digit number, so 1 then 2 is 12, not 3. Several shafts on one arrow add together. Separate arrows on the same bulb each sum to it. |
+| `arrow` | `arrows: [{bulb, lines}]`. Shaft cells outside the bulb sum to the bulb. One bulb cell is that digit. A pill reads its cells in order as a multi-digit number, so 1 then 2 is 12, not 3. The grid draws that pill as one capsule, and the shaft leaves the capsule edge beside the first shaft cell. Several shafts on one arrow add together. Separate arrows on the same bulb each sum to it. |
 | `german-whisper`, `dutch-whisper`, `whisper` | Adjacent cells on the line differ by at least `minDifference` (5, 4, or whatever `whisper` is given). |
 | `renban` | The line is a set of consecutive digits, any order, no repeats. |
 | `zipper` | On an odd-length line, cells the same distance from the centre sum to the centre digit. On an even-length line, every equidistant pair, including the two middle cells, sums to one common total. |

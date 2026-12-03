@@ -33,8 +33,8 @@ data class CageFeature(
  * A polyline through cell centres.
  *
  * [style] is a drawing hint (`plain`, `thermometer`, `whisper`, `renban`,
- * `region-sum`, `palindrome`, `between`, `entropic`, `modular`). It does not
- * by itself enforce a rule.
+ * `region-sum`, `palindrome`, `between`, `entropic`, `modular`, `zipper`,
+ * `nabner`, `parity-line`). It does not by itself enforce a rule.
  */
 @Serializable
 @SerialName("line")

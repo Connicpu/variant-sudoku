@@ -151,6 +151,193 @@ class RenbanConstraint(
     }
 }
 
+class ZipperConstraint(
+    override val id: String,
+    private val grid: Grid,
+    lines: List<List<String>>,
+) : Constraint {
+    override val type: String = "zipper"
+    private val lines: List<List<Int>> = lines.map { it.map(grid::indexOf) }
+
+    override fun validate(board: BoardView): List<Conflict> = buildList {
+        for (line in lines) addAll(check(board, line))
+    }
+
+    override fun eliminate(state: SolveState) {
+        for (line in lines) {
+            if (line.size < 3) continue
+            repeat(grid.digits.size) {
+                val before = snapshot(state, line)
+                if (line.size % 2 == 1) filterOddZipper(state, line) else filterEvenZipper(state, line)
+                if (snapshot(state, line) == before) return@repeat
+            }
+        }
+    }
+
+    private fun check(board: BoardView, line: List<Int>): List<Conflict> {
+        if (line.size < 3) return emptyList()
+        val pairs = zipperPairs(line)
+        if (line.size % 2 == 1) {
+            val center = board.value(line[line.size / 2])
+            for ((left, right) in pairs) {
+                val a = board.value(left)
+                val b = board.value(right)
+                if (a != EMPTY && b != EMPTY && center != EMPTY && a + b != center) {
+                    return listOf(conflict(line, "Zipper pair sums to ${a + b}, not the centre $center."))
+                }
+                if (a != EMPTY && b != EMPTY && center == EMPTY && a + b !in grid.digits) {
+                    return listOf(conflict(line, "Zipper pair sums to ${a + b}, which is not a digit."))
+                }
+                if (center != EMPTY && a != EMPTY && b == EMPTY && center - a !in grid.digits) {
+                    return listOf(conflict(line, "Zipper centre $center cannot be reached from $a."))
+                }
+                if (center != EMPTY && b != EMPTY && a == EMPTY && center - b !in grid.digits) {
+                    return listOf(conflict(line, "Zipper centre $center cannot be reached from $b."))
+                }
+            }
+            return emptyList()
+        }
+        val sums = pairs.mapNotNull { (left, right) ->
+            val a = board.value(left)
+            val b = board.value(right)
+            if (a == EMPTY || b == EMPTY) null else a + b
+        }
+        if (sums.distinct().size > 1) {
+            return listOf(conflict(line, "Zipper pairs sum to ${sums.distinct().sorted().joinToString(" and ")}."))
+        }
+        return emptyList()
+    }
+
+    private fun filterOddZipper(state: SolveState, line: List<Int>) {
+        val center = line[line.size / 2]
+        val pairs = zipperPairs(line)
+        for (digit in options(state, center)) {
+            val possible = pairs.all { (left, right) ->
+                options(state, left).any { a -> options(state, right).any { b -> a + b == digit } }
+            }
+            if (!possible) state.remove(center, digit)
+        }
+        for ((left, right) in pairs) {
+            for (digit in options(state, left)) {
+                val possible = options(state, center).any { middle ->
+                    options(state, right).any { other -> digit + other == middle }
+                }
+                if (!possible) state.remove(left, digit)
+            }
+            for (digit in options(state, right)) {
+                val possible = options(state, center).any { middle ->
+                    options(state, left).any { other -> digit + other == middle }
+                }
+                if (!possible) state.remove(right, digit)
+            }
+        }
+    }
+
+    private fun filterEvenZipper(state: SolveState, line: List<Int>) {
+        val pairs = zipperPairs(line)
+        val achievable = pairs.map { (left, right) ->
+            options(state, left).flatMap { a -> options(state, right).map { b -> a + b } }.toSet()
+        }
+        if (achievable.any { it.isEmpty() }) {
+            state.wipe(line.first())
+            return
+        }
+        val common = achievable.reduce { acc, sums -> acc intersect sums }
+        if (common.isEmpty()) {
+            state.wipe(line.first())
+            return
+        }
+        for ((left, right) in pairs) {
+            for (digit in options(state, left)) {
+                if (options(state, right).none { digit + it in common }) state.remove(left, digit)
+            }
+            for (digit in options(state, right)) {
+                if (options(state, left).none { digit + it in common }) state.remove(right, digit)
+            }
+        }
+    }
+
+    private fun conflict(line: List<Int>, message: String) =
+        Conflict(id, type, grid.cellsOf(line), message)
+}
+
+class NabnerConstraint(
+    override val id: String,
+    private val grid: Grid,
+    lines: List<List<String>>,
+) : Constraint {
+    override val type: String = "nabner"
+    private val lines: List<List<Int>> = lines.map { it.map(grid::indexOf) }
+
+    override fun validate(board: BoardView): List<Conflict> = buildList {
+        for (line in lines) {
+            for (i in line.indices) {
+                val left = board.value(line[i])
+                if (left == EMPTY) continue
+                for (j in i + 1 until line.size) {
+                    val right = board.value(line[j])
+                    if (right != EMPTY && abs(left - right) == 1) {
+                        add(
+                            Conflict(
+                                id,
+                                type,
+                                setOf(grid.cellOf(line[i]), grid.cellOf(line[j])),
+                                "Nabner line holds consecutive digits $left and $right.",
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    override fun eliminate(state: SolveState) {
+        for (line in lines) {
+            val choices = line.map { options(state, it) }
+            for (i in line.indices) {
+                for (digit in choices[i]) {
+                    val blocked = line.indices.any { j ->
+                        j != i && choices[j].none { other -> abs(digit - other) != 1 }
+                    }
+                    if (blocked) state.remove(line[i], digit)
+                }
+            }
+        }
+    }
+}
+
+class ParityLineConstraint(
+    override val id: String,
+    private val grid: Grid,
+    lines: List<List<String>>,
+) : Constraint {
+    override val type: String = "parity-line"
+    private val lines: List<List<Int>> = lines.map { it.map(grid::indexOf) }
+
+    override fun validate(board: BoardView): List<Conflict> = buildList {
+        for (line in lines) {
+            for (i in 0 until line.lastIndex) {
+                val left = board.value(line[i])
+                val right = board.value(line[i + 1])
+                if (left != EMPTY && right != EMPTY && left % 2 == right % 2) {
+                    add(
+                        Conflict(
+                            id,
+                            type,
+                            setOf(grid.cellOf(line[i]), grid.cellOf(line[i + 1])),
+                            "Parity line neighbours are both ${if (left % 2 == 0) "even" else "odd"}.",
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    override fun eliminate(state: SolveState) {
+        for (line in lines) filterAdjacent(state, line) { left, right -> left % 2 != right % 2 }
+    }
+}
+
 class RegionSumConstraint(
     override val id: String,
     private val grid: Grid,
@@ -449,6 +636,13 @@ private fun Constraint.groupedWindowConflicts(
 ): List<Conflict> = rawWindowConflicts(board, lines, ok).map {
     it.copy(constraintId = id, constraintType = type)
 }
+
+private fun zipperPairs(line: List<Int>): List<Pair<Int, Int>> {
+    val half = line.size / 2
+    return (0 until half).map { index -> line[index] to line[line.lastIndex - index] }
+}
+
+private fun snapshot(state: SolveState, cells: List<Int>): List<Long> = cells.map { state.candidates[it] }
 
 private fun filterMonotone(state: SolveState, cells: List<Int>, strict: Boolean) {
     if (cells.size <= 1) return

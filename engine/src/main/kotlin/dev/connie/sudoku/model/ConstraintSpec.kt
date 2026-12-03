@@ -118,6 +118,40 @@ data class RenbanSpec(
     val lines: List<List<String>> = emptyList(),
 ) : ConstraintSpec
 
+/**
+ * Odd-length lines: each pair of cells the same distance from the centre sums to the
+ * centre digit. Even-length lines: every such pair, including the two middle cells,
+ * sums to one common total.
+ */
+@Serializable
+@SerialName("zipper")
+data class ZipperSpec(
+    override val id: String? = null,
+    val lines: List<List<String>> = emptyList(),
+) : ConstraintSpec
+
+/**
+ * No two cells on the line differ by 1. The cells do not see each other, so a digit
+ * may repeat when the rest of the puzzle allows it.
+ */
+@Serializable
+@SerialName("nabner")
+data class NabnerSpec(
+    override val id: String? = null,
+    val lines: List<List<String>> = emptyList(),
+) : ConstraintSpec
+
+/**
+ * Adjacent cells on the line alternate odd and even. This is the line, not the
+ * circled even and odd cells of [ParitySpec].
+ */
+@Serializable
+@SerialName("parity-line")
+data class ParityLineSpec(
+    override val id: String? = null,
+    val lines: List<List<String>> = emptyList(),
+) : ConstraintSpec
+
 @Serializable
 @SerialName("region-sum")
 data class RegionSumSpec(

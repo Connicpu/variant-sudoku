@@ -1225,7 +1225,14 @@ private fun PuzzleCanvas(
             selected.forEach { wash(it, SelectTint) }
             for (feature in loaded.puzzle.features) {
                 when (feature) {
-                    is LineFeature -> drawPolyline(feature.cells.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() }, cell, ::center, parseHex(feature.color ?: "#8D99AE"), feature.style == "thermometer")
+                    is LineFeature -> drawPolyline(
+                        feature.cells.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() },
+                        cell,
+                        ::center,
+                        parseHex(feature.color ?: defaultLineColor(feature.style)),
+                        bulb = feature.style == "thermometer",
+                        zipper = feature.style == "zipper",
+                    )
                     is ArrowFeature -> drawArrow(
                         feature.bulb.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() },
                         feature.lines.map { line -> line.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() } },
@@ -1509,21 +1516,48 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawArrowHead(point
     drawPath(arrowHead, color)
 }
 
+private fun defaultLineColor(style: String): String = when (style) {
+    "zipper" -> "#4A5560"
+    "nabner" -> "#B5683A"
+    "parity-line" -> "#C45B8A"
+    else -> "#8D99AE"
+}
+
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPolyline(
     indexes: List<Int>,
     cell: Float,
     center: (Int) -> Offset,
     color: Color,
     bulb: Boolean,
+    zipper: Boolean = false,
 ) {
     if (indexes.size < 2) return
     val path = Path()
-    indexes.forEachIndexed { i, index ->
-        val point = center(index)
+    val points = indexes.map(center)
+    points.forEachIndexed { i, point ->
         if (i == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
     }
-    drawPath(path, color, style = Stroke(cell * 0.16f))
-    if (bulb) drawCircle(color, cell * 0.22f, center(indexes.first()))
+    drawPath(path, color, style = Stroke(if (zipper) cell * 0.055f else cell * 0.16f, cap = StrokeCap.Round))
+    if (bulb) drawCircle(color, cell * 0.22f, points.first())
+    if (!zipper) return
+    val tooth = cell * 0.12f
+    for (i in 0 until points.lastIndex) {
+        val start = points[i]
+        val end = points[i + 1]
+        val dx = end.x - start.x
+        val dy = end.y - start.y
+        val length = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(0.001f)
+        val across = Offset(-dy / length, dx / length)
+        val mid = Offset((start.x + end.x) / 2f, (start.y + end.y) / 2f)
+        val side = if (i % 2 == 0) 1f else -1f
+        drawLine(
+            color,
+            mid,
+            Offset(mid.x + across.x * tooth * side, mid.y + across.y * tooth * side),
+            strokeWidth = cell * 0.045f,
+            cap = StrokeCap.Round,
+        )
+    }
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawShape(

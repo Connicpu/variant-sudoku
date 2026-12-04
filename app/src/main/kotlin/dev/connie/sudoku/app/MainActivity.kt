@@ -238,6 +238,7 @@ private enum class InputMode { Digit, Corner, Center, Color }
 private val PlayerColors = Readable.playerColors
 
 private const val CatalogRoute = "catalog"
+private const val SettingsRoute = "settings"
 private const val PuzzleRoute = "puzzle/{puzzleId}/{onServer}"
 
 /** False when the link is metered, missing, or the check itself is not allowed. */
@@ -320,13 +321,12 @@ private fun SudokuApp() {
                     withContext(Dispatchers.IO) { library.noteSyncComplete(current) }
                     after = reloadPlan(current)
                 }
-                shell.status = listOfNotNull(after.coverageLabel(), after.newLabel()).joinToString(" · ")
+                shell.status = null
             } catch (error: CancellationException) {
                 val current = shell.catalog
                 if (current != null) {
                     withContext(NonCancellable) { reloadPlan(current) }
                 }
-                shell.status = shell.offlinePlan?.coverageLabel()
                 throw error
             } catch (error: Exception) {
                 val current = shell.catalog
@@ -358,7 +358,7 @@ private fun SudokuApp() {
                 }
                 shell.catalog = fresh
                 val plan = reloadPlan(fresh)
-                shell.status = listOfNotNull(plan.coverageLabel(), plan.newLabel()).joinToString(" · ")
+                shell.status = null
                 if (quietAfter && !quietSuppressed && shell.autoUpdate && context.unmeteredNetwork() && plan.needsFetch && !shell.downloading) {
                     startDownload()
                 }
@@ -382,10 +382,23 @@ private fun SudokuApp() {
                     library = library,
                     progressDir = progressDir,
                     catalog = shell.catalog,
-                    status = shell.status,
                     refreshing = shell.refreshing,
                     progressRevision = shell.progressRevision,
                     onRefresh = { refreshCatalog(quietAfter = false) },
+                    newHint = shell.offlinePlan?.newLabel(),
+                    onSettings = {
+                        nav.navigate(SettingsRoute) { launchSingleTop = true }
+                    },
+                    onOpen = { row ->
+                        nav.navigate("puzzle/${row.id}/${if (row.onServer) 1 else 0}") {
+                            launchSingleTop = true
+                        }
+                    },
+                )
+            }
+            composable(SettingsRoute) {
+                SettingsScreen(
+                    status = shell.status,
                     offlinePlan = shell.offlinePlan,
                     downloading = shell.downloading,
                     downloadIndex = shell.downloadIndex,
@@ -405,14 +418,10 @@ private fun SudokuApp() {
                             withContext(Dispatchers.IO) { library.clearOfflinePuzzles() }
                             val index = shell.catalog
                             if (index != null) reloadPlan(index)
-                            shell.status = shell.offlinePlan?.coverageLabel() ?: "Offline puzzles removed."
+                            shell.status = null
                         }
                     },
-                    onOpen = { row ->
-                        nav.navigate("puzzle/${row.id}/${if (row.onServer) 1 else 0}") {
-                            launchSingleTop = true
-                        }
-                    },
+                    onBack = { nav.popBackStack() },
                 )
             }
             composable(
@@ -446,24 +455,18 @@ private fun CatalogScreen(
     library: PuzzleLibrary,
     progressDir: File,
     catalog: CatalogIndex?,
-    status: String?,
     refreshing: Boolean,
     progressRevision: Int,
     onRefresh: () -> Unit,
-    offlinePlan: CatalogSyncPlan?,
-    downloading: Boolean,
-    downloadIndex: Int,
-    downloadTotal: Int,
-    autoUpdate: Boolean,
-    onAutoUpdate: (Boolean) -> Unit,
-    onDownload: () -> Unit,
-    onCancelDownload: () -> Unit,
-    onRemoveOffline: () -> Unit,
+    newHint: String?,
+    onSettings: () -> Unit,
     onOpen: (LibraryRow) -> Unit,
 ) {
-    var confirmRemove by remember { mutableStateOf(false) }
     var tagText by rememberSaveable { mutableStateOf("") }
-    var tagsExpanded by rememberSaveable { mutableStateOf(false) }
+    var variantOpen by remember { mutableStateOf(library.filterSectionExpanded("variant")) }
+    var progressOpen by remember { mutableStateOf(library.filterSectionExpanded("progress")) }
+    var makerOpen by remember { mutableStateOf(library.filterSectionExpanded("maker")) }
+    var difficultyOpen by remember { mutableStateOf(library.filterSectionExpanded("difficulty")) }
     var difficultyFilter by rememberSaveable { mutableStateOf(-1) }
     var progressTouched by rememberSaveable { mutableStateOf(false) }
     var progressName by rememberSaveable { mutableStateOf(ProgressFilter.All.name) }
@@ -521,58 +524,33 @@ private fun CatalogScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Variant Sudoku", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = GridInk)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onRefresh) { Text("Refresh") }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Variant Sudoku",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = GridInk,
+                )
+                TextButton(
+                    onClick = onSettings,
+                    modifier = Modifier.semantics { contentDescription = "Settings" },
+                ) { Text("⚙", fontSize = 22.sp, color = GridInk) }
             }
-            OfflineCatalogBar(
-                plan = offlinePlan,
-                downloading = downloading,
-                downloadIndex = downloadIndex,
-                downloadTotal = downloadTotal,
-                autoUpdate = autoUpdate,
-                onAutoUpdate = onAutoUpdate,
-                onDownload = onDownload,
-                onCancelDownload = onCancelDownload,
-                onRemove = { confirmRemove = true },
-            )
-            status?.let { Text(it, color = GridInk, fontSize = 13.sp) }
-            if (confirmRemove) {
-                AlertDialog(
-                    onDismissRequest = { confirmRemove = false },
-                    title = { Text("Remove offline puzzles?") },
-                    text = { Text("Downloaded puzzles are deleted. Solve progress stays on this phone.") },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            confirmRemove = false
-                            onRemoveOffline()
-                        }) { Text("Remove") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { confirmRemove = false }) { Text("Cancel") }
-                    },
+            if (!newHint.isNullOrBlank()) {
+                Text(
+                    newHint,
+                    color = GridInk.copy(alpha = 0.7f),
+                    fontSize = 13.sp,
+                    modifier = Modifier.clickable(onClick = onSettings),
                 )
             }
             if (availableTags.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { tagsExpanded = !tagsExpanded },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text("Variant", color = GridInk, fontWeight = FontWeight.Medium)
-                    Text(
-                        variantSummary(tagFilter),
-                        modifier = Modifier.weight(1f),
-                        color = GridInk.copy(alpha = 0.7f),
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(if (tagsExpanded) "Hide" else "Show", color = Ink, fontSize = 13.sp)
+                FilterSection("Variant", variantSummary(tagFilter), variantOpen) {
+                    variantOpen = !variantOpen
+                    library.setFilterSectionExpanded("variant", variantOpen)
                 }
-                if (tagsExpanded) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (variantOpen) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = tagFilter.isEmpty(),
                         onClick = { tagText = "" },
@@ -591,8 +569,11 @@ private fun CatalogScreen(
                     }
                 }
             }
-            Text("Progress", color = GridInk, fontWeight = FontWeight.Medium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterSection("Progress", progressFilter.label, progressOpen) {
+                progressOpen = !progressOpen
+                library.setFilterSectionExpanded("progress", progressOpen)
+            }
+            if (progressOpen) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ProgressFilter.entries.forEach { filter ->
                     FilterChip(
                         selected = progressFilter == filter,
@@ -607,8 +588,11 @@ private fun CatalogScreen(
                 }
             }
             if (rows.any { it.origin == PuzzleOrigin.Generated }) {
-                Text("Made by", color = GridInk, fontWeight = FontWeight.Medium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterSection("Made by", originFilter.label, makerOpen) {
+                    makerOpen = !makerOpen
+                    library.setFilterSectionExpanded("maker", makerOpen)
+                }
+                if (makerOpen) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OriginFilter.entries.forEach { filter ->
                         FilterChip(
                             selected = originFilter == filter,
@@ -618,8 +602,11 @@ private fun CatalogScreen(
                     }
                 }
             }
-            Text("Difficulty", color = GridInk, fontWeight = FontWeight.Medium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterSection("Difficulty", if (difficultyFilter < 0) "Any" else "★ $difficultyFilter", difficultyOpen) {
+                difficultyOpen = !difficultyOpen
+                library.setFilterSectionExpanded("difficulty", difficultyOpen)
+            }
+            if (difficultyOpen) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = difficultyFilter < 0,
                     onClick = { difficultyFilter = -1 },
@@ -665,6 +652,89 @@ private fun CatalogScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun FilterSection(title: String, summary: String, expanded: Boolean, onToggle: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .semantics {
+                role = Role.Button
+                contentDescription = if (expanded) "Hide $title" else "Show $title"
+            }
+            .clickable(onClick = onToggle),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(if (expanded) "▾" else "▸", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(title, color = GridInk, fontWeight = FontWeight.Medium)
+        Text(
+            summary,
+            modifier = Modifier.weight(1f),
+            color = GridInk.copy(alpha = 0.7f),
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun SettingsScreen(
+    status: String?,
+    offlinePlan: CatalogSyncPlan?,
+    downloading: Boolean,
+    downloadIndex: Int,
+    downloadTotal: Int,
+    autoUpdate: Boolean,
+    onAutoUpdate: (Boolean) -> Unit,
+    onDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onRemoveOffline: () -> Unit,
+    onBack: () -> Unit,
+) {
+    var confirmRemove by remember { mutableStateOf(false) }
+    Column(modifier = Modifier.fillMaxSize().systemSafePadding()) {
+        PuzzleTopBar(title = "Settings", onBack = onBack)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            OfflineCatalogBar(
+                plan = offlinePlan,
+                downloading = downloading,
+                downloadIndex = downloadIndex,
+                downloadTotal = downloadTotal,
+                autoUpdate = autoUpdate,
+                onAutoUpdate = onAutoUpdate,
+                onDownload = onDownload,
+                onCancelDownload = onCancelDownload,
+                onRemove = { confirmRemove = true },
+            )
+            status?.let { Text(it, color = Color(0xFF9C3B2E), fontSize = 13.sp) }
+        }
+    }
+    if (confirmRemove) {
+        AlertDialog(
+            onDismissRequest = { confirmRemove = false },
+            title = { Text("Remove offline puzzles?") },
+            text = { Text("Downloaded puzzles are deleted. Solve progress stays on this phone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRemove = false
+                    onRemoveOffline()
+                }) { Text("Remove") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRemove = false }) { Text("Cancel") }
+            },
+        )
     }
 }
 

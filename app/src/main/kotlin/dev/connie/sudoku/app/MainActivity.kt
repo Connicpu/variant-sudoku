@@ -998,7 +998,7 @@ private fun PuzzleScreen(
                         onClick = {
                             if (selected.isEmpty()) return@Button
                             play = when (mode) {
-                                InputMode.Digit -> play.clearDigits(loaded, selected)
+                                InputMode.Digit -> play.clearSelection(loaded, selected)
                                 InputMode.Corner -> play.clearCornerMarks(loaded, selected)
                                 InputMode.Center -> play.clearCenterMarks(loaded, selected)
                                 InputMode.Color -> play.clearColors(loaded, selected)

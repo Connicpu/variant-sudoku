@@ -62,13 +62,29 @@ data class PlayState(
 
     /**
      * Digit mode. One selected cell places or clears [digit]. Several selected
-     * cells toggle [digit] as a corner mark, skipping givens and cells that
-     * already hold a digit, the same way corner mode does. One undo step.
+     * cells receive [digit] when no two of them share a box or irregular region.
+     * When two share a region, [digit] is toggled as a corner mark, skipping
+     * givens and cells that already hold a digit. Either edit is one undo step.
      */
     fun enterSelectionDigit(puzzle: LoadedPuzzle, indexes: Collection<Int>, digit: Int): PlayState {
         val cells = indexes.distinct()
-        val index = cells.singleOrNull() ?: return toggleMarks(puzzle, cells, digit, corner = true)
+        if (!placesFullDigits(puzzle.grid, cells)) return toggleMarks(puzzle, cells, digit, corner = true)
+        val index = cells.singleOrNull() ?: return fillDigits(puzzle, cells, digit)
         return enterDigit(puzzle, index, digit)
+    }
+
+    /**
+     * Digit-mode Clear. A selection that would place full digits has those digits
+     * and their pencil marks removed. A selection that would write corner marks
+     * has the corner marks removed and the digits left in place. One undo step.
+     */
+    fun clearSelection(puzzle: LoadedPuzzle, indexes: Collection<Int>): PlayState {
+        val cells = indexes.distinct()
+        return if (placesFullDigits(puzzle.grid, cells)) {
+            clearDigits(puzzle, cells)
+        } else {
+            clearCornerMarks(puzzle, cells)
+        }
     }
 
     fun enterDigit(puzzle: LoadedPuzzle, index: Int, digit: Int): PlayState {
@@ -260,6 +276,24 @@ data class PlayState(
 
     private fun canEdit(puzzle: LoadedPuzzle, index: Int): Boolean =
         index in values.indices && !puzzle.isGiven(index)
+
+    /**
+     * True when a digit press should fill cells rather than toggle corner marks.
+     * A single cell always fills. A larger selection fills only when no two
+     * selected cells belong to the same region. Cells in no region do not
+     * count as sharing one.
+     */
+    private fun placesFullDigits(grid: Grid, cells: List<Int>): Boolean {
+        if (cells.size <= 1) return true
+        val seen = HashSet<Int>()
+        for (index in cells) {
+            if (index !in grid.regionOf.indices) continue
+            val region = grid.regionOf[index]
+            if (region < 0) continue
+            if (!seen.add(region)) return false
+        }
+        return true
+    }
 
     private fun clearMarkLayer(puzzle: LoadedPuzzle, indexes: Collection<Int>, corner: Boolean): PlayState {
         val source = if (corner) cornerMarks else centerMarks

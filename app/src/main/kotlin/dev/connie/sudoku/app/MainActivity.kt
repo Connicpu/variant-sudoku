@@ -138,8 +138,10 @@ import dev.connie.sudoku.model.EdgeFeature
 import dev.connie.sudoku.model.HighlightFeature
 import dev.connie.sudoku.model.LabelFeature
 import dev.connie.sudoku.model.LineFeature
+import dev.connie.sudoku.model.BetweenSpec
 import dev.connie.sudoku.model.OutsideFeature
 import dev.connie.sudoku.model.ParitySpec
+import dev.connie.sudoku.model.ThermometerSpec
 import dev.connie.sudoku.model.Puzzle
 import dev.connie.sudoku.model.RawFeature
 import dev.connie.sudoku.model.ShapeFeature
@@ -1352,6 +1354,24 @@ private fun PuzzleCanvas(
             val parityCells = loaded.puzzle.constraints.filterIsInstance<ParitySpec>()
                 .flatMap { it.even + it.odd }
                 .toSet()
+            val thermoBulbs = buildSet {
+                for (spec in loaded.puzzle.constraints.filterIsInstance<ThermometerSpec>()) {
+                    for (line in spec.lines) line.firstOrNull()?.let { add(it) }
+                }
+                for (feature in loaded.puzzle.features) {
+                    if (feature is LineFeature && feature.style == "thermometer") {
+                        feature.cells.firstOrNull()?.let { add(it) }
+                    }
+                }
+            }
+            val betweenEnds = buildSet {
+                for (spec in loaded.puzzle.constraints.filterIsInstance<BetweenSpec>()) {
+                    for (line in spec.lines) {
+                        line.firstOrNull()?.let { add(it) }
+                        line.lastOrNull()?.let { add(it) }
+                    }
+                }
+            }
             fun openOf(feature: dev.connie.sudoku.model.Feature): Pair<dev.connie.sudoku.draw.OpenCircle, String>? = when (feature) {
                 is CellMarkFeature -> {
                     val mark = ParityMarks.openCircle(
@@ -1361,6 +1381,8 @@ private fun PuzzleCanvas(
                         null,
                         1,
                         parityCell = feature.cell in parityCells,
+                        thermoBulb = feature.cell in thermoBulbs,
+                        betweenEnd = feature.cell in betweenEnds,
                     )
                     mark?.let { it to feature.cell }
                 }
@@ -1375,6 +1397,8 @@ private fun PuzzleCanvas(
                         feature.cells.size,
                         parityCell = cell != null && cell in parityCells,
                         arrowBulb = arrow,
+                        thermoBulb = cell != null && cell in thermoBulbs,
+                        betweenEnd = cell != null && cell in betweenEnds,
                     )
                     if (mark != null && cell != null) mark to cell else null
                 }
@@ -1431,6 +1455,8 @@ private fun PuzzleCanvas(
                         feature.kind,
                         feature.color,
                         parityCell = feature.cell in parityCells,
+                        thermoBulb = feature.cell in thermoBulbs,
+                        betweenEnd = feature.cell in betweenEnds,
                     )
                     is ShapeFeature -> {
                         if (feature.kind == "circle" && feature.text == null && feature.cells.toSet() in arrowBulbs) {
@@ -1443,6 +1469,7 @@ private fun PuzzleCanvas(
                                 feature.fill,
                                 feature.cells.size,
                                 parityCell = cell != null && cell in parityCells,
+                                thermoBulb = cell != null && cell in thermoBulbs,
                             )
                         }
                     }
@@ -1485,7 +1512,13 @@ private fun PuzzleCanvas(
                         cageInk(feature, grid, ::ground),
                     )
                     is CellMarkFeature -> {
-                        if (ParityMarks.cellMark(feature.kind, feature.color, feature.cell in parityCells) != null ||
+                        if (ParityMarks.cellMark(
+                                feature.kind,
+                                feature.color,
+                                parityCell = feature.cell in parityCells,
+                                thermoBulb = feature.cell in thermoBulbs,
+                                betweenEnd = feature.cell in betweenEnds,
+                            ) != null ||
                             openOf(feature) != null
                         ) Unit
                         else {
@@ -1564,6 +1597,7 @@ private fun PuzzleCanvas(
                             feature.fill,
                             feature.cells.size,
                             parityCell = cellAddress != null && cellAddress in parityCells,
+                            thermoBulb = cellAddress != null && cellAddress in thermoBulbs,
                         ) != null
                         if (arrowCircle && feature.cells.size < 2) Unit
                         else if (parity || openOf(feature) != null) Unit

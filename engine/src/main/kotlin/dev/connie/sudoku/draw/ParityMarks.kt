@@ -1,9 +1,9 @@
 package dev.connie.sudoku.draw
 
 /**
- * Odd and even cells are filled grey circles and squares. A one-cell circle
- * whose fill is missing, white, or near-white is an open ring instead, unless
- * that cell belongs to a parity constraint.
+ * Odd and even cells, and thermometer bulbs, stay filled. A one-cell circle
+ * with no fill or a pure white fill is an open ring. A light grey circle is an
+ * open ring only at the end of a between line.
  */
 enum class MarkShape { Circle, Square }
 
@@ -24,19 +24,26 @@ object ParityMarks {
     /** Outline used when the source stroke is missing or too light to see. */
     const val OUTLINE = "#24312C"
 
-    fun cellMark(kind: String, color: String? = null, parityCell: Boolean = false): FilledMark? = when (kind) {
-        "circle" -> when {
-            lightFill(color) && parityCell -> FilledMark(MarkShape.Circle, GREY, CIRCLE)
-            lightFill(color) -> null
-            else -> FilledMark(MarkShape.Circle, color!!.trim(), CIRCLE)
+    fun cellMark(
+        kind: String,
+        color: String? = null,
+        parityCell: Boolean = false,
+        thermoBulb: Boolean = false,
+        betweenEnd: Boolean = false,
+    ): FilledMark? = when (kind) {
+        "circle" -> if (opens(color, parityCell, thermoBulb, betweenEnd, arrowBulb = false)) {
+            null
+        } else {
+            FilledMark(MarkShape.Circle, fill(color), CIRCLE)
         }
         "square" -> FilledMark(MarkShape.Square, fill(color), SQUARE)
         else -> null
     }
 
     /**
-     * A one-cell circle on a parity cell, with no real colour, uses the filled
-     * grey circle. A coloured circle stays with the shape painter.
+     * A one-cell circle on a parity cell or a thermometer bulb, with no real
+     * colour, uses the filled grey circle. A coloured or light-grey circle stays
+     * with the shape painter unless [openCircle] claims it.
      */
     fun shapeCircle(
         kind: String,
@@ -44,15 +51,19 @@ object ParityMarks {
         fill: String?,
         cells: Int,
         parityCell: Boolean = false,
+        thermoBulb: Boolean = false,
     ): FilledMark? {
-        if (kind != "circle" || cells != 1 || !text.isNullOrBlank()) return null
-        if (!parityCell || !lightFill(fill)) return null
+        if (!oneCellCircle(kind, text, cells)) return null
+        if (!fill.isNullOrBlank() && !fill.equals("none", ignoreCase = true) && !unpainted(fill)) return null
+        if (opens(fill, parityCell, thermoBulb, betweenEnd = false, arrowBulb = false)) return null
+        if (!parityCell && !thermoBulb) return null
         return FilledMark(MarkShape.Circle, GREY, CIRCLE)
     }
 
     /**
-     * A one-cell circle with no fill, a white fill, or a near-white fill.
-     * Parity cells and arrow bulbs are not open circles.
+     * An open ring. Pure white and no fill qualify unless the cell is parity,
+     * a thermometer bulb, or an arrow bulb. Light grey qualifies only at a
+     * between-line end, and never on a thermometer bulb.
      */
     fun openCircle(
         kind: String,
@@ -62,32 +73,66 @@ object ParityMarks {
         cells: Int,
         parityCell: Boolean = false,
         arrowBulb: Boolean = false,
+        thermoBulb: Boolean = false,
+        betweenEnd: Boolean = false,
     ): OpenCircle? {
-        if (kind != "circle" || cells != 1 || !text.isNullOrBlank()) return null
-        if (arrowBulb || parityCell || !lightFill(fill)) return null
-        val outline = if (!stroke.isNullOrBlank() && !lightFill(stroke)) stroke.trim() else OUTLINE
+        if (!oneCellCircle(kind, text, cells)) return null
+        if (!opens(fill, parityCell, thermoBulb, betweenEnd, arrowBulb)) return null
+        val outline = if (!stroke.isNullOrBlank() && !lightGrey(stroke) && !pureWhiteOrNone(stroke)) {
+            stroke.trim()
+        } else {
+            OUTLINE
+        }
         return OpenCircle(outline, OPEN)
     }
 
-    /**
-     * Missing, transparent, white, or a near-white grey such as `#CFCFCF`.
-     * A four-digit value is SudokuPad `#RGBA`. A tinted fill, even a pale one, is not light.
-     */
-    fun lightFill(hex: String?): Boolean {
-        if (hex.isNullOrBlank() || hex.equals("none", ignoreCase = true)) return true
+    private fun oneCellCircle(kind: String, text: String?, cells: Int): Boolean =
+        kind == "circle" && cells == 1 && text.isNullOrBlank()
+
+    private fun opens(
+        fill: String?,
+        parityCell: Boolean,
+        thermoBulb: Boolean,
+        betweenEnd: Boolean,
+        arrowBulb: Boolean,
+    ): Boolean {
+        if (arrowBulb || parityCell || thermoBulb) return false
+        if (pureWhiteOrNone(fill)) return true
+        return lightGrey(fill) && betweenEnd
+    }
+
+    /** No colour, a transparent colour, or `#FFF` / `#FFFFFF`. */
+    fun pureWhiteOrNone(hex: String?): Boolean {
+        val color = channels(hex) ?: return true
+        if (color.alpha < 24) return true
+        return color.red >= 250 && color.green >= 250 && color.blue >= 250
+    }
+
+    /** A neutral light grey such as `#CFCFCF`, `#CCCCCC`, or SudokuPad `#cccf`. Not white. */
+    fun lightGrey(hex: String?): Boolean {
+        val color = channels(hex) ?: return false
+        if (color.alpha < 24) return false
+        if (color.red >= 250 && color.green >= 250 && color.blue >= 250) return false
+        val minChannel = minOf(color.red, color.green, color.blue)
+        val maxChannel = maxOf(color.red, color.green, color.blue)
+        return minChannel >= 200 && maxChannel - minChannel <= 24
+    }
+
+    private data class Channels(val red: Int, val green: Int, val blue: Int, val alpha: Int)
+
+    /** A four-digit value is SudokuPad `#RGBA`. Eight digits are `#AARRGGBB`. */
+    private fun channels(hex: String?): Channels? {
+        if (hex.isNullOrBlank() || hex.equals("none", ignoreCase = true)) return null
         val body = hex.trim().removePrefix("#")
         val (rgb, alpha) = when (body.length) {
             3 -> body.flatMap { listOf(it, it) }.joinToString("") to 255
             4 -> body.take(3).flatMap { listOf(it, it) }.joinToString("") to nibble(body[3])
             6 -> body to 255
             8 -> body.substring(2) to (body.substring(0, 2).toIntOrNull(16) ?: 255)
-            else -> return true
+            else -> return Channels(0, 0, 0, 255)
         }
-        if (alpha < 24) return true
         val color = Srgb.parse("#$rgb")
-        val minChannel = minOf(color.red, color.green, color.blue)
-        val maxChannel = maxOf(color.red, color.green, color.blue)
-        return minChannel >= 200 && maxChannel - minChannel <= 24
+        return Channels(color.red, color.green, color.blue, alpha)
     }
 
     private fun nibble(char: Char): Int = char.toString().repeat(2).toIntOrNull(16) ?: 255

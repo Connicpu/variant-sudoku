@@ -138,7 +138,10 @@ import dev.connie.sudoku.model.EdgeFeature
 import dev.connie.sudoku.model.HighlightFeature
 import dev.connie.sudoku.model.LabelFeature
 import dev.connie.sudoku.model.LineFeature
+import dev.connie.sudoku.model.BetweenSpec
 import dev.connie.sudoku.model.OutsideFeature
+import dev.connie.sudoku.model.ParitySpec
+import dev.connie.sudoku.model.ThermometerSpec
 import dev.connie.sudoku.model.Puzzle
 import dev.connie.sudoku.model.RawFeature
 import dev.connie.sudoku.model.ShapeFeature
@@ -1348,6 +1351,59 @@ private fun PuzzleCanvas(
             }.toSet()
             val hasFog = loaded.puzzle.fog != null
             val arrowBulbs = loaded.puzzle.features.filterIsInstance<ArrowFeature>().map { it.bulb.toSet() }
+            val parityCells = loaded.puzzle.constraints.filterIsInstance<ParitySpec>()
+                .flatMap { it.even + it.odd }
+                .toSet()
+            val thermoBulbs = buildSet {
+                for (spec in loaded.puzzle.constraints.filterIsInstance<ThermometerSpec>()) {
+                    for (line in spec.lines) line.firstOrNull()?.let { add(it) }
+                }
+                for (feature in loaded.puzzle.features) {
+                    if (feature is LineFeature && feature.style == "thermometer") {
+                        feature.cells.firstOrNull()?.let { add(it) }
+                    }
+                }
+            }
+            val betweenEnds = buildSet {
+                for (spec in loaded.puzzle.constraints.filterIsInstance<BetweenSpec>()) {
+                    for (line in spec.lines) {
+                        line.firstOrNull()?.let { add(it) }
+                        line.lastOrNull()?.let { add(it) }
+                    }
+                }
+            }
+            fun openOf(feature: dev.connie.sudoku.model.Feature): Pair<dev.connie.sudoku.draw.OpenCircle, String>? = when (feature) {
+                is CellMarkFeature -> {
+                    val mark = ParityMarks.openCircle(
+                        feature.kind,
+                        null,
+                        feature.color,
+                        null,
+                        1,
+                        parityCell = feature.cell in parityCells,
+                        thermoBulb = feature.cell in thermoBulbs,
+                        betweenEnd = feature.cell in betweenEnds,
+                    )
+                    mark?.let { it to feature.cell }
+                }
+                is ShapeFeature -> {
+                    val arrow = feature.kind == "circle" && feature.text == null && feature.cells.toSet() in arrowBulbs
+                    val cell = feature.cells.singleOrNull()
+                    val mark = ParityMarks.openCircle(
+                        feature.kind,
+                        feature.text,
+                        feature.fill,
+                        feature.stroke,
+                        feature.cells.size,
+                        parityCell = cell != null && cell in parityCells,
+                        arrowBulb = arrow,
+                        thermoBulb = cell != null && cell in thermoBulbs,
+                        betweenEnd = cell != null && cell in betweenEnds,
+                    )
+                    if (mark != null && cell != null) mark to cell else null
+                }
+                else -> null
+            }
             fun shapePill(bulb: List<String>): Boolean {
                 val cells = bulb.toSet()
                 return cells.size > 1 && loaded.puzzle.features.any { feature ->
@@ -1395,12 +1451,26 @@ private fun PuzzleCanvas(
             selected.forEach { wash(it, SelectTint) }
             for (feature in loaded.puzzle.features) {
                 val mark = when (feature) {
-                    is CellMarkFeature -> ParityMarks.cellMark(feature.kind, feature.color)
+                    is CellMarkFeature -> ParityMarks.cellMark(
+                        feature.kind,
+                        feature.color,
+                        parityCell = feature.cell in parityCells,
+                        thermoBulb = feature.cell in thermoBulbs,
+                        betweenEnd = feature.cell in betweenEnds,
+                    )
                     is ShapeFeature -> {
                         if (feature.kind == "circle" && feature.text == null && feature.cells.toSet() in arrowBulbs) {
                             null
                         } else {
-                            ParityMarks.shapeCircle(feature.kind, feature.text, feature.fill, feature.cells.size)
+                            val cell = feature.cells.singleOrNull()
+                            ParityMarks.shapeCircle(
+                                feature.kind,
+                                feature.text,
+                                feature.fill,
+                                feature.cells.size,
+                                parityCell = cell != null && cell in parityCells,
+                                thermoBulb = cell != null && cell in thermoBulbs,
+                            )
                         }
                     }
                     else -> null
@@ -1442,7 +1512,15 @@ private fun PuzzleCanvas(
                         cageInk(feature, grid, ::ground),
                     )
                     is CellMarkFeature -> {
-                        if (ParityMarks.cellMark(feature.kind, feature.color) != null) Unit
+                        if (ParityMarks.cellMark(
+                                feature.kind,
+                                feature.color,
+                                parityCell = feature.cell in parityCells,
+                                thermoBulb = feature.cell in thermoBulbs,
+                                betweenEnd = feature.cell in betweenEnds,
+                            ) != null ||
+                            openOf(feature) != null
+                        ) Unit
                         else {
                             val index = runCatching { grid.indexOf(feature.cell) }.getOrNull()
                             if (index != null) {
@@ -1512,12 +1590,17 @@ private fun PuzzleCanvas(
                         val arrowCircle = feature.kind == "circle" &&
                             feature.text == null &&
                             feature.cells.toSet() in arrowBulbs
-                        val parity = feature.kind == "circle" &&
-                            feature.text == null &&
-                            !arrowCircle &&
-                            ParityMarks.shapeCircle(feature.kind, feature.text, feature.fill, feature.cells.size) != null
+                        val cellAddress = feature.cells.singleOrNull()
+                        val parity = ParityMarks.shapeCircle(
+                            feature.kind,
+                            feature.text,
+                            feature.fill,
+                            feature.cells.size,
+                            parityCell = cellAddress != null && cellAddress in parityCells,
+                            thermoBulb = cellAddress != null && cellAddress in thermoBulbs,
+                        ) != null
                         if (arrowCircle && feature.cells.size < 2) Unit
-                        else if (parity) Unit
+                        else if (parity || openOf(feature) != null) Unit
                         else drawShape(grid, feature, cell, origin)
                     }
                     is LabelFeature -> feature.cell?.let { address ->
@@ -1530,6 +1613,12 @@ private fun PuzzleCanvas(
                     }
                     else -> Unit
                 }
+            }
+            for (feature in loaded.puzzle.features) {
+                val open = openOf(feature) ?: continue
+                val index = runCatching { grid.indexOf(open.second) }.getOrNull() ?: continue
+                if (!visible(index)) continue
+                drawOpenCircle(center(index), cell, open.first)
             }
             }
 
@@ -2049,6 +2138,12 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCenterLine(
 private fun baseline(paint: Paint, centerY: Float): Float {
     val metrics = paint.fontMetrics
     return centerY - (metrics.ascent + metrics.descent) / 2f
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawOpenCircle(at: Offset, cell: Float, mark: dev.connie.sudoku.draw.OpenCircle) {
+    val radius = cell * mark.diameter / 2f
+    drawCircle(Paper, radius, at)
+    drawCircle(parseHex(mark.outline), radius, at, style = Stroke((cell * 0.045f).coerceAtLeast(1.6f)))
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFilledMark(mark: FilledMark, at: Offset, cell: Float) {

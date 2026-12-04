@@ -118,10 +118,12 @@ class LoadedPuzzle(val puzzle: Puzzle) {
     }
 
     /**
-     * Center-mark digits each cell cannot still be, because a cell that sees it
-     * already holds that digit. The result depends only on placed digits, so a
-     * mark written after the digit was entered is still listed. One pass over
-     * the placed cells reuses the cached [seenCells] sets.
+     * Pencil digits each cell cannot still be, because a cell that sees it
+     * already holds that digit. Corner marks and centre marks both use this.
+     * The result depends only on placed digits, so a mark written after the
+     * digit was entered is still listed. One pass over the placed cells reuses
+     * the cached [seenCells] sets, which follow every rule that makes cells see
+     * each other.
      */
     fun ruledOutCenterDigits(values: List<Int>): List<Set<Int>> {
         val ruled = Array(grid.cellCount) { HashSet<Int>() }
@@ -176,3 +178,7 @@ class LoadedPuzzle(val puzzle: Puzzle) {
 }
 
 fun Puzzle.load(): LoadedPuzzle = LoadedPuzzle(this)
+
+/** Pencil digits, corner or centre, that should be drawn in the conflict colour. */
+fun conflictingPencilDigits(marks: Collection<Int>, ruledOut: Set<Int>): Set<Int> =
+    marks.filterTo(linkedSetOf()) { it in ruledOut }

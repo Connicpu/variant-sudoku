@@ -132,6 +132,7 @@ import dev.connie.sudoku.draw.Srgb
 import dev.connie.sudoku.draw.arrowHeadVisible
 import dev.connie.sudoku.draw.layoutCenterMarks
 import dev.connie.sudoku.engine.LoadedPuzzle
+import dev.connie.sudoku.engine.conflictingPencilDigits
 import dev.connie.sudoku.grid.FogCover
 import dev.connie.sudoku.engine.load
 import dev.connie.sudoku.model.ArrowFeature
@@ -2323,7 +2324,9 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMarks(
     }
     if (corners.isNotEmpty()) {
         paint.textSize = cell * CORNER_MARK_RATIO
+        val conflicted = conflictingPencilDigits(corners, ruledCenterDigits)
         placeCornerMarks(corners, avoidCage).forEach { placed ->
+            paint.color = if (placed.digit in conflicted) conflictInk else ink
             val x = topLeft.x + cell * placed.slot.x
             val y = topLeft.y + cell * placed.slot.y
             drawContext.canvas.nativeCanvas.drawText(placed.digit.toString(), x, baseline(paint, y), paint)

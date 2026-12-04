@@ -239,12 +239,15 @@ private val PlayerColors = Readable.playerColors
 private const val CatalogRoute = "catalog"
 private const val PuzzleRoute = "puzzle/{puzzleId}/{onServer}"
 
-private fun Context.unmeteredNetwork(): Boolean {
-    val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+/** False when the link is metered, missing, or the check itself is not allowed. */
+private fun Context.unmeteredNetwork(): Boolean = try {
+    val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
     val network = manager.activeNetwork ?: return false
     val capabilities = manager.getNetworkCapabilities(network) ?: return false
-    return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
         capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+} catch (_: Exception) {
+    false
 }
 
 /** Status bar, navigation bar, and cutout. Applied on the list, the puzzle, and the loading screen. */
@@ -338,21 +341,25 @@ private fun SudokuApp() {
         scope.launch {
             shell.refreshing = true
             try {
-                val fresh = withContext(Dispatchers.IO) { library.refreshIndex() }
+                val fresh = try {
+                    withContext(Dispatchers.IO) { library.refreshIndex() }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    val saved = shell.catalog
+                    if (saved != null) {
+                        val plan = reloadPlan(saved)
+                        shell.status = listOfNotNull("Offline. Showing the saved catalog.", plan.coverageLabel()).joinToString(" ")
+                    } else {
+                        shell.status = error.message ?: "Could not refresh the catalog."
+                    }
+                    return@launch
+                }
                 shell.catalog = fresh
                 val plan = reloadPlan(fresh)
                 shell.status = listOfNotNull(plan.coverageLabel(), plan.newLabel()).joinToString(" · ")
-                val unmetered = withContext(Dispatchers.IO) { context.unmeteredNetwork() }
-                if (quietAfter && !quietSuppressed && shell.autoUpdate && unmetered && plan.needsFetch && !shell.downloading) {
+                if (quietAfter && !quietSuppressed && shell.autoUpdate && context.unmeteredNetwork() && plan.needsFetch && !shell.downloading) {
                     startDownload()
-                }
-            } catch (error: Exception) {
-                val saved = shell.catalog
-                if (saved != null) {
-                    val plan = reloadPlan(saved)
-                    shell.status = listOfNotNull("Offline. Showing the saved catalog.", plan.coverageLabel()).joinToString(" ")
-                } else {
-                    shell.status = error.message ?: "Could not refresh the catalog."
                 }
             } finally {
                 shell.refreshing = false

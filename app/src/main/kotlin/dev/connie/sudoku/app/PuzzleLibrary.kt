@@ -56,6 +56,13 @@ class PuzzleLibrary(context: Context) {
         prefs.edit().putBoolean(KEY_AUTO_UPDATE, enabled).apply()
     }
 
+    /** A filter section on the puzzle list. Missing means collapsed. */
+    fun filterSectionExpanded(name: String): Boolean = prefs.getBoolean(filterKey(name), false)
+
+    fun setFilterSectionExpanded(name: String, expanded: Boolean) {
+        prefs.edit().putBoolean(filterKey(name), expanded).apply()
+    }
+
     fun baseUrl(): String = DEFAULT_CATALOG_BASE_URL
 
     fun cachedIndex(): CatalogIndex? {
@@ -106,7 +113,16 @@ class PuzzleLibrary(context: Context) {
         val mirror = readMirror()
         val listed = index.puzzles.map { it.id }.toSet()
         val extra = ProgressFiles.ids(progressDir).filter { isCatalogId(it) && it !in listed }.toSet()
-        val plan = planCatalogSync(index.puzzles, mirror.syncedIds.toSet(), present, mirror.bodies, extra)
+        val bundled = SamplePuzzles.all.map { it.id }.toSet()
+        val plan = planCatalogSync(
+            index.puzzles,
+            mirror.syncedIds.toSet(),
+            present,
+            mirror.bodies,
+            extra,
+            bundledIds = bundled,
+            unavailableIds = mirror.unavailable.toSet(),
+        )
         if (plan.bodies != mirror.bodies) writeMirror(mirror.copy(bodies = plan.bodies))
         return plan
     }
@@ -118,9 +134,22 @@ class PuzzleLibrary(context: Context) {
         storeBody(entry.id, body, entry.updatedAt)
     }
 
+    /**
+     * Fetches a saved session that the index does not list. A 404 means the
+     * server has no such puzzle, which is remembered so later syncs skip it.
+     */
     fun downloadExtra(id: String) {
         if (!isCatalogId(id)) return
-        val body = httpGet(catalogPuzzleUrl(baseUrl(), id))
+        if (SamplePuzzles.all.any { it.id == id }) return
+        val body = try {
+            httpGet(catalogPuzzleUrl(baseUrl(), id))
+        } catch (error: HttpStatus) {
+            if (error.code == 404) {
+                rememberUnavailable(id)
+                return
+            }
+            throw error
+        }
         val puzzle = PuzzleJson.decode(body)
         if (puzzle.id != id) error("Server puzzle id is '${puzzle.id}', expected '$id'.")
         storeBody(id, body, "")
@@ -162,7 +191,18 @@ class PuzzleLibrary(context: Context) {
         puzzles.mkdirs()
         File(puzzles, "$id.json").writeText(body)
         val mirror = readMirror()
-        writeMirror(mirror.copy(bodies = mirror.bodies + (id to updatedAt)))
+        writeMirror(
+            mirror.copy(
+                bodies = mirror.bodies + (id to updatedAt),
+                unavailable = mirror.unavailable.filter { it != id },
+            ),
+        )
+    }
+
+    private fun rememberUnavailable(id: String) {
+        val mirror = readMirror()
+        if (id in mirror.unavailable) return
+        writeMirror(mirror.copy(unavailable = mirror.unavailable + id))
     }
 
     private fun readMirror(): CatalogMirror {
@@ -189,7 +229,7 @@ class PuzzleLibrary(context: Context) {
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) error("HTTP $code from $url")
+            if (code !in 200..299) throw HttpStatus(code, url)
             return body
         } finally {
             connection.disconnect()
@@ -201,14 +241,20 @@ class PuzzleLibrary(context: Context) {
         private const val KEY_BASE = "base_url"
         private const val KEY_DESCRIPTION = "description_expanded"
         private const val KEY_AUTO_UPDATE = "offline_auto_update"
+
+        private fun filterKey(name: String) = "filter_open_$name"
     }
 }
+
+private class HttpStatus(val code: Int, url: String) : Exception("HTTP $code from $url")
 
 /** Stamps for puzzle files already stored, and the index ids last fully downloaded. */
 @kotlinx.serialization.Serializable
 data class CatalogMirror(
     val bodies: Map<String, String> = emptyMap(),
     val syncedIds: List<String> = emptyList(),
+    /** Unlisted session ids the server answered 404 for. */
+    val unavailable: List<String> = emptyList(),
 )
 
 fun libraryRows(index: CatalogIndex?, cachedIds: Set<String>): List<LibraryRow> {

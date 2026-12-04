@@ -44,8 +44,9 @@ data class CatalogSyncPlan(
  *
  * [syncedIds] is the index the phone last finished downloading. [bodies] maps a
  * stored puzzle id to the `updatedAt` it was saved with. A file whose stamp
- * differs from the index is fetched again. [extraIds] are added only when they
- * are real catalog ids and are not already listed or stored.
+ * differs from the index is fetched again. [extraIds] are saved sessions that
+ * are not listed. Bundled sample ids and ids already known to be missing on
+ * the server are left out, so they are not requested again.
  */
 fun planCatalogSync(
     remote: List<CatalogEntry>,
@@ -53,14 +54,19 @@ fun planCatalogSync(
     presentIds: Set<String>,
     bodies: Map<String, String>,
     extraIds: Set<String> = emptySet(),
+    bundledIds: Set<String> = emptySet(),
+    unavailableIds: Set<String> = emptySet(),
 ): CatalogSyncPlan {
     val listed = remote.groupBy { it.id }.map { (_, copies) -> copies.last() }
     val listedIds = listed.map { it.id }.toSet()
     val recorded = bodies.filterKeys { it in presentIds }.toMutableMap()
     for (entry in listed) {
+        if (entry.id in bundledIds) continue
         if (entry.id in presentIds && entry.id !in recorded) recorded[entry.id] = entry.updatedAt
     }
-    val pending = listed.filter { entry -> !bodyMatches(recorded[entry.id], entry.updatedAt) || entry.id !in presentIds }
+    val pending = listed.filter { entry ->
+        entry.id !in bundledIds && (entry.id !in presentIds || !bodyMatches(recorded[entry.id], entry.updatedAt))
+    }
     val downloaded = listed.size - pending.size
     val baseline = when {
         syncedIds.isNotEmpty() -> syncedIds
@@ -69,7 +75,13 @@ fun planCatalogSync(
     }
     val newIds = if (baseline.isEmpty()) emptyList() else listed.map { it.id }.filter { it !in baseline }
     val extras = extraIds
-        .filter { isCatalogId(it) && it !in listedIds && it !in presentIds }
+        .filter {
+            isCatalogId(it) &&
+                it !in listedIds &&
+                it !in presentIds &&
+                it !in bundledIds &&
+                it !in unavailableIds
+        }
         .distinct()
     return CatalogSyncPlan(
         total = listed.size,

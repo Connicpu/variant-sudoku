@@ -73,6 +73,36 @@ class CatalogSyncTest {
     }
 
     @Test
+    fun bundledSamplesAndMissingSessionsAreNotRequested() {
+        val listed = planCatalogSync(
+            remote = listOf(entry("listed"), entry("classic-4")),
+            syncedIds = setOf("listed", "classic-4"),
+            presentIds = setOf("listed"),
+            bodies = mapOf("listed" to ""),
+            extraIds = setOf("classic-4", "gone-session"),
+            bundledIds = setOf("classic-4"),
+            unavailableIds = setOf("gone-session"),
+        )
+        assertTrue(listed.extraIds.isEmpty())
+        assertTrue(listed.pending.isEmpty())
+        assertEquals("Downloaded", listed.coverageLabel())
+        assertEquals(false, listed.needsFetch)
+
+        val onlyExtra = planCatalogSync(
+            remote = listOf(entry("listed")),
+            syncedIds = setOf("listed"),
+            presentIds = setOf("listed"),
+            bodies = mapOf("listed" to ""),
+            extraIds = setOf("classic-4", "gone-session"),
+            bundledIds = setOf("classic-4", "classic-9"),
+            unavailableIds = setOf("gone-session"),
+        )
+        assertTrue(onlyExtra.extraIds.isEmpty())
+        assertEquals("Downloaded", onlyExtra.coverageLabel())
+        assertEquals(false, onlyExtra.needsFetch)
+    }
+
+    @Test
     fun aFileWithNoStampCountsAsTheCurrentIndexCopy() {
         val plan = planCatalogSync(
             remote = listOf(entry("a", "9")),

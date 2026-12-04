@@ -2,11 +2,14 @@ package dev.connie.sudoku.app
 
 import dev.connie.sudoku.catalog.OriginFilter
 import dev.connie.sudoku.catalog.PuzzleOrigin
+import android.content.Context
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.SystemClock
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -57,8 +60,10 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
@@ -163,10 +168,15 @@ import dev.connie.sudoku.state.selectionAfterDoubleTap
 import dev.connie.sudoku.rules.activeRules
 import dev.connie.sudoku.state.selectionAfterStationaryLongPress
 import dev.connie.sudoku.state.selectionAtLongPressThreshold
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import dev.connie.sudoku.catalog.CatalogSyncPlan
 import java.io.File
 import kotlin.random.Random
 
@@ -229,6 +239,17 @@ private val PlayerColors = Readable.playerColors
 private const val CatalogRoute = "catalog"
 private const val PuzzleRoute = "puzzle/{puzzleId}/{onServer}"
 
+/** False when the link is metered, missing, or the check itself is not allowed. */
+private fun Context.unmeteredNetwork(): Boolean = try {
+    val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+    val network = manager.activeNetwork ?: return false
+    val capabilities = manager.getNetworkCapabilities(network) ?: return false
+    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+} catch (_: Exception) {
+    false
+}
+
 /** Status bar, navigation bar, and cutout. Applied on the list, the puzzle, and the loading screen. */
 @Composable
 private fun Modifier.systemSafePadding(): Modifier =
@@ -248,6 +269,11 @@ private class ShellState(catalog: CatalogIndex?) {
     var status by mutableStateOf<String?>(null)
     var refreshing by mutableStateOf(false)
     var progressRevision by mutableIntStateOf(0)
+    var offlinePlan by mutableStateOf<CatalogSyncPlan?>(null)
+    var downloading by mutableStateOf(false)
+    var downloadIndex by mutableIntStateOf(0)
+    var downloadTotal by mutableIntStateOf(0)
+    var autoUpdate by mutableStateOf(true)
 }
 
 @Composable
@@ -257,17 +283,84 @@ private fun SudokuApp() {
     val scope = rememberCoroutineScope()
     val progressDir = remember { File(context.filesDir, "progress") }
     val nav = rememberNavController()
-    val shell = remember { ShellState(library.cachedIndex()) }
+    val shell = remember {
+        ShellState(library.cachedIndex()).also { it.autoUpdate = library.autoUpdateEnabled() }
+    }
+    var downloadJob by remember { mutableStateOf<Job?>(null) }
+    var quietSuppressed by remember { mutableStateOf(false) }
 
-    fun refreshCatalog() {
+    suspend fun reloadPlan(index: CatalogIndex): CatalogSyncPlan {
+        val plan = withContext(Dispatchers.IO) { library.syncPlan(index, progressDir) }
+        shell.offlinePlan = plan
+        return plan
+    }
+
+    fun startDownload() {
+        if (shell.downloading) return
+        val index = shell.catalog ?: return
+        shell.downloading = true
+        downloadJob = scope.launch {
+            try {
+                val plan = reloadPlan(index)
+                shell.downloadTotal = plan.total
+                shell.downloadIndex = plan.downloaded
+                for (entry in plan.pending) {
+                    ensureActive()
+                    withContext(Dispatchers.IO) { library.downloadEntry(entry) }
+                    shell.downloadIndex += 1
+                }
+                for (id in plan.extraIds) {
+                    ensureActive()
+                    withContext(Dispatchers.IO) { library.downloadExtra(id) }
+                }
+                val current = shell.catalog ?: index
+                var after = reloadPlan(current)
+                if (!after.needsFetch) {
+                    withContext(Dispatchers.IO) { library.noteSyncComplete(current) }
+                    after = reloadPlan(current)
+                }
+                shell.status = listOfNotNull(after.coverageLabel(), after.newLabel()).joinToString(" · ")
+            } catch (error: CancellationException) {
+                val current = shell.catalog
+                if (current != null) {
+                    withContext(NonCancellable) { reloadPlan(current) }
+                }
+                shell.status = shell.offlinePlan?.coverageLabel()
+                throw error
+            } catch (error: Exception) {
+                val current = shell.catalog
+                if (current != null) reloadPlan(current)
+                shell.status = error.message ?: "Could not download the catalog."
+            } finally {
+                shell.downloading = false
+            }
+        }
+    }
+
+    fun refreshCatalog(quietAfter: Boolean) {
         scope.launch {
             shell.refreshing = true
             try {
-                val fresh = withContext(Dispatchers.IO) { library.refreshIndex() }
+                val fresh = try {
+                    withContext(Dispatchers.IO) { library.refreshIndex() }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    val saved = shell.catalog
+                    if (saved != null) {
+                        val plan = reloadPlan(saved)
+                        shell.status = listOfNotNull("Offline. Showing the saved catalog.", plan.coverageLabel()).joinToString(" ")
+                    } else {
+                        shell.status = error.message ?: "Could not refresh the catalog."
+                    }
+                    return@launch
+                }
                 shell.catalog = fresh
-                shell.status = "Catalog has ${fresh.puzzles.size} puzzle${if (fresh.puzzles.size == 1) "" else "s"}."
-            } catch (error: Exception) {
-                shell.status = error.message ?: "Could not refresh the catalog."
+                val plan = reloadPlan(fresh)
+                shell.status = listOfNotNull(plan.coverageLabel(), plan.newLabel()).joinToString(" · ")
+                if (quietAfter && !quietSuppressed && shell.autoUpdate && context.unmeteredNetwork() && plan.needsFetch && !shell.downloading) {
+                    startDownload()
+                }
             } finally {
                 shell.refreshing = false
             }
@@ -275,7 +368,9 @@ private fun SudokuApp() {
     }
 
     LaunchedEffect(Unit) {
-        refreshCatalog()
+        val cached = shell.catalog
+        if (cached != null) reloadPlan(cached)
+        refreshCatalog(quietAfter = true)
     }
 
     // Built once. A new graph on a later composition clears the back stack.
@@ -289,7 +384,29 @@ private fun SudokuApp() {
                     status = shell.status,
                     refreshing = shell.refreshing,
                     progressRevision = shell.progressRevision,
-                    onRefresh = { refreshCatalog() },
+                    onRefresh = { refreshCatalog(quietAfter = false) },
+                    offlinePlan = shell.offlinePlan,
+                    downloading = shell.downloading,
+                    downloadIndex = shell.downloadIndex,
+                    downloadTotal = shell.downloadTotal,
+                    autoUpdate = shell.autoUpdate,
+                    onAutoUpdate = { enabled ->
+                        shell.autoUpdate = enabled
+                        library.setAutoUpdateEnabled(enabled)
+                    },
+                    onDownload = { startDownload() },
+                    onCancelDownload = {
+                        quietSuppressed = true
+                        downloadJob?.cancel()
+                    },
+                    onRemoveOffline = {
+                        scope.launch {
+                            withContext(Dispatchers.IO) { library.clearOfflinePuzzles() }
+                            val index = shell.catalog
+                            if (index != null) reloadPlan(index)
+                            shell.status = shell.offlinePlan?.coverageLabel() ?: "Offline puzzles removed."
+                        }
+                    },
                     onOpen = { row ->
                         nav.navigate("puzzle/${row.id}/${if (row.onServer) 1 else 0}") {
                             launchSingleTop = true
@@ -332,8 +449,18 @@ private fun CatalogScreen(
     refreshing: Boolean,
     progressRevision: Int,
     onRefresh: () -> Unit,
+    offlinePlan: CatalogSyncPlan?,
+    downloading: Boolean,
+    downloadIndex: Int,
+    downloadTotal: Int,
+    autoUpdate: Boolean,
+    onAutoUpdate: (Boolean) -> Unit,
+    onDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onRemoveOffline: () -> Unit,
     onOpen: (LibraryRow) -> Unit,
 ) {
+    var confirmRemove by remember { mutableStateOf(false) }
     var tagText by rememberSaveable { mutableStateOf("") }
     var tagsExpanded by rememberSaveable { mutableStateOf(false) }
     var difficultyFilter by rememberSaveable { mutableStateOf(-1) }
@@ -397,7 +524,34 @@ private fun CatalogScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onRefresh) { Text("Refresh") }
             }
+            OfflineCatalogBar(
+                plan = offlinePlan,
+                downloading = downloading,
+                downloadIndex = downloadIndex,
+                downloadTotal = downloadTotal,
+                autoUpdate = autoUpdate,
+                onAutoUpdate = onAutoUpdate,
+                onDownload = onDownload,
+                onCancelDownload = onCancelDownload,
+                onRemove = { confirmRemove = true },
+            )
             status?.let { Text(it, color = GridInk, fontSize = 13.sp) }
+            if (confirmRemove) {
+                AlertDialog(
+                    onDismissRequest = { confirmRemove = false },
+                    title = { Text("Remove offline puzzles?") },
+                    text = { Text("Downloaded puzzles are deleted. Solve progress stays on this phone.") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            confirmRemove = false
+                            onRemoveOffline()
+                        }) { Text("Remove") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmRemove = false }) { Text("Cancel") }
+                    },
+                )
+            }
             if (availableTags.isNotEmpty()) {
                 Row(
                     modifier = Modifier
@@ -509,6 +663,64 @@ private fun CatalogScreen(
                     onOpen = { onOpen(row) },
                 )
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OfflineCatalogBar(
+    plan: CatalogSyncPlan?,
+    downloading: Boolean,
+    downloadIndex: Int,
+    downloadTotal: Int,
+    autoUpdate: Boolean,
+    onAutoUpdate: (Boolean) -> Unit,
+    onDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Offline", color = GridInk, fontWeight = FontWeight.Medium)
+        val label = if (downloading && downloadTotal > 0) {
+            "Downloading $downloadIndex of $downloadTotal"
+        } else {
+            plan?.coverageLabel() ?: "Nothing downloaded yet"
+        }
+        val news = if (downloading) null else plan?.newLabel()
+        Text(
+            listOfNotNull(label, news).joinToString(" · "),
+            color = GridInk,
+            fontSize = 13.sp,
+        )
+        if (downloading && downloadTotal > 0) {
+            LinearProgressIndicator(
+                progress = { (downloadIndex.toFloat() / downloadTotal.toFloat()).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth(),
+                color = Ink,
+                trackColor = ProgressNeutralWash,
+            )
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (downloading) {
+                TextButton(onClick = onCancelDownload) { Text("Cancel") }
+            } else {
+                plan?.actionLabel()?.let { action ->
+                    Button(onClick = onDownload, enabled = plan.needsFetch) { Text(action) }
+                }
+                if (plan != null && plan.downloaded > 0) {
+                    TextButton(onClick = onRemove) { Text("Remove offline data") }
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "Update new puzzles on unmetered connections",
+                modifier = Modifier.weight(1f),
+                color = GridInk,
+                fontSize = 13.sp,
+            )
+            Switch(checked = autoUpdate, onCheckedChange = onAutoUpdate)
         }
     }
 }

@@ -47,6 +47,13 @@ data class Puzzle(
      * Without a solution the cover can be drawn, but placements cannot lift it.
      */
     val fog: Fog? = null,
+    /**
+     * `generated` for a puzzle made by the generator, `human` for a hand-set one.
+     * Absent means hand-set. The catalog index row carries the same value.
+     */
+    val source: String? = null,
+    /** How a generated puzzle was made. Null for hand-set puzzles. */
+    val generator: GeneratorInfo? = null,
 ) {
     init {
         require(rows > 0 && cols > 0) { "Grid size must be positive." }
@@ -70,6 +77,20 @@ data class Puzzle(
         fun irregularHouses(): List<ConstraintSpec> = listOf(RowsSpec(), ColumnsSpec(), RegionsSpec())
     }
 }
+
+/**
+ * Provenance of a generated puzzle: the generator [tool] and its version, the
+ * [recipe] of rules it drew from, the random [seed], and the [grade] its logical
+ * solver gave. [rounds] is the number of propagation rounds that solver needed.
+ */
+@Serializable
+data class GeneratorInfo(
+    val tool: String,
+    val recipe: String,
+    val seed: Long,
+    val grade: String,
+    val rounds: Int,
+)
 
 /**
  * Starting lights for a fog-of-war puzzle. An empty [lights] list means the whole

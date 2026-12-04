@@ -1,0 +1,90 @@
+package dev.connie.sudoku.generator
+
+import dev.connie.sudoku.catalog.CatalogFiles
+import dev.connie.sudoku.catalog.PuzzleOrigin
+import dev.connie.sudoku.engine.load
+import dev.connie.sudoku.io.PuzzleJson
+import dev.connie.sudoku.solver.Solver
+import org.junit.jupiter.api.Test
+import java.nio.file.Files
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+class GeneratorTest {
+    private fun make(recipe: String, seed: Long): Generated {
+        var current = seed
+        repeat(40) {
+            Generator(Recipes.byName(recipe), current).generate("gen-test-$recipe-$current", "Test $recipe")?.let { return it }
+            current++
+        }
+        error("No $recipe puzzle from seed $seed")
+    }
+
+    @Test
+    fun everyRecipeMakesAUniqueEasyPuzzle() {
+        for (recipe in Recipes.all) {
+            val result = make(recipe.name, 100)
+            val puzzle = result.puzzle
+            val loaded = puzzle.load()
+            val search = Solver(loaded, limit = 2).solve()
+            assertTrue(search.unique, "${recipe.name} is not unique")
+            assertEquals(puzzle.solution, search.solutions.single(), recipe.name)
+            assertTrue(puzzle.givens.size <= recipe.maxGivens, "${recipe.name} has ${puzzle.givens.size} givens")
+            assertTrue(puzzle.givens.size < 81, "${recipe.name} prints the whole solution")
+            assertTrue(result.grade.solved && result.grade.rounds <= recipe.maxRounds, recipe.name)
+            assertEquals(recipe.fog, puzzle.fog != null, recipe.name)
+            assertEquals("generated", puzzle.source)
+            assertEquals(recipe.name, puzzle.generator?.recipe)
+            assertEquals(Design.AUTHOR, puzzle.author)
+        }
+    }
+
+    @Test
+    fun sameSeedGivesTheSamePuzzle() {
+        val a = Generator(Recipes.byName("thermo"), 42).generate("gen-a", "A")
+        val b = Generator(Recipes.byName("thermo"), 42).generate("gen-a", "A")
+        assertEquals(a?.puzzle, b?.puzzle)
+    }
+
+    @Test
+    fun givensMatchTheSolution() {
+        val puzzle = make("knight-thermo", 7).puzzle
+        val loaded = puzzle.load()
+        val solution = assertNotNull(puzzle.solution)
+        for ((address, digit) in puzzle.givens) assertEquals(solution[loaded.grid.indexOf(address)], digit)
+        assertTrue(loaded.validate(solution.toIntArray()).isEmpty())
+    }
+
+    @Test
+    fun fogPuzzlesSolveFromWhatIsVisible() {
+        val result = make("fog-thermo", 3)
+        val design = Design(
+            solution = result.puzzle.solution!!.toIntArray(),
+            globals = emptySet(),
+            clues = emptyList(),
+            fog = true,
+        )
+        // Without its thermometers the fogged grid cannot be finished from the givens alone.
+        val givens = result.puzzle.givens.keys.map { result.puzzle.load().grid.indexOf(it) }
+        assertTrue(!Grader.grade(design, givens).solved)
+        assertTrue(result.grade.solved)
+    }
+
+    @Test
+    fun writtenRowsAreMarkedGenerated() {
+        val dir = Files.createTempDirectory("gen").toFile()
+        try {
+            val result = make("arrow", 11)
+            GeneratorCli.write(dir, result)
+            val row = CatalogFiles.read(dir).puzzles.single()
+            assertEquals(PuzzleOrigin.Generated, row.origin)
+            assertEquals("generated", row.source)
+            assertTrue("arrow" in row.tags && "easy" in row.tags)
+            val file = PuzzleJson.decode(dir.resolve("puzzles/${row.id}.json").readText())
+            assertEquals("generated", file.source)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+}

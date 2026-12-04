@@ -32,7 +32,44 @@ data class CatalogEntry(
     val sourceUrl: String? = null,
     val videoUrl: String? = null,
     val updatedAt: String = "",
-)
+    /**
+     * Who made the puzzle: `generated` for puzzles made by the generator, `human` for
+     * hand-set puzzles. Absent means hand-set, so older catalogs read as human-set.
+     */
+    val source: String? = null,
+) {
+    val origin: PuzzleOrigin get() = PuzzleOrigin.parse(source)
+}
+
+/**
+ * Whether a person or the generator made a puzzle. Read from the `source` field of an
+ * index row or a puzzle file. Anything other than `generated`, including a missing
+ * field, is [Human].
+ */
+enum class PuzzleOrigin(val wire: String, val label: String) {
+    Human("human", "Human-set"),
+    Generated("generated", "Generated"),
+    ;
+
+    companion object {
+        fun parse(raw: String?): PuzzleOrigin =
+            if (raw?.trim()?.lowercase() == Generated.wire) Generated else Human
+    }
+}
+
+/** The puzzle list's "Made by" filter. */
+enum class OriginFilter(val label: String) {
+    All("All"),
+    Human("Human-set"),
+    Generated("Generated"),
+    ;
+
+    fun matches(origin: PuzzleOrigin): Boolean = when (this) {
+        All -> true
+        Human -> origin == PuzzleOrigin.Human
+        Generated -> origin == PuzzleOrigin.Generated
+    }
+}
 
 /**
  * `GET /index.json`. The file is an object whose `puzzles` array is the catalog.

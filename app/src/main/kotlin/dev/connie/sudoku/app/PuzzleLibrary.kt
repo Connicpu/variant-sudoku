@@ -1,5 +1,6 @@
 package dev.connie.sudoku.app
 
+import dev.connie.sudoku.catalog.PuzzleOrigin
 import android.content.Context
 import android.content.SharedPreferences
 import dev.connie.sudoku.catalog.CatalogIndex
@@ -146,6 +147,7 @@ fun libraryRows(index: CatalogIndex?, cachedIds: Set<String>): List<LibraryRow> 
             videoUrl = entry?.videoUrl,
             sourceUrl = entry?.sourceUrl,
             onServer = entry != null,
+            origin = entry?.origin ?: PuzzleOrigin.parse(puzzle.source),
         )
     }
     val extra = remote.values.filter { entry -> SamplePuzzles.all.none { it.id == entry.id } }.map { entry ->
@@ -160,6 +162,7 @@ fun libraryRows(index: CatalogIndex?, cachedIds: Set<String>): List<LibraryRow> 
             videoUrl = entry.videoUrl,
             sourceUrl = entry.sourceUrl,
             onServer = true,
+            origin = entry.origin,
         )
     }
     return bundled + extra.sortedBy { it.title.lowercase() }
@@ -176,6 +179,8 @@ data class LibraryRow(
     val videoUrl: String? = null,
     val sourceUrl: String? = null,
     val onServer: Boolean,
+    /** Hand-set or generated, from the index row's `source`. */
+    val origin: PuzzleOrigin = PuzzleOrigin.Human,
 )
 
 private val bundledDifficulty = mapOf(

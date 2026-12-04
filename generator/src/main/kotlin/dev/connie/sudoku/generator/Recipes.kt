@@ -1,0 +1,133 @@
+package dev.connie.sudoku.generator
+
+/**
+ * What a generated puzzle is made of. Ranges are how many clues of each kind the
+ * generator draws before it trims the ones the solve does not need.
+ */
+data class Recipe(
+    val name: String,
+    val description: String,
+    val globals: Set<GlobalRule> = emptySet(),
+    val thermos: IntRange = 0..0,
+    val arrows: IntRange = 0..0,
+    val cages: IntRange = 0..0,
+    val dots: IntRange = 0..0,
+    val xv: IntRange = 0..0,
+    val fog: Boolean = false,
+    /** Most givens a finished puzzle may keep. */
+    val maxGivens: Int,
+    /** Most solver rounds allowed; keeps the puzzle quick. */
+    val maxRounds: Int,
+    /** Title nouns, picked at random. */
+    val nouns: List<String>,
+)
+
+object Recipes {
+    val all: List<Recipe> = listOf(
+        Recipe(
+            name = "thermo",
+            description = "Classic sudoku with thermometers.",
+            thermos = 7..10,
+            maxGivens = 22,
+            maxRounds = 8,
+            nouns = listOf("Thermos", "Thermometers", "Heat", "Warmth"),
+        ),
+        Recipe(
+            name = "knight-thermo",
+            description = "Anti-knight sudoku with a few thermometers.",
+            globals = setOf(GlobalRule.AntiKnight),
+            thermos = 3..5,
+            maxGivens = 20,
+            maxRounds = 8,
+            nouns = listOf("Knights", "Knight Thermos", "Gallop", "Hot Knights"),
+        ),
+        Recipe(
+            name = "knight",
+            description = "Anti-knight sudoku with givens only.",
+            globals = setOf(GlobalRule.AntiKnight),
+            maxGivens = 26,
+            maxRounds = 8,
+            nouns = listOf("Knights", "Gallop", "Stable", "Jousting"),
+        ),
+        Recipe(
+            name = "fog-thermo",
+            description = "Fog of war with thermometers; correct digits clear the fog.",
+            thermos = 9..12,
+            fog = true,
+            maxGivens = 12,
+            maxRounds = 30,
+            nouns = listOf("Mist", "Fog", "Haze", "Foggy Thermos"),
+        ),
+        Recipe(
+            name = "fog-knight",
+            description = "Fog of war, anti-knight, with thermometers.",
+            globals = setOf(GlobalRule.AntiKnight),
+            thermos = 6..9,
+            fog = true,
+            maxGivens = 12,
+            maxRounds = 30,
+            nouns = listOf("Knights in the Mist", "Foggy Knights", "Night Ride"),
+        ),
+        Recipe(
+            name = "arrow",
+            description = "Classic sudoku with arrows.",
+            arrows = 7..10,
+            maxGivens = 24,
+            maxRounds = 8,
+            nouns = listOf("Arrows", "Quiver", "Archery", "Fletching"),
+        ),
+        Recipe(
+            name = "king-arrow",
+            description = "Anti-king sudoku with arrows.",
+            globals = setOf(GlobalRule.AntiKing),
+            arrows = 4..6,
+            maxGivens = 22,
+            maxRounds = 8,
+            nouns = listOf("Royal Arrows", "King's Quiver", "Court Archers"),
+        ),
+        Recipe(
+            name = "killer",
+            description = "Sudoku with killer cages.",
+            cages = 12..16,
+            maxGivens = 20,
+            maxRounds = 8,
+            nouns = listOf("Cages", "Killer", "Sums", "Pens"),
+        ),
+        Recipe(
+            name = "kropki",
+            description = "Sudoku with some kropki dots (not all dots given).",
+            dots = 16..22,
+            maxGivens = 22,
+            maxRounds = 8,
+            nouns = listOf("Dots", "Kropki", "Beads", "Pearls"),
+        ),
+        Recipe(
+            name = "xv",
+            description = "Sudoku with some X and V clues (not all given).",
+            xv = 14..20,
+            maxGivens = 22,
+            maxRounds = 8,
+            nouns = listOf("Crosses", "XV", "Fives and Tens", "Roman Numerals"),
+        ),
+        Recipe(
+            name = "nonconsecutive",
+            description = "Nonconsecutive sudoku with givens only.",
+            globals = setOf(GlobalRule.Nonconsecutive),
+            maxGivens = 20,
+            maxRounds = 8,
+            nouns = listOf("Gaps", "Spacing", "Elbow Room"),
+        ),
+    )
+
+    fun byName(name: String): Recipe =
+        all.firstOrNull { it.name == name } ?: throw IllegalArgumentException(
+            "Unknown recipe '$name'. Known: ${all.joinToString { it.name }}",
+        )
+
+    val adjectives: List<String> = listOf(
+        "Amber", "Quiet", "Morning", "Gentle", "Copper", "Velvet", "Paper", "Maple", "Willow",
+        "Harbor", "Saffron", "Juniper", "Silver", "Meadow", "Lantern", "Cobalt", "Clover",
+        "Sunday", "Pebble", "Hazel", "Orchard", "Linen", "Coral", "Cedar", "Honey", "Tidal",
+        "Breezy", "Cozy", "Misty", "Sleepy",
+    )
+}

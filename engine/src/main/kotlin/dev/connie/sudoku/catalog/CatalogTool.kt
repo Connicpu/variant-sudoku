@@ -168,6 +168,7 @@ object CatalogTool {
             sourceUrl = sourceUrl,
             videoUrl = videoUrl,
             updatedAt = updatedAt,
+            source = puzzle.source,
         )
         CatalogFiles.writePuzzle(directory, puzzle, entry)
         println("Wrote ${directory.path}/puzzles/${puzzle.id}.json (${entry.tags.joinToString()})")

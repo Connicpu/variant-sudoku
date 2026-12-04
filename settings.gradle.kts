@@ -17,3 +17,4 @@ dependencyResolutionManagement {
 rootProject.name = "variant-sudoku"
 include(":engine")
 include(":app")
+include(":generator")

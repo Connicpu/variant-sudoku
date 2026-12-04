@@ -1,5 +1,7 @@
 package dev.connie.sudoku.app
 
+import dev.connie.sudoku.catalog.OriginFilter
+import dev.connie.sudoku.catalog.PuzzleOrigin
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.SystemClock
@@ -202,6 +204,9 @@ private val ProgressAmber = Color(0xFF8A5A12)
 private val ProgressAmberWash = Color(0xFFF6E7C8)
 private val ProgressNeutral = Color(0xFF3E4741)
 private val ProgressNeutralWash = Color(0xFFE7E4DC)
+/** Badge for puzzles made by the generator, kept apart from the progress and difficulty colours. */
+private val GeneratedInk = Color(0xFF5B4B8A)
+private val GeneratedWash = Color(0xFFE9E4F5)
 private val SolvedWash = Color(0xFFE3F2EA)
 
 private data class Accent(val stripe: Color, val chip: Color, val ink: Color)
@@ -334,6 +339,8 @@ private fun CatalogScreen(
     var difficultyFilter by rememberSaveable { mutableStateOf(-1) }
     var progressTouched by rememberSaveable { mutableStateOf(false) }
     var progressName by rememberSaveable { mutableStateOf(ProgressFilter.All.name) }
+    var originName by rememberSaveable { mutableStateOf(OriginFilter.All.name) }
+    val originFilter = OriginFilter.valueOf(originName)
     val tagFilter = remember(tagText) { tagText.split('\n').filter { it.isNotEmpty() }.toSet() }
     val scroll = rememberScrollState()
     val rows = libraryRows(
@@ -369,6 +376,7 @@ private fun CatalogScreen(
         val progress = progressById[row.id]?.status ?: ProgressStatus.NotStarted
         (tagFilter.isEmpty() || row.tags.any { it in tagFilter }) &&
             (difficultyFilter < 0 || row.difficulty == difficultyFilter) &&
+            originFilter.matches(row.origin) &&
             (progressFilter == ProgressFilter.All || progressFilter.matches(progress))
     }
     val availableTags = rows.flatMap { it.tags }.distinct().sorted()
@@ -441,6 +449,18 @@ private fun CatalogScreen(
                         colors = progressChipColors(filter),
                         border = accentChipBorder(progressFilter == filter, progressAccent(filter).ink),
                     )
+                }
+            }
+            if (rows.any { it.origin == PuzzleOrigin.Generated }) {
+                Text("Made by", color = GridInk, fontWeight = FontWeight.Medium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OriginFilter.entries.forEach { filter ->
+                        FilterChip(
+                            selected = originFilter == filter,
+                            onClick = { originName = filter.name },
+                            label = { Text(filter.label) },
+                        )
+                    }
                 }
             }
             Text("Difficulty", color = GridInk, fontWeight = FontWeight.Medium)
@@ -526,6 +546,17 @@ private fun CatalogRow(row: LibraryRow, glance: ProgressGlance, onOpen: () -> Un
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (row.origin == PuzzleOrigin.Generated) {
+                        Text(
+                            "Generated",
+                            color = GeneratedInk,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            modifier = Modifier
+                                .background(GeneratedWash, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
                     if (row.difficulty != null && accent != null) {
                         Text(
                             "★ ${row.difficulty}",

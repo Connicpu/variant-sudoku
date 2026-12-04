@@ -3,11 +3,15 @@ package dev.connie.sudoku.app
 import dev.connie.sudoku.catalog.PuzzleOrigin
 import android.content.Context
 import android.content.SharedPreferences
+import dev.connie.sudoku.catalog.CatalogEntry
 import dev.connie.sudoku.catalog.CatalogIndex
+import dev.connie.sudoku.catalog.CatalogSyncPlan
 import dev.connie.sudoku.catalog.DEFAULT_CATALOG_BASE_URL
 import dev.connie.sudoku.catalog.catalogIndexUrl
 import dev.connie.sudoku.catalog.catalogPuzzleUrl
 import dev.connie.sudoku.catalog.isCatalogId
+import dev.connie.sudoku.catalog.planCatalogSync
+import dev.connie.sudoku.progress.ProgressFiles
 import dev.connie.sudoku.io.PuzzleJson
 import dev.connie.sudoku.model.Puzzle
 import dev.connie.sudoku.samples.SamplePuzzles
@@ -45,6 +49,13 @@ class PuzzleLibrary(context: Context) {
         prefs.edit().putBoolean(KEY_DESCRIPTION, expanded).apply()
     }
 
+    /** Quiet catalog updates on an unmetered network. Missing means on. */
+    fun autoUpdateEnabled(): Boolean = prefs.getBoolean(KEY_AUTO_UPDATE, true)
+
+    fun setAutoUpdateEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_UPDATE, enabled).apply()
+    }
+
     fun baseUrl(): String = DEFAULT_CATALOG_BASE_URL
 
     fun cachedIndex(): CatalogIndex? {
@@ -64,22 +75,20 @@ class PuzzleLibrary(context: Context) {
     }
 
     /**
-     * Prefer a fresh download, then the saved copy, then a bundled sample with the same id.
+     * A puzzle already stored on the phone is opened from that file, with no
+     * network request. Otherwise try the server, then a bundled sample.
      */
     fun loadPuzzle(id: String): LoadedPuzzleFile {
         if (isCatalogId(id)) {
+            cachedPuzzle(id)?.let { return LoadedPuzzleFile(it) }
             try {
                 val body = httpGet(catalogPuzzleUrl(baseUrl(), id))
                 val puzzle = PuzzleJson.decode(body)
                 if (puzzle.id != id) error("Server puzzle id is '${puzzle.id}', expected '$id'.")
-                val puzzles = File(root, "puzzles")
-                puzzles.mkdirs()
-                File(puzzles, "$id.json").writeText(body)
+                val stamp = cachedIndex()?.puzzles?.find { it.id == id }?.updatedAt.orEmpty()
+                storeBody(id, body, stamp)
                 return LoadedPuzzleFile(puzzle)
             } catch (error: Exception) {
-                cachedPuzzle(id)?.let {
-                    return LoadedPuzzleFile(it, "Server unreachable. Playing the saved copy. ${error.message.orEmpty()}".trim())
-                }
                 bundled(id)?.let {
                     return LoadedPuzzleFile(it, "Server unreachable. Playing the copy bundled with the app.")
                 }
@@ -89,6 +98,43 @@ class PuzzleLibrary(context: Context) {
         cachedPuzzle(id)?.let { return LoadedPuzzleFile(it, "Playing the saved copy.") }
         bundled(id)?.let { return LoadedPuzzleFile(it) }
         error("Puzzle '$id' is not on this phone.")
+    }
+
+    /** Which listed puzzles are already on the phone, and which still need a file. */
+    fun syncPlan(index: CatalogIndex, progressDir: File): CatalogSyncPlan {
+        val present = presentPuzzleIds()
+        val mirror = readMirror()
+        val listed = index.puzzles.map { it.id }.toSet()
+        val extra = ProgressFiles.ids(progressDir).filter { isCatalogId(it) && it !in listed }.toSet()
+        val plan = planCatalogSync(index.puzzles, mirror.syncedIds.toSet(), present, mirror.bodies, extra)
+        if (plan.bodies != mirror.bodies) writeMirror(mirror.copy(bodies = plan.bodies))
+        return plan
+    }
+
+    fun downloadEntry(entry: CatalogEntry) {
+        val body = httpGet(catalogPuzzleUrl(baseUrl(), entry.id))
+        val puzzle = PuzzleJson.decode(body)
+        if (puzzle.id != entry.id) error("Server puzzle id is '${puzzle.id}', expected '${entry.id}'.")
+        storeBody(entry.id, body, entry.updatedAt)
+    }
+
+    fun downloadExtra(id: String) {
+        if (!isCatalogId(id)) return
+        val body = httpGet(catalogPuzzleUrl(baseUrl(), id))
+        val puzzle = PuzzleJson.decode(body)
+        if (puzzle.id != id) error("Server puzzle id is '${puzzle.id}', expected '$id'.")
+        storeBody(id, body, "")
+    }
+
+    fun noteSyncComplete(index: CatalogIndex) {
+        val mirror = readMirror()
+        writeMirror(mirror.copy(syncedIds = index.puzzles.map { it.id }.distinct()))
+    }
+
+    /** Deletes puzzle files. The saved index and solve progress stay. */
+    fun clearOfflinePuzzles() {
+        File(root, "puzzles").deleteRecursively()
+        writeMirror(CatalogMirror())
     }
 
     fun storedPuzzle(id: String): Puzzle? = cachedPuzzle(id)
@@ -101,6 +147,35 @@ class PuzzleLibrary(context: Context) {
     }
 
     private fun bundled(id: String): Puzzle? = SamplePuzzles.all.firstOrNull { it.id == id }
+
+    private fun presentPuzzleIds(): Set<String> {
+        val directory = File(root, "puzzles")
+        if (!directory.isDirectory) return emptySet()
+        return directory.listFiles().orEmpty().mapNotNull { file ->
+            if (!file.isFile || !file.name.endsWith(".json")) return@mapNotNull null
+            file.name.removeSuffix(".json").takeIf { isCatalogId(it) }
+        }.toSet()
+    }
+
+    private fun storeBody(id: String, body: String, updatedAt: String) {
+        val puzzles = File(root, "puzzles")
+        puzzles.mkdirs()
+        File(puzzles, "$id.json").writeText(body)
+        val mirror = readMirror()
+        writeMirror(mirror.copy(bodies = mirror.bodies + (id to updatedAt)))
+    }
+
+    private fun readMirror(): CatalogMirror {
+        val file = File(root, "mirror.json")
+        if (!file.isFile) return CatalogMirror()
+        return runCatching { PuzzleJson.json.decodeFromString(CatalogMirror.serializer(), file.readText()) }
+            .getOrNull() ?: CatalogMirror()
+    }
+
+    private fun writeMirror(mirror: CatalogMirror) {
+        root.mkdirs()
+        File(root, "mirror.json").writeText(PuzzleJson.json.encodeToString(CatalogMirror.serializer(), mirror) + "\n")
+    }
 
     private fun httpGet(url: String): String {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -125,8 +200,16 @@ class PuzzleLibrary(context: Context) {
         private const val PREFS = "catalog"
         private const val KEY_BASE = "base_url"
         private const val KEY_DESCRIPTION = "description_expanded"
+        private const val KEY_AUTO_UPDATE = "offline_auto_update"
     }
 }
+
+/** Stamps for puzzle files already stored, and the index ids last fully downloaded. */
+@kotlinx.serialization.Serializable
+data class CatalogMirror(
+    val bodies: Map<String, String> = emptyMap(),
+    val syncedIds: List<String> = emptyList(),
+)
 
 fun libraryRows(index: CatalogIndex?, cachedIds: Set<String>): List<LibraryRow> {
     val remote = index?.puzzles.orEmpty().associateBy { it.id }

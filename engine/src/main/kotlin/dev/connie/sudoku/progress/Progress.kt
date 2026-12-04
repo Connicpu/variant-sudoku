@@ -178,6 +178,16 @@ object ProgressFiles {
         fileFor(directory, puzzle).writeText(PuzzleJson.json.encodeToString(SavedProgress.serializer(), saved) + "\n")
     }
 
+    /** Puzzle ids named by saved sessions. Used to keep an in-progress puzzle that the index no longer lists. */
+    fun ids(directory: File): Set<String> {
+        if (!directory.isDirectory) return emptySet()
+        return directory.listFiles().orEmpty().mapNotNull { file ->
+            if (!file.isFile) return@mapNotNull null
+            runCatching { PuzzleJson.json.decodeFromString(SavedProgress.serializer(), file.readText()).puzzleId }
+                .getOrNull()
+        }.toSet()
+    }
+
     fun restart(directory: File, puzzle: Puzzle, fresh: PlayState): PlayState {
         write(directory, puzzle, fresh.frozenForStorage(fresh.timerAnchorEpochMillis ?: 0L), solvedNow = false)
         return fresh

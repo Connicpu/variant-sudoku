@@ -1,8 +1,10 @@
 package dev.connie.sudoku
 
 import dev.connie.sudoku.engine.load
+import dev.connie.sudoku.io.PuzzleJson
 import dev.connie.sudoku.model.Fog
 import dev.connie.sudoku.progress.ProgressFiles
+import dev.connie.sudoku.progress.SavedProgress
 import dev.connie.sudoku.progress.formatElapsed
 import dev.connie.sudoku.progress.ProgressStatus
 import dev.connie.sudoku.progress.contentHash
@@ -13,6 +15,7 @@ import dev.connie.sudoku.progress.storedSession
 import dev.connie.sudoku.samples.SamplePuzzles
 import dev.connie.sudoku.state.PlayState
 import org.junit.jupiter.api.Test
+import java.io.File
 import java.nio.file.Files
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -93,6 +96,67 @@ class ProgressTest {
         val leftPaused = pausedOnScreen.storedSession(9_000)
         assertFalse(leftPaused.timerRunning)
         assertEquals(3_000, leftPaused.elapsedMillis)
+    }
+
+    @Test
+    fun anEmptyBoardIsNotInProgress() {
+        val puzzle = SamplePuzzles.byId("classic-4")
+        val loaded = puzzle.load()
+        val dir = Files.createTempDirectory("empty-board").toFile()
+        val started = PlayState.start(puzzle, nowEpochMillis = 1_000)
+        val peeked = started.storedSession(8_000, resumeWhenForeground = true)
+        ProgressFiles.write(dir, puzzle, peeked, solvedNow = false)
+        assertEquals(ProgressStatus.NotStarted, ProgressFiles.status(dir, puzzle))
+        assertNull(ProgressFiles.read(dir, puzzle))
+
+        val withDigit = started.enterDigit(loaded, 2, 3).storedSession(9_000)
+        ProgressFiles.write(dir, puzzle, withDigit, solvedNow = false)
+        assertEquals(ProgressStatus.InProgress, ProgressFiles.status(dir, puzzle))
+        val undone = withDigit.undo().storedSession(10_000)
+        ProgressFiles.write(dir, puzzle, undone, solvedNow = false)
+        assertEquals(ProgressStatus.NotStarted, ProgressFiles.status(dir, puzzle))
+
+        val marked = started.toggleCorner(loaded, 6, 2)
+        ProgressFiles.write(dir, puzzle, marked, solvedNow = false)
+        assertEquals(ProgressStatus.InProgress, ProgressFiles.status(dir, puzzle))
+        ProgressFiles.write(dir, puzzle, marked.clearCornerMarks(loaded, listOf(6)), solvedNow = false)
+        assertEquals(ProgressStatus.NotStarted, ProgressFiles.status(dir, puzzle))
+
+        val centered = started.toggleCenter(loaded, 6, 2)
+        ProgressFiles.write(dir, puzzle, centered, solvedNow = false)
+        assertEquals(ProgressStatus.InProgress, ProgressFiles.status(dir, puzzle))
+        val coloured = started.setColor(loaded, 6, "#F4D35E")
+        ProgressFiles.write(dir, puzzle, coloured, solvedNow = false)
+        assertEquals(ProgressStatus.InProgress, ProgressFiles.status(dir, puzzle))
+        ProgressFiles.write(dir, puzzle, coloured.clearColors(loaded, listOf(6)), solvedNow = false)
+        assertEquals(ProgressStatus.NotStarted, ProgressFiles.status(dir, puzzle))
+
+        val filled = started.enterDigit(loaded, 2, 3)
+        ProgressFiles.write(dir, puzzle, filled, solvedNow = false)
+        ProgressFiles.restart(dir, puzzle, PlayState.start(puzzle, nowEpochMillis = 50))
+        assertEquals(ProgressStatus.NotStarted, ProgressFiles.status(dir, puzzle))
+        assertNull(ProgressFiles.read(dir, puzzle))
+    }
+
+    @Test
+    fun aSavedEmptyBoardReadsAsNotStarted() {
+        val puzzle = SamplePuzzles.byId("classic-4")
+        val dir = Files.createTempDirectory("stale-progress").toFile()
+        val idle = PlayState.start(puzzle).copy(elapsedMillis = 12_000, timerRunning = true)
+        val saved = SavedProgress(
+            puzzleId = puzzle.id,
+            contentHash = puzzle.contentHash(),
+            completed = false,
+            inProgress = true,
+            state = idle,
+        )
+        val safeId = puzzle.id.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        File(dir, "${safeId}__${puzzle.contentHash()}.json").writeText(
+            PuzzleJson.json.encodeToString(SavedProgress.serializer(), saved) + "\n",
+        )
+        val glance = ProgressFiles.glance(dir, puzzle, nowEpochMillis = 20_000)
+        assertEquals(ProgressStatus.NotStarted, glance.status)
+        assertEquals(ProgressStatus.NotStarted, ProgressFiles.status(dir, puzzle))
     }
 
     @Test

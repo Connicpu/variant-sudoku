@@ -117,16 +117,17 @@ fun PlayState.storedSession(nowEpochMillis: Long, resumeWhenForeground: Boolean 
 fun PlayState.resumeClock(nowEpochMillis: Long): PlayState =
     if (timerRunning) copy(timerAnchorEpochMillis = nowEpochMillis) else this
 
+/**
+ * True when the board has a player entry: a digit, corner mark, centre mark, or
+ * cell colour beyond the puzzle's givens and starting marks. The clock, undo
+ * history, and fog reveals do not count.
+ */
 fun PlayState.hasWork(puzzle: Puzzle): Boolean {
     val fresh = PlayState.start(puzzle)
     return values != fresh.values ||
         cornerMarks != fresh.cornerMarks ||
         centerMarks != fresh.centerMarks ||
-        colors != fresh.colors ||
-        revealed != fresh.revealed ||
-        undo.isNotEmpty() ||
-        redo.isNotEmpty() ||
-        elapsedMillis > 0
+        colors != fresh.colors
 }
 
 object ProgressFiles {
@@ -136,7 +137,7 @@ object ProgressFiles {
         val saved = read(directory, puzzle) ?: return ProgressGlance(ProgressStatus.NotStarted)
         val status = when {
             saved.completed -> ProgressStatus.Completed
-            saved.inProgress -> ProgressStatus.InProgress
+            saved.state.hasWork(puzzle) -> ProgressStatus.InProgress
             else -> ProgressStatus.NotStarted
         }
         return ProgressGlance(status, saved.state.displayedElapsed(nowEpochMillis))
@@ -162,6 +163,10 @@ object ProgressFiles {
         val previous = read(directory, puzzle)
         val completed = solvedNow || previous?.completed == true
         val inProgress = !completed && state.hasWork(puzzle)
+        if (!completed && !inProgress) {
+            fileFor(directory, puzzle).delete()
+            return
+        }
         val saved = SavedProgress(
             puzzleId = puzzle.id,
             contentHash = hash,

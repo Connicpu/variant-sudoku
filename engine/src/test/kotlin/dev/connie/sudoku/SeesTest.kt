@@ -1,5 +1,6 @@
 package dev.connie.sudoku
 
+import dev.connie.sudoku.engine.conflictingPencilDigits
 import dev.connie.sudoku.engine.load
 import dev.connie.sudoku.grid.FogCover
 import dev.connie.sudoku.model.AntiKingSpec
@@ -102,6 +103,25 @@ class SeesTest {
         for (cell in bothSeen) {
             assertEquals(setOf(3, 4), both[cell])
         }
+    }
+
+    @Test
+    fun cornerMarksConflictOnTheSameDigitsAsCenterMarks() {
+        val puzzle = SamplePuzzles.byId("classic-4").copy(
+            constraints = Puzzle.classicHouses() + AntiKnightSpec(),
+        )
+        val loaded = puzzle.load()
+        val values = MutableList(loaded.grid.cellCount) { EMPTY }
+        values[0] = 2
+        val ruled = loaded.ruledOutCenterDigits(values)
+        val knight = loaded.grid.knight(0)
+        assertTrue(knight.isNotEmpty())
+        val house = loaded.grid.row(0).filter { it != 0 }
+        for (cell in knight + house) {
+            assertEquals(setOf(2), conflictingPencilDigits(listOf(1, 2, 4), ruled[cell]))
+        }
+        val unseen = (0 until loaded.grid.cellCount).first { it != 0 && it !in loaded.seenCells(0) }
+        assertTrue(conflictingPencilDigits(listOf(2), ruled[unseen]).isEmpty())
     }
 
     @Test

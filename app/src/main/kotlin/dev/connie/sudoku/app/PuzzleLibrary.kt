@@ -34,6 +34,9 @@ data class LoadedPuzzleFile(
 class PuzzleLibrary(context: Context) {
     private val root = File(context.filesDir, "catalog")
     private val prefs: SharedPreferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val decoded = HashMap<String, Puzzle>()
+    private val cachedIds = LinkedHashSet<String>()
+    private var cacheListed = false
 
     init {
         prefs.edit().remove(KEY_BASE).apply()
@@ -71,7 +74,36 @@ class PuzzleLibrary(context: Context) {
         return runCatching { PuzzleJson.json.decodeFromString(CatalogIndex.serializer(), file.readText()) }.getOrNull()
     }
 
-    fun isCached(id: String): Boolean = isCatalogId(id) && File(root, "puzzles/$id.json").isFile
+    /** Ids already known to be on disk. The directory is listed once, then updated in memory. */
+    fun cachedIds(): Set<String> {
+        if (!cacheListed) {
+            cachedIds += presentPuzzleIds()
+            cacheListed = true
+        }
+        return cachedIds.toSet()
+    }
+
+    fun isCached(id: String): Boolean = id in cachedIds()
+
+    /** A puzzle already decoded, stored on disk, or bundled. Null when the server is required. */
+    fun puzzleIfPresent(id: String): Puzzle? {
+        decoded[id]?.let { return it }
+        cachedPuzzle(id)?.let { puzzle ->
+            decoded[id] = puzzle
+            cachedIds += id
+            cacheListed = true
+            return puzzle
+        }
+        return bundled(id)?.also { decoded[id] = it }
+    }
+
+    fun rememberPuzzle(puzzle: Puzzle) {
+        decoded[puzzle.id] = puzzle
+        if (isCatalogId(puzzle.id)) {
+            cachedIds += puzzle.id
+            cacheListed = true
+        }
+    }
 
     fun refreshIndex(): CatalogIndex {
         val body = httpGet(catalogIndexUrl(baseUrl()))
@@ -93,6 +125,7 @@ class PuzzleLibrary(context: Context) {
                 val puzzle = PuzzleJson.decode(body)
                 if (puzzle.id != id) error("Server puzzle id is '${puzzle.id}', expected '$id'.")
                 val stamp = cachedIndex()?.puzzles?.find { it.id == id }?.updatedAt.orEmpty()
+                rememberPuzzle(puzzle)
                 storeBody(id, body, stamp)
                 return LoadedPuzzleFile(puzzle)
             } catch (error: Exception) {
@@ -131,6 +164,7 @@ class PuzzleLibrary(context: Context) {
         val body = httpGet(catalogPuzzleUrl(baseUrl(), entry.id))
         val puzzle = PuzzleJson.decode(body)
         if (puzzle.id != entry.id) error("Server puzzle id is '${puzzle.id}', expected '${entry.id}'.")
+        rememberPuzzle(puzzle)
         storeBody(entry.id, body, entry.updatedAt)
     }
 
@@ -152,6 +186,7 @@ class PuzzleLibrary(context: Context) {
         }
         val puzzle = PuzzleJson.decode(body)
         if (puzzle.id != id) error("Server puzzle id is '${puzzle.id}', expected '$id'.")
+        rememberPuzzle(puzzle)
         storeBody(id, body, "")
     }
 
@@ -164,6 +199,10 @@ class PuzzleLibrary(context: Context) {
     fun clearOfflinePuzzles() {
         File(root, "puzzles").deleteRecursively()
         writeMirror(CatalogMirror())
+        val bundled = SamplePuzzles.all.map { it.id }.toSet()
+        decoded.keys.retainAll(bundled)
+        cachedIds.clear()
+        cacheListed = true
     }
 
     fun storedPuzzle(id: String): Puzzle? = cachedPuzzle(id)

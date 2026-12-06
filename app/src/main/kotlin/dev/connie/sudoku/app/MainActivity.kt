@@ -158,6 +158,7 @@ import dev.connie.sudoku.model.ShapeFeature
 import dev.connie.sudoku.progress.ProgressFiles
 import dev.connie.sudoku.progress.ProgressNote
 import dev.connie.sudoku.progress.progressNote
+import dev.connie.sudoku.progress.shownProgress
 import dev.connie.sudoku.progress.withProgress
 import dev.connie.sudoku.progress.formatElapsed
 import dev.connie.sudoku.progress.ProgressGlance
@@ -282,6 +283,7 @@ private class ShellState(catalog: CatalogIndex?) {
     var offlinePlan by mutableStateOf<CatalogSyncPlan?>(null)
     var progressNotes by mutableStateOf<Map<String, ProgressNote>>(emptyMap())
     var cachedIds by mutableStateOf<Set<String>>(emptySet())
+    var bodyHashes by mutableStateOf<Map<String, String>>(emptyMap())
     private val sessions = HashMap<String, Pair<String, PlayState>>()
 
     fun rememberSession(puzzle: Puzzle, state: PlayState) {
@@ -310,10 +312,18 @@ private fun SudokuApp() {
     val progressDir = remember { File(context.filesDir, "progress") }
     val nav = rememberNavController()
     val shell = remember {
-        ShellState(library.cachedIndex()).also {
-            it.autoUpdate = library.autoUpdateEnabled()
-            it.cachedIds = library.cachedIds()
+        ShellState(library.cachedIndex()).also { it.autoUpdate = library.autoUpdateEnabled() }
+    }
+
+    fun adoptBodies() {
+        val hashes = library.hashes()
+        shell.bodyHashes = hashes
+        shell.cachedIds = library.cachedIds()
+        val notes = shell.progressNotes.filter { (id, note) ->
+            val hash = hashes[id]
+            hash == null || hash == note.contentHash
         }
+        if (notes.size != shell.progressNotes.size) shell.progressNotes = notes
     }
     val saveScope = remember { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
     val progressWrites = remember { Mutex() }
@@ -338,11 +348,13 @@ private fun SudokuApp() {
                 for (entry in plan.pending) {
                     ensureActive()
                     withContext(Dispatchers.IO) { library.downloadEntry(entry) }
+                    adoptBodies()
                     shell.downloadIndex += 1
                 }
                 for (id in plan.extraIds) {
                     ensureActive()
                     withContext(Dispatchers.IO) { library.downloadExtra(id) }
+                    adoptBodies()
                 }
                 val current = shell.catalog ?: index
                 var after = reloadPlan(current)
@@ -350,7 +362,7 @@ private fun SudokuApp() {
                     withContext(Dispatchers.IO) { library.noteSyncComplete(current) }
                     after = reloadPlan(current)
                 }
-                shell.cachedIds = library.cachedIds()
+                adoptBodies()
                 shell.status = null
             } catch (error: CancellationException) {
                 val current = shell.catalog
@@ -400,10 +412,12 @@ private fun SudokuApp() {
 
     LaunchedEffect(Unit) {
         val notes = withContext(Dispatchers.IO) {
+            SamplePuzzles.all.forEach { library.rememberPuzzle(it) }
+            library.loadCachedIds()
             ProgressFiles.readIndex(progressDir, System.currentTimeMillis())
         }
         shell.progressNotes = notes
-        shell.cachedIds = library.cachedIds()
+        adoptBodies()
         val cached = shell.catalog
         if (cached != null) reloadPlan(cached)
         refreshCatalog(quietAfter = true)
@@ -419,6 +433,7 @@ private fun SudokuApp() {
                     refreshing = shell.refreshing,
                     progressNotes = shell.progressNotes,
                     cachedIds = shell.cachedIds,
+                    bodyHashes = shell.bodyHashes,
                     onRefresh = { refreshCatalog(quietAfter = false) },
                     newHint = shell.offlinePlan?.newLabel(),
                     onSettings = {
@@ -453,7 +468,7 @@ private fun SudokuApp() {
                             withContext(Dispatchers.IO) { library.clearOfflinePuzzles() }
                             val index = shell.catalog
                             if (index != null) reloadPlan(index)
-                            shell.cachedIds = library.cachedIds()
+                            adoptBodies()
                             shell.status = null
                         }
                     },
@@ -482,7 +497,7 @@ private fun SudokuApp() {
                     alreadyCompleted = { shell.progressNotes[puzzleId]?.status == ProgressStatus.Completed },
                     onProgressNote = shell::noteProgress,
                     onSession = shell::rememberSession,
-                    onCached = { shell.cachedIds = library.cachedIds() },
+                    onCached = { adoptBodies() },
                     onBack = { nav.popBackStack() },
                 )
             }
@@ -499,6 +514,7 @@ private fun CatalogScreen(
     refreshing: Boolean,
     progressNotes: Map<String, ProgressNote>,
     cachedIds: Set<String>,
+    bodyHashes: Map<String, String>,
     onRefresh: () -> Unit,
     newHint: String?,
     onSettings: () -> Unit,
@@ -516,7 +532,7 @@ private fun CatalogScreen(
     val originFilter = OriginFilter.valueOf(originName)
     val tagFilter = remember(tagText) { tagText.split('\n').filter { it.isNotEmpty() }.toSet() }
     val rows = libraryRows(catalog, cachedIds)
-    val progressById = progressNotes.mapValues { it.value.glance }
+    val progressById = progressNotes.mapValues { (id, note) -> shownProgress(note, bodyHashes[id]) }
     val anyInProgress = progressById.values.any { it.status == ProgressStatus.InProgress }
     // An automatic In progress choice follows the list in this same pass. A tap locks it.
     val progressFilter = if (progressTouched) {
@@ -956,14 +972,20 @@ private fun PuzzleRoute(
     onCached: () -> Unit,
     onBack: () -> Unit,
 ) {
-    val readyNow = library.puzzleIfPresent(puzzleId)
+    val readyNow = library.peekPuzzle(puzzleId)
     var puzzle by remember(puzzleId, onServer) { mutableStateOf(readyNow) }
     var warning by remember(puzzleId, onServer) { mutableStateOf<String?>(null) }
-    var failed by remember(puzzleId, onServer) {
-        mutableStateOf(if (readyNow == null && !onServer) "Puzzle '$puzzleId' is not on this phone." else null)
-    }
+    var failed by remember(puzzleId, onServer) { mutableStateOf<String?>(null) }
+    var showLoading by remember(puzzleId, onServer) { mutableStateOf(false) }
     LaunchedEffect(puzzleId, onServer) {
-        if (puzzle != null) return@LaunchedEffect
+        if (puzzle != null) {
+            onCached()
+            return@LaunchedEffect
+        }
+        val flash = launch {
+            delay(150)
+            showLoading = true
+        }
         try {
             val outcome = withContext(Dispatchers.IO) { library.loadPuzzle(puzzleId) }
             onCached()
@@ -971,17 +993,21 @@ private fun PuzzleRoute(
             warning = outcome.warning
         } catch (error: Exception) {
             failed = error.message ?: "Could not open $puzzleId."
+        } finally {
+            flash.cancel()
         }
     }
     val ready = puzzle
     if (ready == null) {
         Column(modifier = Modifier.fillMaxSize().systemSafePadding()) {
             PuzzleTopBar(title = "Variant Sudoku", onBack = onBack)
-            Text(
-                failed ?: "Loading…",
-                modifier = Modifier.padding(16.dp),
-                color = if (failed == null) GridInk else Color(0xFF9C3B2E),
-            )
+            if (failed != null || showLoading) {
+                Text(
+                    failed ?: "Loading…",
+                    modifier = Modifier.padding(16.dp),
+                    color = if (failed == null) GridInk else Color(0xFF9C3B2E),
+                )
+            }
         }
     } else {
         PuzzleScreen(

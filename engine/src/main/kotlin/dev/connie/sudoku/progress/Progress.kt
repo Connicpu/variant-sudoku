@@ -88,6 +88,23 @@ fun progressNote(
 fun Map<String, ProgressNote>.withProgress(id: String, note: ProgressNote?): Map<String, ProgressNote> =
     if (note == null) this - id else this + (id to note)
 
+/**
+ * The list mark for [note] against the body currently cached for that id.
+ * A missing body hash means this process has not decoded that puzzle yet, so the
+ * saved note is kept. A different hash means the body changed and the session
+ * does not apply, the same as reading a progress file for another puzzle body.
+ */
+fun shownProgress(note: ProgressNote?, bodyHash: String?): ProgressGlance {
+    if (note == null || (bodyHash != null && note.contentHash != bodyHash)) {
+        return ProgressGlance(ProgressStatus.NotStarted)
+    }
+    return note.glance
+}
+
+/** The note that still belongs to a body that was just decoded or downloaded. */
+fun noteForBody(note: ProgressNote?, bodyHash: String): ProgressNote? =
+    note?.takeIf { it.contentHash == bodyHash }
+
 /** SHA-256 of the fields that define the solve, not the title or rules prose. */
 fun Puzzle.contentHash(): String {
     val canonical = buildString {

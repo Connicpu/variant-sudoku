@@ -2,9 +2,12 @@ package dev.connie.sudoku
 
 import dev.connie.sudoku.engine.load
 import dev.connie.sudoku.progress.ProgressFiles
+import dev.connie.sudoku.progress.ProgressGlance
 import dev.connie.sudoku.progress.ProgressStatus
 import dev.connie.sudoku.progress.contentHash
+import dev.connie.sudoku.progress.noteForBody
 import dev.connie.sudoku.progress.progressNote
+import dev.connie.sudoku.progress.shownProgress
 import dev.connie.sudoku.progress.withProgress
 import dev.connie.sudoku.samples.SamplePuzzles
 import dev.connie.sudoku.state.PlayState
@@ -66,6 +69,24 @@ class ProgressIndexTest {
         val kept = progressNote(puzzle, fresh, solvedNow = false, alreadyCompleted = true, nowEpochMillis = 0)
         assertEquals(ProgressStatus.Completed, kept?.status)
         assertEquals(puzzle.contentHash(), kept?.contentHash)
+    }
+
+    @Test
+    fun aNoteForADifferentBodyIsNotShownAndADownloadDropsIt() {
+        val puzzle = SamplePuzzles.byId("classic-4")
+        val played = progressNote(
+            puzzle,
+            PlayState.start(puzzle).enterDigit(puzzle.load(), 2, 3),
+            solvedNow = false,
+            alreadyCompleted = false,
+            nowEpochMillis = 0,
+        )!!
+        assertEquals(played.glance, shownProgress(played, played.contentHash))
+        assertEquals(played.glance, shownProgress(played, null))
+        assertEquals(ProgressGlance(ProgressStatus.NotStarted), shownProgress(played, "other-body"))
+        val replaced = puzzle.copy(givens = puzzle.givens + ("r1c3" to 3))
+        assertNull(noteForBody(played, replaced.contentHash()))
+        assertEquals(played, noteForBody(played, puzzle.contentHash()))
     }
 
     private fun PlayState.freezeForTest(now: Long) = copy(

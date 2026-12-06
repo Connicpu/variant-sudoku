@@ -10,6 +10,7 @@ import dev.connie.sudoku.catalog.DEFAULT_CATALOG_BASE_URL
 import dev.connie.sudoku.catalog.catalogIndexUrl
 import dev.connie.sudoku.catalog.catalogPuzzleUrl
 import dev.connie.sudoku.catalog.isCatalogId
+import dev.connie.sudoku.catalog.PuzzleMemory
 import dev.connie.sudoku.catalog.planCatalogSync
 import dev.connie.sudoku.progress.ProgressFiles
 import dev.connie.sudoku.io.PuzzleJson
@@ -34,9 +35,7 @@ data class LoadedPuzzleFile(
 class PuzzleLibrary(context: Context) {
     private val root = File(context.filesDir, "catalog")
     private val prefs: SharedPreferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    private val decoded = HashMap<String, Puzzle>()
-    private val cachedIds = LinkedHashSet<String>()
-    private var cacheListed = false
+    private val memory = PuzzleMemory()
 
     init {
         prefs.edit().remove(KEY_BASE).apply()
@@ -74,35 +73,27 @@ class PuzzleLibrary(context: Context) {
         return runCatching { PuzzleJson.json.decodeFromString(CatalogIndex.serializer(), file.readText()) }.getOrNull()
     }
 
-    /** Ids already known to be on disk. The directory is listed once, then updated in memory. */
-    fun cachedIds(): Set<String> {
-        if (!cacheListed) {
-            cachedIds += presentPuzzleIds()
-            cacheListed = true
-        }
-        return cachedIds.toSet()
-    }
+    /** Ids known to be on disk. Never lists the directory; call [loadCachedIds] from a background thread first. */
+    fun cachedIds(): Set<String> = memory.cachedIds()
 
-    fun isCached(id: String): Boolean = id in cachedIds()
+    fun bodyHash(id: String): String? = memory.bodyHash(id)
 
-    /** A puzzle already decoded, stored on disk, or bundled. Null when the server is required. */
-    fun puzzleIfPresent(id: String): Puzzle? {
-        decoded[id]?.let { return it }
-        cachedPuzzle(id)?.let { puzzle ->
-            decoded[id] = puzzle
-            cachedIds += id
-            cacheListed = true
-            return puzzle
-        }
-        return bundled(id)?.also { decoded[id] = it }
-    }
+    fun hashes(): Map<String, String> = memory.hashes()
 
-    fun rememberPuzzle(puzzle: Puzzle) {
-        decoded[puzzle.id] = puzzle
-        if (isCatalogId(puzzle.id)) {
-            cachedIds += puzzle.id
-            cacheListed = true
-        }
+    /** A puzzle already decoded. Does not read a file. */
+    fun peekPuzzle(id: String): Puzzle? = memory.peek(id)
+
+    /**
+     * Remembers [puzzle]. [onDisk] is true when the body was read from or written
+     * to the catalog cache. Returns the body's hash.
+     */
+    fun rememberPuzzle(puzzle: Puzzle, onDisk: Boolean = false): String = memory.remember(puzzle, onDisk)
+
+    /** Lists puzzle files and restores saved body hashes. Call from a background thread. */
+    fun loadCachedIds(): Set<String> {
+        memory.restoreHashes(readMirror().hashes)
+        memory.publishIds(presentPuzzleIds())
+        return memory.cachedIds()
     }
 
     fun refreshIndex(): CatalogIndex {
@@ -119,14 +110,18 @@ class PuzzleLibrary(context: Context) {
      */
     fun loadPuzzle(id: String): LoadedPuzzleFile {
         if (isCatalogId(id)) {
-            cachedPuzzle(id)?.let { return LoadedPuzzleFile(it) }
+            memory.peek(id)?.let { return LoadedPuzzleFile(it) }
+            cachedPuzzle(id)?.let { puzzle ->
+                rememberPuzzle(puzzle, onDisk = true)
+                return LoadedPuzzleFile(puzzle)
+            }
             try {
                 val body = httpGet(catalogPuzzleUrl(baseUrl(), id))
                 val puzzle = PuzzleJson.decode(body)
                 if (puzzle.id != id) error("Server puzzle id is '${puzzle.id}', expected '$id'.")
                 val stamp = cachedIndex()?.puzzles?.find { it.id == id }?.updatedAt.orEmpty()
-                rememberPuzzle(puzzle)
-                storeBody(id, body, stamp)
+                val hash = rememberPuzzle(puzzle, onDisk = true)
+                storeBody(id, body, stamp, hash)
                 return LoadedPuzzleFile(puzzle)
             } catch (error: Exception) {
                 bundled(id)?.let {
@@ -160,34 +155,38 @@ class PuzzleLibrary(context: Context) {
         return plan
     }
 
-    fun downloadEntry(entry: CatalogEntry) {
+    /** Downloads one listed puzzle and returns the hash of the body now cached. */
+    fun downloadEntry(entry: CatalogEntry): String {
         val body = httpGet(catalogPuzzleUrl(baseUrl(), entry.id))
         val puzzle = PuzzleJson.decode(body)
         if (puzzle.id != entry.id) error("Server puzzle id is '${puzzle.id}', expected '${entry.id}'.")
-        rememberPuzzle(puzzle)
-        storeBody(entry.id, body, entry.updatedAt)
+        val hash = rememberPuzzle(puzzle, onDisk = true)
+        storeBody(entry.id, body, entry.updatedAt, hash)
+        return hash
     }
 
     /**
      * Fetches a saved session that the index does not list. A 404 means the
      * server has no such puzzle, which is remembered so later syncs skip it.
      */
-    fun downloadExtra(id: String) {
-        if (!isCatalogId(id)) return
-        if (SamplePuzzles.all.any { it.id == id }) return
+    /** Downloads an unlisted session. Returns the body hash, or null when the server has no such puzzle. */
+    fun downloadExtra(id: String): String? {
+        if (!isCatalogId(id)) return null
+        if (SamplePuzzles.all.any { it.id == id }) return null
         val body = try {
             httpGet(catalogPuzzleUrl(baseUrl(), id))
         } catch (error: HttpStatus) {
             if (error.code == 404) {
                 rememberUnavailable(id)
-                return
+                return null
             }
             throw error
         }
         val puzzle = PuzzleJson.decode(body)
         if (puzzle.id != id) error("Server puzzle id is '${puzzle.id}', expected '$id'.")
-        rememberPuzzle(puzzle)
-        storeBody(id, body, "")
+        val hash = rememberPuzzle(puzzle, onDisk = true)
+        storeBody(id, body, "", hash)
+        return hash
     }
 
     fun noteSyncComplete(index: CatalogIndex) {
@@ -200,9 +199,7 @@ class PuzzleLibrary(context: Context) {
         File(root, "puzzles").deleteRecursively()
         writeMirror(CatalogMirror())
         val bundled = SamplePuzzles.all.map { it.id }.toSet()
-        decoded.keys.retainAll(bundled)
-        cachedIds.clear()
-        cacheListed = true
+        memory.dropDownloaded(bundled)
     }
 
     fun storedPuzzle(id: String): Puzzle? = cachedPuzzle(id)
@@ -225,7 +222,7 @@ class PuzzleLibrary(context: Context) {
         }.toSet()
     }
 
-    private fun storeBody(id: String, body: String, updatedAt: String) {
+    private fun storeBody(id: String, body: String, updatedAt: String, contentHash: String) {
         val puzzles = File(root, "puzzles")
         puzzles.mkdirs()
         File(puzzles, "$id.json").writeText(body)
@@ -233,6 +230,7 @@ class PuzzleLibrary(context: Context) {
         writeMirror(
             mirror.copy(
                 bodies = mirror.bodies + (id to updatedAt),
+                hashes = mirror.hashes + (id to contentHash),
                 unavailable = mirror.unavailable.filter { it != id },
             ),
         )
@@ -294,6 +292,8 @@ data class CatalogMirror(
     val syncedIds: List<String> = emptyList(),
     /** Unlisted session ids the server answered 404 for. */
     val unavailable: List<String> = emptyList(),
+    /** Content hash of each puzzle file, computed when that file was written. */
+    val hashes: Map<String, String> = emptyMap(),
 )
 
 fun libraryRows(index: CatalogIndex?, cachedIds: Set<String>): List<LibraryRow> {

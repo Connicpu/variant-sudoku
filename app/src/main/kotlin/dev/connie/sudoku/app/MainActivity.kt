@@ -165,6 +165,7 @@ import dev.connie.sudoku.progress.ProgressGlance
 import dev.connie.sudoku.progress.ProgressStatus
 import dev.connie.sudoku.progress.contentHash
 import dev.connie.sudoku.progress.isSolved
+import dev.connie.sudoku.progress.openedPlay
 import dev.connie.sudoku.progress.resumeClock
 import dev.connie.sudoku.progress.storedSession
 import dev.connie.sudoku.samples.SamplePuzzles
@@ -1049,16 +1050,18 @@ private fun PuzzleScreen(
 ) {
     val context = LocalContext.current
     val loaded = remember(puzzle.id, puzzle.contentHash()) { puzzle.load() }
+    // start() without a timestamp leaves the clock paused. A saved clock
+    // continues only when that session itself was running.
     var play by remember(puzzle.id, puzzle.contentHash()) {
-        mutableStateOf(initialPlay ?: PlayState.start(puzzle))
+        mutableStateOf(openedPlay(puzzle, initialPlay, System.currentTimeMillis()))
     }
     var progressLoaded by remember(puzzle.id, puzzle.contentHash()) { mutableStateOf(initialPlay != null) }
     LaunchedEffect(puzzle.id, puzzle.contentHash()) {
         if (initialPlay != null) return@LaunchedEffect
-        val restored = withContext(Dispatchers.IO) {
-            ProgressFiles.read(progressDir, puzzle)?.state?.resumeClock(System.currentTimeMillis())
+        val saved = withContext(Dispatchers.IO) {
+            ProgressFiles.read(progressDir, puzzle)?.state
         }
-        if (restored != null) play = restored
+        if (saved != null) play = openedPlay(puzzle, saved, System.currentTimeMillis())
         progressLoaded = true
     }
     var selected by remember(puzzle.id) { mutableStateOf(setOf<Int>()) }
@@ -1106,7 +1109,8 @@ private fun PuzzleScreen(
             now = at
         }
     }
-    LaunchedEffect(solved) {
+    LaunchedEffect(solved, progressLoaded) {
+        if (!progressLoaded) return@LaunchedEffect
         if (!solved) {
             confettiArmed = true
         } else if (confettiArmed) {

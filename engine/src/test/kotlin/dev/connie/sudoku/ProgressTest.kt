@@ -10,6 +10,7 @@ import dev.connie.sudoku.progress.ProgressStatus
 import dev.connie.sudoku.progress.contentHash
 import dev.connie.sudoku.progress.frozenForStorage
 import dev.connie.sudoku.progress.isSolved
+import dev.connie.sudoku.progress.openedPlay
 import dev.connie.sudoku.progress.resumeClock
 import dev.connie.sudoku.progress.storedSession
 import dev.connie.sudoku.samples.SamplePuzzles
@@ -78,6 +79,35 @@ class ProgressTest {
         assertEquals(ProgressStatus.Completed, ProgressFiles.status(dir, puzzle))
         assertEquals(fresh.values, ProgressFiles.read(dir, puzzle)?.state?.values)
         assertFalse(fresh.isSolved(puzzle.load()))
+    }
+
+    @Test
+    fun openingStartsTheClockAndKeepsAPauseOrAFinishedBoardStopped() {
+        val puzzle = SamplePuzzles.byId("classic-4")
+        val loaded = puzzle.load()
+        val opened = openedPlay(puzzle, saved = null, nowEpochMillis = 5_000)
+        assertTrue(opened.timerRunning)
+        assertEquals(0, opened.displayedElapsed(5_000))
+        assertEquals(1_000, opened.displayedElapsed(6_000))
+
+        val running = PlayState.start(puzzle, nowEpochMillis = 1_000).enterDigit(loaded, 2, 3)
+        val stored = running.storedSession(4_000)
+        val resumed = openedPlay(puzzle, stored, nowEpochMillis = 9_000)
+        assertTrue(resumed.timerRunning)
+        assertEquals(3, resumed.values[2])
+        assertEquals(3_000, resumed.displayedElapsed(9_000))
+        assertEquals(4_000, resumed.displayedElapsed(10_000))
+
+        val paused = running.pauseTimer(4_000).storedSession(4_000)
+        val stayed = openedPlay(puzzle, paused, nowEpochMillis = 9_000)
+        assertFalse(stayed.timerRunning)
+        assertEquals(3_000, stayed.displayedElapsed(12_000))
+
+        val solved = PlayState.start(puzzle).copy(values = puzzle.solution!!.toList())
+        assertTrue(solved.isSolved(loaded))
+        val finished = openedPlay(puzzle, solved, nowEpochMillis = 9_000)
+        assertFalse(finished.timerRunning)
+        assertTrue(finished.isSolved(loaded))
     }
 
     @Test

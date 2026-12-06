@@ -171,6 +171,14 @@ fun PlayState.resumeClock(nowEpochMillis: Long): PlayState =
     if (timerRunning) copy(timerAnchorEpochMillis = nowEpochMillis) else this
 
 /**
+ * The board shown when a puzzle opens. A saved clock that was running continues
+ * from [nowEpochMillis]. A clock the player paused stays paused. A puzzle with
+ * no session starts at zero with the clock running.
+ */
+fun openedPlay(puzzle: Puzzle, saved: PlayState?, nowEpochMillis: Long): PlayState =
+    saved?.resumeClock(nowEpochMillis) ?: PlayState.start(puzzle, nowEpochMillis)
+
+/**
  * True when the board has a player entry: a digit, corner mark, centre mark, or
  * cell colour beyond the puzzle's givens and starting marks. The clock, undo
  * history, and fog reveals do not count.

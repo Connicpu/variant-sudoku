@@ -52,6 +52,59 @@ data class ProgressGlance(
     val elapsedMillis: Long = 0,
 )
 
+/**
+ * One saved session, keyed by puzzle id, so the list can show progress without
+ * opening every puzzle file. [contentHash] is the body the session was saved against.
+ */
+data class ProgressNote(
+    val puzzleId: String,
+    val contentHash: String,
+    val status: ProgressStatus,
+    val elapsedMillis: Long,
+) {
+    val glance: ProgressGlance get() = ProgressGlance(status, elapsedMillis)
+}
+
+/**
+ * The mark the list should show after this board is saved. A cleared board that
+ * was never completed drops out of the index. [alreadyCompleted] keeps a solved
+ * puzzle solved after the board is restarted.
+ */
+fun progressNote(
+    puzzle: Puzzle,
+    state: PlayState,
+    solvedNow: Boolean,
+    alreadyCompleted: Boolean,
+    nowEpochMillis: Long,
+): ProgressNote? {
+    val completed = solvedNow || alreadyCompleted
+    val inProgress = !completed && state.hasWork(puzzle)
+    if (!completed && !inProgress) return null
+    val status = if (completed) ProgressStatus.Completed else ProgressStatus.InProgress
+    return ProgressNote(puzzle.id, puzzle.contentHash(), status, state.displayedElapsed(nowEpochMillis))
+}
+
+/** Replace or drop one puzzle in a list index. Other puzzles stay as they were. */
+fun Map<String, ProgressNote>.withProgress(id: String, note: ProgressNote?): Map<String, ProgressNote> =
+    if (note == null) this - id else this + (id to note)
+
+/**
+ * The list mark for [note] against the body currently cached for that id.
+ * A missing body hash means this process has not decoded that puzzle yet, so the
+ * saved note is kept. A different hash means the body changed and the session
+ * does not apply, the same as reading a progress file for another puzzle body.
+ */
+fun shownProgress(note: ProgressNote?, bodyHash: String?): ProgressGlance {
+    if (note == null || (bodyHash != null && note.contentHash != bodyHash)) {
+        return ProgressGlance(ProgressStatus.NotStarted)
+    }
+    return note.glance
+}
+
+/** The note that still belongs to a body that was just decoded or downloaded. */
+fun noteForBody(note: ProgressNote?, bodyHash: String): ProgressNote? =
+    note?.takeIf { it.contentHash == bodyHash }
+
 /** SHA-256 of the fields that define the solve, not the title or rules prose. */
 fun Puzzle.contentHash(): String {
     val canonical = buildString {
@@ -176,6 +229,37 @@ object ProgressFiles {
         )
         directory.mkdirs()
         fileFor(directory, puzzle).writeText(PuzzleJson.json.encodeToString(SavedProgress.serializer(), saved) + "\n")
+    }
+
+    /**
+     * Every saved session, one entry per puzzle id. When several files share an id,
+     * the newest file wins. Built from the progress directory alone.
+     */
+    fun readIndex(directory: File, nowEpochMillis: Long): Map<String, ProgressNote> {
+        if (!directory.isDirectory) return emptyMap()
+        val best = HashMap<String, Pair<Long, ProgressNote>>()
+        for (file in directory.listFiles().orEmpty()) {
+            if (!file.isFile) continue
+            val saved = runCatching {
+                PuzzleJson.json.decodeFromString(SavedProgress.serializer(), file.readText())
+            }.getOrNull() ?: continue
+            val status = when {
+                saved.completed -> ProgressStatus.Completed
+                saved.inProgress -> ProgressStatus.InProgress
+                else -> continue
+            }
+            val note = ProgressNote(
+                saved.puzzleId,
+                saved.contentHash,
+                status,
+                saved.state.displayedElapsed(nowEpochMillis),
+            )
+            val previous = best[saved.puzzleId]
+            if (previous == null || file.lastModified() >= previous.first) {
+                best[saved.puzzleId] = file.lastModified() to note
+            }
+        }
+        return best.mapValues { it.value.second }
     }
 
     /** Puzzle ids named by saved sessions. Used to keep an in-progress puzzle that the index no longer lists. */

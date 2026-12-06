@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,6 +50,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -85,6 +86,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -154,6 +156,10 @@ import dev.connie.sudoku.model.Puzzle
 import dev.connie.sudoku.model.RawFeature
 import dev.connie.sudoku.model.ShapeFeature
 import dev.connie.sudoku.progress.ProgressFiles
+import dev.connie.sudoku.progress.ProgressNote
+import dev.connie.sudoku.progress.progressNote
+import dev.connie.sudoku.progress.shownProgress
+import dev.connie.sudoku.progress.withProgress
 import dev.connie.sudoku.progress.formatElapsed
 import dev.connie.sudoku.progress.ProgressGlance
 import dev.connie.sudoku.progress.ProgressStatus
@@ -170,9 +176,13 @@ import dev.connie.sudoku.rules.activeRules
 import dev.connie.sudoku.state.selectionAfterStationaryLongPress
 import dev.connie.sudoku.state.selectionAtLongPressThreshold
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -270,8 +280,24 @@ private class ShellState(catalog: CatalogIndex?) {
     var catalog by mutableStateOf(catalog)
     var status by mutableStateOf<String?>(null)
     var refreshing by mutableStateOf(false)
-    var progressRevision by mutableIntStateOf(0)
     var offlinePlan by mutableStateOf<CatalogSyncPlan?>(null)
+    var progressNotes by mutableStateOf<Map<String, ProgressNote>>(emptyMap())
+    var cachedIds by mutableStateOf<Set<String>>(emptySet())
+    var bodyHashes by mutableStateOf<Map<String, String>>(emptyMap())
+    private val sessions = HashMap<String, Pair<String, PlayState>>()
+
+    fun rememberSession(puzzle: Puzzle, state: PlayState) {
+        sessions[puzzle.id] = puzzle.contentHash() to state
+    }
+
+    fun sessionFor(puzzle: Puzzle): PlayState? {
+        val saved = sessions[puzzle.id] ?: return null
+        return saved.second.takeIf { saved.first == puzzle.contentHash() }?.resumeClock(System.currentTimeMillis())
+    }
+
+    fun noteProgress(id: String, note: ProgressNote?) {
+        progressNotes = progressNotes.withProgress(id, note)
+    }
     var downloading by mutableStateOf(false)
     var downloadIndex by mutableIntStateOf(0)
     var downloadTotal by mutableIntStateOf(0)
@@ -288,6 +314,19 @@ private fun SudokuApp() {
     val shell = remember {
         ShellState(library.cachedIndex()).also { it.autoUpdate = library.autoUpdateEnabled() }
     }
+
+    fun adoptBodies() {
+        val hashes = library.hashes()
+        shell.bodyHashes = hashes
+        shell.cachedIds = library.cachedIds()
+        val notes = shell.progressNotes.filter { (id, note) ->
+            val hash = hashes[id]
+            hash == null || hash == note.contentHash
+        }
+        if (notes.size != shell.progressNotes.size) shell.progressNotes = notes
+    }
+    val saveScope = remember { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
+    val progressWrites = remember { Mutex() }
     var downloadJob by remember { mutableStateOf<Job?>(null) }
     var quietSuppressed by remember { mutableStateOf(false) }
 
@@ -309,11 +348,13 @@ private fun SudokuApp() {
                 for (entry in plan.pending) {
                     ensureActive()
                     withContext(Dispatchers.IO) { library.downloadEntry(entry) }
+                    adoptBodies()
                     shell.downloadIndex += 1
                 }
                 for (id in plan.extraIds) {
                     ensureActive()
                     withContext(Dispatchers.IO) { library.downloadExtra(id) }
+                    adoptBodies()
                 }
                 val current = shell.catalog ?: index
                 var after = reloadPlan(current)
@@ -321,6 +362,7 @@ private fun SudokuApp() {
                     withContext(Dispatchers.IO) { library.noteSyncComplete(current) }
                     after = reloadPlan(current)
                 }
+                adoptBodies()
                 shell.status = null
             } catch (error: CancellationException) {
                 val current = shell.catalog
@@ -369,6 +411,13 @@ private fun SudokuApp() {
     }
 
     LaunchedEffect(Unit) {
+        val notes = withContext(Dispatchers.IO) {
+            SamplePuzzles.all.forEach { library.rememberPuzzle(it) }
+            library.loadCachedIds()
+            ProgressFiles.readIndex(progressDir, System.currentTimeMillis())
+        }
+        shell.progressNotes = notes
+        adoptBodies()
         val cached = shell.catalog
         if (cached != null) reloadPlan(cached)
         refreshCatalog(quietAfter = true)
@@ -380,10 +429,11 @@ private fun SudokuApp() {
             composable(CatalogRoute) {
                 CatalogScreen(
                     library = library,
-                    progressDir = progressDir,
                     catalog = shell.catalog,
                     refreshing = shell.refreshing,
-                    progressRevision = shell.progressRevision,
+                    progressNotes = shell.progressNotes,
+                    cachedIds = shell.cachedIds,
+                    bodyHashes = shell.bodyHashes,
                     onRefresh = { refreshCatalog(quietAfter = false) },
                     newHint = shell.offlinePlan?.newLabel(),
                     onSettings = {
@@ -418,6 +468,7 @@ private fun SudokuApp() {
                             withContext(Dispatchers.IO) { library.clearOfflinePuzzles() }
                             val index = shell.catalog
                             if (index != null) reloadPlan(index)
+                            adoptBodies()
                             shell.status = null
                         }
                     },
@@ -440,7 +491,13 @@ private fun SudokuApp() {
                     progressDir = progressDir,
                     videoUrl = listed?.videoUrl,
                     sourceUrl = listed?.sourceUrl,
-                    onProgressSaved = { shell.progressRevision++ },
+                    saveScope = saveScope,
+                    progressWrites = progressWrites,
+                    sessionFor = shell::sessionFor,
+                    alreadyCompleted = { shell.progressNotes[puzzleId]?.status == ProgressStatus.Completed },
+                    onProgressNote = shell::noteProgress,
+                    onSession = shell::rememberSession,
+                    onCached = { adoptBodies() },
                     onBack = { nav.popBackStack() },
                 )
             }
@@ -453,10 +510,11 @@ private fun SudokuApp() {
 @Composable
 private fun CatalogScreen(
     library: PuzzleLibrary,
-    progressDir: File,
     catalog: CatalogIndex?,
     refreshing: Boolean,
-    progressRevision: Int,
+    progressNotes: Map<String, ProgressNote>,
+    cachedIds: Set<String>,
+    bodyHashes: Map<String, String>,
     onRefresh: () -> Unit,
     newHint: String?,
     onSettings: () -> Unit,
@@ -473,23 +531,8 @@ private fun CatalogScreen(
     var originName by rememberSaveable { mutableStateOf(OriginFilter.All.name) }
     val originFilter = OriginFilter.valueOf(originName)
     val tagFilter = remember(tagText) { tagText.split('\n').filter { it.isNotEmpty() }.toSet() }
-    val scroll = rememberScrollState()
-    val rows = libraryRows(
-        catalog,
-        catalog?.puzzles.orEmpty().map { it.id }.filter { library.isCached(it) }.toSet(),
-    )
-    // The mark is stored with the puzzle body that row actually opens. A bundled row
-    // must not inherit a stale server file that happens to share its id.
-    val progressById = remember(progressRevision, rows.map { it.id to it.onServer }) {
-        rows.associate { row ->
-            val body = if (row.onServer) {
-                library.storedPuzzle(row.id) ?: SamplePuzzles.all.find { it.id == row.id }
-            } else {
-                SamplePuzzles.all.find { it.id == row.id }
-            }
-            row.id to (body?.let { ProgressFiles.glance(progressDir, it) } ?: ProgressGlance(ProgressStatus.NotStarted))
-        }
-    }
+    val rows = libraryRows(catalog, cachedIds)
+    val progressById = progressNotes.mapValues { (id, note) -> shownProgress(note, bodyHashes[id]) }
     val anyInProgress = progressById.values.any { it.status == ProgressStatus.InProgress }
     // An automatic In progress choice follows the list in this same pass. A tap locks it.
     val progressFilter = if (progressTouched) {
@@ -517,13 +560,12 @@ private fun CatalogScreen(
         onRefresh = onRefresh,
         modifier = Modifier.fillMaxSize().systemSafePadding(),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(scroll)
-                .padding(16.dp),
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "Variant Sudoku",
@@ -644,7 +686,8 @@ private fun CatalogScreen(
                     progressName = ProgressFilter.All.name
                 }) { Text("Show all") }
             }
-            visibleRows.forEach { row ->
+            }
+            items(visibleRows, key = { it.id }) { row ->
                 CatalogRow(
                     row = row,
                     glance = progressById[row.id] ?: ProgressGlance(ProgressStatus.NotStarted),
@@ -807,15 +850,17 @@ private fun CatalogRow(row: LibraryRow, glance: ProgressGlance, onOpen: () -> Un
     ) {
         Row(
             modifier = Modifier
-                .height(IntrinsicSize.Min)
+                .fillMaxWidth()
+                .heightIn(min = 72.dp)
+                .drawBehind {
+                    drawRect(
+                        color = accent?.stripe ?: ProgressNeutral.copy(alpha = 0.28f),
+                        size = Size(6.dp.toPx(), size.height),
+                    )
+                }
+                .padding(start = 6.dp)
                 .clickable(onClick = onOpen),
         ) {
-            Box(
-                Modifier
-                    .width(6.dp)
-                    .fillMaxHeight()
-                    .background(accent?.stripe ?: ProgressNeutral.copy(alpha = 0.28f)),
-            )
             Column(
                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -918,34 +963,51 @@ private fun PuzzleRoute(
     progressDir: File,
     videoUrl: String?,
     sourceUrl: String?,
-    onProgressSaved: () -> Unit,
+    saveScope: CoroutineScope,
+    progressWrites: Mutex,
+    sessionFor: (Puzzle) -> PlayState?,
+    alreadyCompleted: () -> Boolean,
+    onProgressNote: (String, ProgressNote?) -> Unit,
+    onSession: (Puzzle, PlayState) -> Unit,
+    onCached: () -> Unit,
     onBack: () -> Unit,
 ) {
-    val bundled = if (onServer) null else SamplePuzzles.all.firstOrNull { it.id == puzzleId }
-    var puzzle by remember(puzzleId, onServer) { mutableStateOf(bundled) }
+    val readyNow = library.peekPuzzle(puzzleId)
+    var puzzle by remember(puzzleId, onServer) { mutableStateOf(readyNow) }
     var warning by remember(puzzleId, onServer) { mutableStateOf<String?>(null) }
-    var failed by remember(puzzleId, onServer) {
-        mutableStateOf(if (!onServer && bundled == null) "Puzzle '$puzzleId' is not on this phone." else null)
-    }
+    var failed by remember(puzzleId, onServer) { mutableStateOf<String?>(null) }
+    var showLoading by remember(puzzleId, onServer) { mutableStateOf(false) }
     LaunchedEffect(puzzleId, onServer) {
-        if (!onServer) return@LaunchedEffect
+        if (puzzle != null) {
+            onCached()
+            return@LaunchedEffect
+        }
+        val flash = launch {
+            delay(150)
+            showLoading = true
+        }
         try {
             val outcome = withContext(Dispatchers.IO) { library.loadPuzzle(puzzleId) }
+            onCached()
             puzzle = outcome.puzzle
             warning = outcome.warning
         } catch (error: Exception) {
             failed = error.message ?: "Could not open $puzzleId."
+        } finally {
+            flash.cancel()
         }
     }
     val ready = puzzle
     if (ready == null) {
         Column(modifier = Modifier.fillMaxSize().systemSafePadding()) {
             PuzzleTopBar(title = "Variant Sudoku", onBack = onBack)
-            Text(
-                failed ?: "Loading…",
-                modifier = Modifier.padding(16.dp),
-                color = if (failed == null) GridInk else Color(0xFF9C3B2E),
-            )
+            if (failed != null || showLoading) {
+                Text(
+                    failed ?: "Loading…",
+                    modifier = Modifier.padding(16.dp),
+                    color = if (failed == null) GridInk else Color(0xFF9C3B2E),
+                )
+            }
         }
     } else {
         PuzzleScreen(
@@ -956,7 +1018,12 @@ private fun PuzzleRoute(
             sourceUrl = sourceUrl,
             descriptionExpanded = library.descriptionExpanded(),
             onDescriptionExpanded = library::setDescriptionExpanded,
-            onProgressSaved = onProgressSaved,
+            initialPlay = sessionFor(ready),
+            saveScope = saveScope,
+            progressWrites = progressWrites,
+            alreadyCompleted = alreadyCompleted,
+            onProgressNote = onProgressNote,
+            onSession = onSession,
             onBack = onBack,
         )
     }
@@ -972,12 +1039,28 @@ private fun PuzzleScreen(
     sourceUrl: String?,
     descriptionExpanded: Boolean,
     onDescriptionExpanded: (Boolean) -> Unit,
-    onProgressSaved: () -> Unit,
+    initialPlay: PlayState?,
+    saveScope: CoroutineScope,
+    progressWrites: Mutex,
+    alreadyCompleted: () -> Boolean,
+    onProgressNote: (String, ProgressNote?) -> Unit,
+    onSession: (Puzzle, PlayState) -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
     val loaded = remember(puzzle.id, puzzle.contentHash()) { puzzle.load() }
-    var play by remember(puzzle.id, puzzle.contentHash()) { mutableStateOf(restoredPlay(progressDir, puzzle)) }
+    var play by remember(puzzle.id, puzzle.contentHash()) {
+        mutableStateOf(initialPlay ?: PlayState.start(puzzle))
+    }
+    var progressLoaded by remember(puzzle.id, puzzle.contentHash()) { mutableStateOf(initialPlay != null) }
+    LaunchedEffect(puzzle.id, puzzle.contentHash()) {
+        if (initialPlay != null) return@LaunchedEffect
+        val restored = withContext(Dispatchers.IO) {
+            ProgressFiles.read(progressDir, puzzle)?.state?.resumeClock(System.currentTimeMillis())
+        }
+        if (restored != null) play = restored
+        progressLoaded = true
+    }
     var selected by remember(puzzle.id) { mutableStateOf(setOf<Int>()) }
     var showDescription by remember(puzzle.id) { mutableStateOf(descriptionExpanded) }
     var centerQuery by remember(puzzle.id) { mutableStateOf<CenterMarkQuery?>(null) }
@@ -999,11 +1082,22 @@ private fun PuzzleScreen(
     val conflicts = remember(play.values, puzzle.id) {
         loaded.validate(play.valueArray()).flatMap { it.cells }.toSet()
     }
-    val reportSaved by rememberUpdatedState(onProgressSaved)
     // True while the activity is stopped and the on-screen clock is paused, but the
     // saved session is still marked running so coming back (or a process kill) resumes.
     var heldForBackground by remember(puzzle.id) { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
+    fun persist(state: PlayState, at: Long, resumeLater: Boolean) {
+        if (!progressLoaded) return
+        val stored = state.storedSession(at, resumeWhenForeground = resumeLater)
+        val solvedNow = state.isSolved(loaded)
+        onSession(puzzle, stored)
+        onProgressNote(puzzle.id, progressNote(puzzle, stored, solvedNow, alreadyCompleted(), at))
+        saveScope.launch {
+            progressWrites.withLock {
+                ProgressFiles.write(progressDir, puzzle, stored, solvedNow)
+            }
+        }
+    }
 
     LaunchedEffect(solved, play.timerRunning) {
         if (solved && play.timerRunning) {
@@ -1037,29 +1131,16 @@ private fun PuzzleScreen(
         play.elapsedMillis,
         play.timerRunning,
         heldForBackground,
+        progressLoaded,
     ) {
-        val savedAt = System.currentTimeMillis()
-        ProgressFiles.write(
-            progressDir,
-            puzzle,
-            play.storedSession(savedAt, resumeWhenForeground = heldForBackground),
-            solvedNow = play.isSolved(loaded),
-        )
-        reportSaved()
+        if (!progressLoaded) return@LaunchedEffect
+        persist(play, System.currentTimeMillis(), heldForBackground)
     }
     DisposableEffect(puzzle.id) {
         onDispose {
-            val at = System.currentTimeMillis()
             // Read the state object, not the last composed value. A stop can pause the
             // clock before the next frame, and dispose must not put that gap back in.
-            val snapshot = play
-            ProgressFiles.write(
-                progressDir,
-                puzzle,
-                snapshot.storedSession(at, resumeWhenForeground = heldForBackground),
-                solvedNow = snapshot.isSolved(loaded),
-            )
-            reportSaved()
+            persist(play, System.currentTimeMillis(), heldForBackground)
         }
     }
     DisposableEffect(lifecycleOwner, puzzle.id) {
@@ -1071,27 +1152,16 @@ private fun PuzzleScreen(
                     // A second stop, after the clock is already parked, must not write
                     // timerRunning false over the snapshot that says to resume.
                     if (heldForBackground) {
-                        ProgressFiles.write(
-                            progressDir,
-                            puzzle,
-                            snapshot.storedSession(at, resumeWhenForeground = true),
-                            solvedNow = snapshot.isSolved(loaded),
-                        )
+                        persist(snapshot, at, true)
                     } else {
                         val resumeLater = snapshot.timerRunning && !snapshot.isSolved(loaded)
-                        ProgressFiles.write(
-                            progressDir,
-                            puzzle,
-                            snapshot.storedSession(at, resumeWhenForeground = resumeLater),
-                            solvedNow = snapshot.isSolved(loaded),
-                        )
+                        persist(snapshot, at, resumeLater)
                         if (resumeLater) {
                             heldForBackground = true
                             play = snapshot.pauseTimer(at)
                             now = at
                         }
                     }
-                    reportSaved()
                 }
                 Lifecycle.Event.ON_START -> {
                     if (heldForBackground) {
@@ -1119,8 +1189,14 @@ private fun PuzzleScreen(
             confirmButton = {
                 TextButton(onClick = {
                     confirmRestart = false
-                    val fresh = PlayState.start(puzzle, System.currentTimeMillis())
-                    play = ProgressFiles.restart(progressDir, puzzle, fresh)
+                    val at = System.currentTimeMillis()
+                    val fresh = PlayState.start(puzzle, at)
+                    play = fresh
+                    onSession(puzzle, fresh)
+                    onProgressNote(puzzle.id, progressNote(puzzle, fresh, solvedNow = false, alreadyCompleted(), at))
+                    saveScope.launch {
+                        progressWrites.withLock { ProgressFiles.restart(progressDir, puzzle, fresh) }
+                    }
                     selected = emptySet()
                     now = System.currentTimeMillis()
                 }) { Text("Restart") }
@@ -2573,12 +2649,6 @@ private fun openLink(context: android.content.Context, url: String) {
     } catch (_: ActivityNotFoundException) {
         // No browser or YouTube app can take this link.
     }
-}
-
-private fun restoredPlay(directory: File, puzzle: Puzzle): PlayState {
-    val now = System.currentTimeMillis()
-    val saved = ProgressFiles.read(directory, puzzle)?.state
-    return saved?.resumeClock(now) ?: PlayState.start(puzzle, now)
 }
 
 private fun variantSummary(tags: Set<String>): String = when {

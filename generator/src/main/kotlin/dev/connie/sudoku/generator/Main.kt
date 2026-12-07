@@ -100,6 +100,7 @@ object GeneratorCli {
         val tags = buildList {
             addAll(variantTags(puzzle))
             if ("anti-knight" in this) add("knight-move")
+            if ("anti-king" in this) add("king-move")
             add("easy")
         }.map { catalogTag(it) }.distinct()
         return CatalogEntry(

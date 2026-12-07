@@ -38,9 +38,12 @@ recipe ran out of seeds, and 1 for bad options.
 | `thermo` | Thermometers |
 | `knight-thermo` | Anti-knight plus a few thermometers |
 | `knight` | Anti-knight, givens only |
+| `knight-arrow` | Anti-knight plus arrows |
 | `fog-thermo` | Fog of war plus thermometers |
 | `fog-knight` | Fog of war, anti-knight, thermometers |
 | `arrow` | Arrows with one-cell circles |
+| `king` | Anti-king, givens only |
+| `king-thermo` | Anti-king plus a few thermometers |
 | `king-arrow` | Anti-king plus arrows |
 | `killer` | Killer cages (no repeats) |
 | `kropki` | Some white and black kropki dots (not all dots given) |

@@ -4,6 +4,8 @@ import dev.connie.sudoku.catalog.CatalogFiles
 import dev.connie.sudoku.catalog.PuzzleOrigin
 import dev.connie.sudoku.engine.load
 import dev.connie.sudoku.io.PuzzleJson
+import dev.connie.sudoku.model.AntiKingSpec
+import dev.connie.sudoku.model.AntiKnightSpec
 import dev.connie.sudoku.solver.Solver
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
@@ -37,6 +39,17 @@ class GeneratorTest {
             assertEquals("generated", puzzle.source)
             assertEquals(recipe.name, puzzle.generator?.recipe)
             assertEquals(Design.AUTHOR, puzzle.author)
+            val tags = GeneratorCli.entryFor(result).tags
+            if (GlobalRule.AntiKing in recipe.globals) {
+                assertTrue(puzzle.constraints.any { it is AntiKingSpec }, recipe.name)
+                assertTrue("king's move" in puzzle.rules.orEmpty(), recipe.name)
+                assertTrue("anti-king" in tags && "king-move" in tags, recipe.name)
+            }
+            if (GlobalRule.AntiKnight in recipe.globals) {
+                assertTrue(puzzle.constraints.any { it is AntiKnightSpec }, recipe.name)
+                assertTrue("knight's move" in puzzle.rules.orEmpty(), recipe.name)
+                assertTrue("anti-knight" in tags && "knight-move" in tags, recipe.name)
+            }
         }
     }
 

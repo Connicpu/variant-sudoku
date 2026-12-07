@@ -6,10 +6,15 @@ import dev.connie.sudoku.engine.load
 import dev.connie.sudoku.io.PuzzleJson
 import dev.connie.sudoku.model.AntiKingSpec
 import dev.connie.sudoku.model.AntiKnightSpec
+import dev.connie.sudoku.model.ArrowFeature
+import dev.connie.sudoku.model.CageFeature
+import dev.connie.sudoku.model.EdgeFeature
+import dev.connie.sudoku.model.LineFeature
 import dev.connie.sudoku.solver.Solver
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -49,6 +54,32 @@ class GeneratorTest {
                 assertTrue(puzzle.constraints.any { it is AntiKnightSpec }, recipe.name)
                 assertTrue("knight's move" in puzzle.rules.orEmpty(), recipe.name)
                 assertTrue("anti-knight" in tags && "knight-move" in tags, recipe.name)
+            }
+            val lines = puzzle.features.filterIsInstance<LineFeature>().map { feature ->
+                feature.cells.map { loaded.grid.indexOf(it) }
+            }
+            val arrows = puzzle.features.filterIsInstance<ArrowFeature>().map { feature ->
+                listOf(loaded.grid.indexOf(feature.bulb.single())) + feature.lines.single().map { loaded.grid.indexOf(it) }
+            }
+            for (path in lines + arrows) {
+                assertTrue(countTurns(path) <= 1, recipe.name)
+                assertFalse(reverses(path), recipe.name)
+            }
+            val covered = (lines + arrows).flatten()
+            assertEquals(covered.size, covered.toSet().size, recipe.name)
+            if (recipe.thermos.last > 0) assertTrue(lines.size >= recipe.thermos.first, "${recipe.name} has ${lines.size} thermos")
+            if (recipe.arrows.last > 0) assertTrue(arrows.size >= recipe.arrows.first, "${recipe.name} has ${arrows.size} arrows")
+            if (recipe.cages.last > 0) {
+                val cages = puzzle.features.filterIsInstance<CageFeature>()
+                assertTrue(cages.size >= recipe.cages.first, "${recipe.name} has ${cages.size} cages")
+            }
+            if (recipe.dots.last > 0) {
+                val dots = puzzle.features.filterIsInstance<EdgeFeature>().count { it.kind.startsWith("kropki") }
+                assertTrue(dots >= recipe.dots.first, "${recipe.name} has $dots dots")
+            }
+            if (recipe.xv.last > 0) {
+                val marks = puzzle.features.filterIsInstance<EdgeFeature>().count { it.kind.startsWith("xv") }
+                assertTrue(marks >= recipe.xv.first, "${recipe.name} has $marks xv marks")
             }
         }
     }

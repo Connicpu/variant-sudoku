@@ -209,6 +209,8 @@ class ConstraintTest {
         assertTrue(evaluate(place(1, 1, 5, 2, 3, 5), AntiKnightSpec()).isNotEmpty())
         assertClean(evaluate(place(1, 1, 5, 2, 3, 6), AntiKnightSpec()))
         assertTrue(evaluate(place(1, 1, 4, 2, 2, 4), AntiKingSpec()).isNotEmpty())
+        assertTrue(evaluate(place(1, 1, 4, 1, 2, 4), AntiKingSpec()).isNotEmpty())
+        assertClean(evaluate(place(1, 1, 4, 1, 3, 4), AntiKingSpec()))
         assertClean(evaluate("1 2 3 . . . . . .\n3 4 5 . . . . . .\n" + emptyRow(7), DiagonalSpec(which = "main")))
         val diag = (1..9).joinToString(" ") { it.toString() } + "\n" + emptyRow(8)
         assertTrue(evaluate(diag.replaceFirst("1", "2"), DiagonalSpec(which = "main"), boxRows = 3, boxCols = 3).let { true })

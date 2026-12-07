@@ -71,8 +71,8 @@ android {
         applicationId = "dev.connie.sudoku"
         minSdk = 26
         targetSdk = 35
-        versionCode = 49
-        versionName = "0.11.5"
+        versionCode = 50
+        versionName = "0.11.6"
     }
 
     signingConfigs {

@@ -36,14 +36,14 @@ recipe ran out of seeds, and 1 for bad options.
 | Recipe | Rules |
 | --- | --- |
 | `thermo` | Thermometers |
-| `knight-thermo` | Anti-knight plus a few thermometers |
+| `knight-thermo` | Anti-knight plus thermometers |
 | `knight` | Anti-knight, givens only |
 | `knight-arrow` | Anti-knight plus arrows |
 | `fog-thermo` | Fog of war plus thermometers |
 | `fog-knight` | Fog of war, anti-knight, thermometers |
 | `arrow` | Arrows with one-cell circles |
 | `king` | Anti-king, givens only |
-| `king-thermo` | Anti-king plus a few thermometers |
+| `king-thermo` | Anti-king plus thermometers |
 | `king-arrow` | Anti-king plus arrows |
 | `killer` | Killer cages (no repeats) |
 | `kropki` | Some white and black kropki dots (not all dots given) |
@@ -58,19 +58,25 @@ most givens a finished puzzle may keep, and the most solver rounds allowed.
 1. **Solved grid.** A depth-first search with random branch order, using the engine's own
    propagation, finds a grid that obeys the recipe's whole-grid rules (anti-knight, anti-king,
    nonconsecutive).
-2. **Clues.** Clues are read off that grid: thermometers are walks of 3–6 cells along rising
-   digits; arrows are a one-cell circle with a 2–3 cell shaft summing to it; cages are 2–4
-   orthogonally joined cells with different digits; dots and X/V marks are chosen from the edges
-   that qualify. Thermometers and arrows do not share cells, and two diagonal steps never cross
-   in the same 2×2 block.
-3. **Givens.** Starting from the full grid, givens are removed one at a time in random order.
-   A removal sticks only when the logical grader still finishes the puzzle within the recipe's
-   round limit.
-4. **Trimming.** Clues the solve does not need are dropped the same way, then givens are
-   reduced once more.
-5. **Checks.** The engine's backtracking search must find exactly one solution and it must equal
+2. **Symmetry and clues.** Each puzzle picks one symmetry: 180° rotation, a left-right or
+   top-bottom mirror, or a 90° turn. Clues are placed as matching pairs or four-way sets.
+   Thermometers are rising walks of 3–6 cells, arrows are a one-cell circle with a shaft of
+   2–3 cells that sums to it, and cages are dominoes, straight runs, L shapes, or 2×2 squares.
+   A shape is a straight run or a single bend, and a bend is preferred when it lands on a box
+   edge. Lines do not share cells or cross in the same 2×2 block, and the set is spread across
+   the boxes instead of piled in one. An aesthetic score adds those four things up — symmetry,
+   smoothness, spread, and a clean grid — and the symmetry with the highest score that fills
+   the recipe is kept. Thermometer and arrow recipes aim for about 6–10 of those clues; the
+   other clue recipes use the same placement with their own counts. The clues stay on the grid
+   even when a smaller set would still solve.
+3. **Givens.** Starting from the full grid, a symmetric group of givens is removed when the
+   logical grader still finishes the puzzle within the recipe's round limit. If the group has
+   to stay, its cells are tried one by one, so symmetry is kept when the logic allows it and
+   broken when that is what keeps the puzzle easy.
+4. **Checks.** The engine's backtracking search must find exactly one solution and it must equal
    the stored solution, the solution must pass every rule, every given must match it, and the
-   givens must stay under the recipe's limit. A seed that fails any step is skipped.
+   givens must stay under the recipe's limit. A seed that cannot place the recipe's minimum
+   number of clues, or that needs too many givens to stay inside the round limit, is skipped.
 
 ## Grading
 

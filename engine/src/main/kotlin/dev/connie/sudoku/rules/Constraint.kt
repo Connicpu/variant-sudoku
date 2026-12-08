@@ -28,6 +28,13 @@ interface Constraint {
      * cleanup follow the rule without a special case in the app.
      */
     fun sees(index: Int): List<Int> = emptyList()
+
+    /**
+     * Cells that cannot hold [digit] when [index] holds it. Rules that apply to
+     * every digit keep [sees]. A rule that names only some digits, such as
+     * anti-queen on 9, returns the diagonal for 9 and nothing for the others.
+     */
+    fun sees(index: Int, digit: Int): List<Int> = sees(index)
 }
 
 data class Conflict(

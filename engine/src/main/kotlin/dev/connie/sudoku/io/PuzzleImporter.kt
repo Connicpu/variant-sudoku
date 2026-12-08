@@ -244,7 +244,8 @@ object PuzzleImporter {
 object FPuzzlesImporter {
     private val handledKeys = setOf(
         "size", "grid", "title", "author", "ruleset", "info", "metadata",
-        "diagonal+", "diagonal-", "antiknight", "antiking", "disjointgroups", "nonconsecutive", "negative",
+        "diagonal+", "diagonal-", "antiknight", "antiking", "antibishop", "anti-bishop",
+        "antiqueen", "anti-queen", "queen", "queendigits", "disjointgroups", "nonconsecutive", "negative",
         "littlekillersum", "arrow", "killercage", "cage", "ratio", "difference", "xv",
         "thermometer", "slowthermometer", "palindrome", "sandwichsum", "even", "odd",
         "extraregion", "clone", "quadruple", "betweenline", "minimum", "maximum",
@@ -306,6 +307,15 @@ object FPuzzlesImporter {
         }
         if (root.flag("antiknight") && enabled("antiknight")) constraints += dev.connie.sudoku.model.AntiKnightSpec()
         if (root.flag("antiking") && enabled("antiking")) constraints += dev.connie.sudoku.model.AntiKingSpec()
+        val ruleset = cleanRules(root.string("ruleset"))
+        constraints += mergeBishopQueen(
+            ruleset,
+            bishopFlag = root.digitRestriction("antibishop", "anti-bishop")?.takeIf { enabled("antibishop") && enabled("anti-bishop") },
+            queenFlag = (
+                root.digitRestriction("antiqueen", "anti-queen")
+                    ?: root.digitRestriction("queen", "queendigits")
+                )?.takeIf { enabled("antiqueen") && enabled("anti-queen") && enabled("queen") },
+        )
         if (root.flag("disjointgroups") && enabled("disjointgroups")) {
             if (box != null && classic) {
                 constraints += DisjointGroupsSpec()
@@ -1075,6 +1085,20 @@ internal fun JsonObject.intFlexible(key: String): Int? {
     val primitive = this[key] as? JsonPrimitive ?: return null
     primitive.intOrNull?.let { return it }
     return primitive.content.trim().toIntOrNull()
+}
+
+/** True means every digit. A number or a list of numbers restricts the rule to those digits. Missing key is null. */
+internal fun JsonObject.digitRestriction(vararg keys: String): List<Int>? {
+    val key = keys.firstOrNull { this[it] != null } ?: return null
+    return when (val value = this[key]) {
+        is JsonPrimitive -> when {
+            value.booleanOrNull == true || value.content == "true" -> emptyList()
+            value.intOrNull != null -> listOf(value.intOrNull!!)
+            else -> null
+        }
+        is JsonArray -> value.mapNotNull { (it as? JsonPrimitive)?.intOrNull }
+        else -> null
+    }
 }
 
 private fun JsonObject.flag(key: String): Boolean =

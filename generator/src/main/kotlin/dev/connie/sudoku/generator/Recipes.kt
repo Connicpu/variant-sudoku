@@ -136,6 +136,14 @@ object Recipes {
             nouns = listOf("Crosses", "XV", "Fives and Tens", "Roman Numerals"),
         ),
         Recipe(
+            name = "queen9",
+            description = "Sudoku where the digit 9 cannot repeat on a diagonal.",
+            globals = setOf(GlobalRule.Queen9),
+            maxGivens = 30,
+            maxRounds = 8,
+            nouns = listOf("Nines", "Queens", "Diagonals", "Nein"),
+        ),
+        Recipe(
             name = "nonconsecutive",
             description = "Nonconsecutive sudoku with givens only.",
             globals = setOf(GlobalRule.Nonconsecutive),

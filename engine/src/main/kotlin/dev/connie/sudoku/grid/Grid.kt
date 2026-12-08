@@ -19,6 +19,9 @@ class Grid(val puzzle: Puzzle) {
     val columnCells: List<List<Int>> = List(cols) { c -> List(rows) { r -> index(r, c) } }
     val knightPeers: List<List<Int>> = List(cellCount) { cell -> peers(cell, KNIGHT) }
     val kingPeers: List<List<Int>> = List(cellCount) { cell -> peers(cell, KING) }
+    val bishopPeers: List<List<Int>> = List(cellCount) { cell -> bishopRays(cell) }
+    /** Every diagonal of length at least 2, in both diagonal directions. */
+    val bishopLines: List<List<Int>> = computeBishopLines()
 
     val boxRows: Int?
     val boxCols: Int?
@@ -105,6 +108,44 @@ class Grid(val puzzle: Puzzle) {
 
     fun knight(index: Int): List<Int> = knightPeers[index]
 
+    /** Every other cell on a diagonal through [index], of any length. */
+    fun bishop(index: Int): List<Int> = bishopPeers[index]
+
+    private fun bishopRays(cell: Int): List<Int> {
+        val at = cellOf(cell)
+        val out = ArrayList<Int>()
+        for ((dr, dc) in DIAGONAL) {
+            var row = at.row + dr
+            var col = at.col + dc
+            while (inGrid(row, col)) {
+                out += index(row, col)
+                row += dr
+                col += dc
+            }
+        }
+        return out
+    }
+
+    private fun computeBishopLines(): List<List<Int>> {
+        val lines = ArrayList<List<Int>>()
+        fun walk(startRow: Int, startCol: Int, dr: Int, dc: Int) {
+            val line = ArrayList<Int>()
+            var row = startRow
+            var col = startCol
+            while (inGrid(row, col)) {
+                line += index(row, col)
+                row += dr
+                col += dc
+            }
+            if (line.size >= 2) lines += line
+        }
+        for (col in 0 until cols) walk(0, col, 1, 1)
+        for (row in 1 until rows) walk(row, 0, 1, 1)
+        for (col in 0 until cols) walk(0, col, 1, -1)
+        for (row in 1 until rows) walk(row, cols - 1, 1, -1)
+        return lines
+    }
+
     private fun peers(cell: Int, steps: List<Pair<Int, Int>>): List<Int> {
         val at = cellOf(cell)
         return steps.mapNotNull { (dr, dc) ->
@@ -164,6 +205,7 @@ class Grid(val puzzle: Puzzle) {
             0 to -1, 0 to 1,
             1 to -1, 1 to 0, 1 to 1,
         )
+        private val DIAGONAL = listOf(-1 to -1, -1 to 1, 1 to -1, 1 to 1)
         private val KNIGHT = listOf(
             1 to 2, 1 to -2, -1 to 2, -1 to -2,
             2 to 1, 2 to -1, -2 to 1, -2 to -1,

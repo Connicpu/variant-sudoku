@@ -48,6 +48,7 @@ recipe ran out of seeds, and 1 for bad options.
 | `killer` | Killer cages (no repeats) |
 | `kropki` | Some white and black kropki dots (not all dots given) |
 | `xv` | Some X and V clues (not all given) |
+| `queen9` | The digit 9 cannot repeat on a diagonal |
 | `nonconsecutive` | Nonconsecutive, givens only |
 
 Recipes live in `Recipes.kt`: which whole-grid rules apply, how many of each clue to draw, the
@@ -57,7 +58,7 @@ most givens a finished puzzle may keep, and the most solver rounds allowed.
 
 1. **Solved grid.** A depth-first search with random branch order, using the engine's own
    propagation, finds a grid that obeys the recipe's whole-grid rules (anti-knight, anti-king,
-   nonconsecutive).
+   anti-queen on 9, nonconsecutive).
 2. **Symmetry and clues.** Each puzzle picks one symmetry: 180° rotation, a left-right or
    top-bottom mirror, or a 90° turn. Clues are placed as matching pairs or four-way sets.
    Thermometers are rising walks of 3–6 cells, arrows are a one-cell circle with a shaft of

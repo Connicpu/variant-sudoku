@@ -2,8 +2,10 @@ package dev.connie.sudoku.io
 
 import dev.connie.sudoku.engine.load
 import dev.connie.sudoku.grid.Grid
+import dev.connie.sudoku.model.AntiBishopSpec
 import dev.connie.sudoku.model.AntiKingSpec
 import dev.connie.sudoku.model.AntiKnightSpec
+import dev.connie.sudoku.model.AntiQueenSpec
 import dev.connie.sudoku.model.ArrowFeature
 import dev.connie.sudoku.model.ArrowSpec
 import dev.connie.sudoku.model.ArrowsSpec
@@ -293,6 +295,7 @@ object SudokuPadScl {
 
         if (hints.antiKnight) constraints += AntiKnightSpec()
         if (hints.antiKing) constraints += AntiKingSpec()
+        constraints += mergeBishopQueen(listOfNotNull(titleHint, title, rules).joinToString("\n"), extraTags)
         if (hints.nonconsecutive) constraints += ConsecutiveSpec(negative = true)
 
         val lights = linkedSetOf<String>()
@@ -364,6 +367,145 @@ private fun readCageNotes(element: JsonElement?): CageNotes {
     return CageNotes(title, author, rules, solution)
 }
 
+internal fun sudokuXMentioned(rules: String, tags: Set<String> = emptySet()): Boolean {
+    val names = tags.map { it.lowercase() }
+    if ("diagonal" in names || "sudoku-x" in names) return true
+    return rules.lowercase().split(Regex("[.\\n;]")).any { sudokuXSentence(it.trim()) }
+}
+
+/**
+ * A marked or generic diagonal, such as "the diagonals" or "along the diagonals",
+ * is Sudoku X. "Along a diagonal" with a named digit, "any diagonal", and a bishop
+ * or queen move are not.
+ */
+private fun sudokuXSentence(text: String): Boolean {
+    if (text.isEmpty() || !Regex("""\bdiagonals?\b|sudoku[- ]x""").containsMatchIn(text)) return false
+    if (Regex("""sudoku[- ]x""").containsMatchIn(text)) return true
+    if (Regex("""\b(main|positive|negative|major|minor|both|the two|two)\s+diagonals?\b""").containsMatchIn(text)) return true
+    if (bishopCue(text) || queenCue(text)) return false
+    if (anyDiagonalAttack(text)) return false
+    return true
+}
+
+/**
+ * Anti-bishop and anti-queen read from rules text and catalog tags.
+ * A boolean flag is passed separately by the f-puzzles importer: empty means every digit.
+ * Text that names digits wins over a boolean flag, so "cannot both contain 5" stays restricted.
+ */
+internal fun mergeBishopQueen(
+    rules: String?,
+    tags: Set<String> = emptySet(),
+    bishopFlag: List<Int>? = null,
+    queenFlag: List<Int>? = null,
+): List<ConstraintSpec> {
+    val fromText = diagonalAttackSpecs(rules.orEmpty(), tags)
+    return listOfNotNull(
+        mergeAttack(bishopFlag, fromText.filterIsInstance<AntiBishopSpec>().firstOrNull()) { AntiBishopSpec(digits = it) },
+        mergeAttack(queenFlag, fromText.filterIsInstance<AntiQueenSpec>().firstOrNull()) { AntiQueenSpec(digits = it) },
+    )
+}
+
+private fun mergeAttack(
+    flag: List<Int>?,
+    text: ConstraintSpec?,
+    make: (List<Int>) -> ConstraintSpec,
+): ConstraintSpec? {
+    val textDigits = when (text) {
+        is AntiBishopSpec -> text.digits
+        is AntiQueenSpec -> text.digits
+        else -> null
+    }
+    if (flag == null && text == null) return null
+    val digits = when {
+        textDigits != null && textDigits.isNotEmpty() -> textDigits
+        flag != null && flag.isNotEmpty() -> flag
+        else -> emptyList()
+    }
+    return make(digits)
+}
+
+internal fun diagonalAttackSpecs(text: String, tags: Set<String> = emptySet()): List<ConstraintSpec> {
+    val bishop = DigitRule()
+    val queen = DigitRule()
+    val names = tags.map { it.lowercase() }
+    if ("anti-bishop" in names) bishop.note(emptySet())
+    if ("anti-queen" in names || "antiqueen" in names) queen.note(emptySet())
+    for (sentence in text.lowercase().split(Regex("[.\\n;]"))) {
+        val trimmed = sentence.trim()
+        if (trimmed.isEmpty()) continue
+        // "On the diagonal (marked in blue)" and "along the diagonals" are Sudoku X.
+        // A Sujiken or coloured-cell rule stays local and is not a global diagonal ban.
+        if (sudokuXSentence(trimmed) || locallyScoped(trimmed)) continue
+        val digits = restrictedDigits(trimmed)
+        val bishopHere = bishopCue(trimmed)
+        val queenHere = queenCue(trimmed) || (anyDiagonalAttack(trimmed) && !bishopHere)
+        if (bishopHere) bishop.note(digits)
+        if (queenHere) queen.note(digits)
+    }
+    return listOfNotNull(bishop.toSpec { AntiBishopSpec(digits = it) }, queen.toSpec { AntiQueenSpec(digits = it) })
+}
+
+private class DigitRule {
+    private var present = false
+    private var every = false
+    private val digits = mutableSetOf<Int>()
+
+    fun note(found: Set<Int>) {
+        present = true
+        if (found.isEmpty() || found.containsAll((1..9).toSet())) {
+            if (digits.isEmpty()) every = true
+        } else {
+            every = false
+            digits += found
+        }
+    }
+
+    fun toSpec(make: (List<Int>) -> ConstraintSpec): ConstraintSpec? {
+        if (!present) return null
+        return make(if (every || digits.isEmpty()) emptyList() else digits.sorted())
+    }
+}
+
+private fun bishopCue(text: String): Boolean =
+    Regex("""anti-?bishop|bishop'?s?\s+moves?|\bbishops?\s+move\b""").containsMatchIn(text)
+
+private fun queenCue(text: String): Boolean =
+    Regex("""anti-?queen|antiqueen|queen'?s?\s+moves?|\bqueens?\s+moves?\b|\bqueens?\s+rules?\b""").containsMatchIn(text)
+
+/**
+ * "Any diagonal", "a diagonal of any length", or "along a diagonal" that names
+ * digits such as 9s. "Any length" by itself is about a line, not a diagonal.
+ */
+private fun anyDiagonalAttack(text: String): Boolean {
+    if (Regex("""any\s+diagonals?|diagonals?\s+of\s+any\s+length|any\s+length\s+diagonals?""").containsMatchIn(text)) {
+        return true
+    }
+    return Regex("""\b(?:along|on) an? diagonals?\b""").containsMatchIn(text) && restrictedDigits(text).isNotEmpty()
+}
+
+/** A diagonal ban that applies only inside a marked area, not to the whole grid. */
+private fun locallyScoped(text: String): Boolean =
+    Regex(
+        """\bsujiken\b|in this area|in the area|in this region|within the (shaded|marked|coloured|colored)|""" +
+            """shaded region|\b(green|blue|red|grey|gray|orange|purple|yellow|pink|shaded|coloured|colored|marked)\s+cells\b""",
+    ).containsMatchIn(text)
+
+private fun restrictedDigits(sentence: String): Set<Int> {
+    val found = mutableSetOf<Int>()
+    Regex("""digits?\s+(\d)\s*(?:-|–|to)\s*(\d)""").findAll(sentence).forEach { match ->
+        val start = match.groupValues[1].toInt()
+        val end = match.groupValues[2].toInt()
+        for (digit in minOf(start, end)..maxOf(start, end)) if (digit in 1..9) found += digit
+    }
+    Regex("""\b(\d)'?s\b""").findAll(sentence).forEach { match ->
+        match.groupValues[1].toIntOrNull()?.takeIf { it in 1..9 }?.let { found += it }
+    }
+    Regex("""(?:digit|number|contain|contains|containing|one)\s+(?:the\s+)?(?:digit\s+|number\s+)?(\d)\b""").findAll(sentence).forEach { match ->
+        match.groupValues[1].toIntOrNull()?.takeIf { it in 1..9 }?.let { found += it }
+    }
+    return found
+}
+
 private class RuleHints(text: String, rawTags: Set<String> = emptySet()) {
     private val rules = text.lowercase()
     private val tags = rawTags.map { it.lowercase() }.toSet()
@@ -387,7 +529,7 @@ private class RuleHints(text: String, rawTags: Set<String> = emptySet()) {
     val killer = Regex("""\bcages?\b|\bkiller\b""").containsMatchIn(rules) || tagged("killer")
     val killerRepeats = Regex("""digits\s+(can|may)\s+repeat""").containsMatchIn(rules)
     val littleKiller = tagged("little-killer") || Regex("""little killer|indicated diagonal|along (its|the indicated) diagonal""").containsMatchIn(rules)
-    val diagonal = tagged("diagonal") || Regex("""diagonal""").containsMatchIn(rules)
+    val diagonal = sudokuXMentioned(rules, tags)
     val sandwich = tagged("sandwich") || "sandwich" in rules
     val blueSquareEven = Regex("""blue square[^.]*even|square[^.]*even|even[^.]*blue square""").containsMatchIn(rules) || tagged("odd-even")
     val antiKnight = (

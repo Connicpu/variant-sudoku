@@ -267,6 +267,62 @@ class AntiKingConstraint(override val id: String, private val grid: Grid) : Cons
     override fun sees(index: Int): List<Int> = grid.king(index)
 }
 
+/**
+ * Shared by anti-bishop and anti-queen. [digits] empty means every digit; otherwise
+ * only those digits are forbidden from repeating on a diagonal.
+ */
+class DiagonalAttackConstraint(
+    override val id: String,
+    override val type: String,
+    private val grid: Grid,
+    digits: Collection<Int>,
+    private val move: String,
+) : Constraint {
+    private val restricted: Set<Int> = digits.toSet()
+    private val everyDigit = restricted.isEmpty()
+
+    override fun validate(board: BoardView): List<Conflict> = buildList {
+        for (line in grid.bishopLines) {
+            if (everyDigit) {
+                addAll(distinctConflicts(line, board, id, type, "A $move"))
+            } else {
+                addAll(restrictedConflicts(line, board))
+            }
+        }
+    }
+
+    override fun eliminate(state: SolveState) {
+        if (everyDigit) {
+            for (line in grid.bishopLines) {
+                distinctEliminate(line, state, permutationSized(grid, line))
+            }
+        } else {
+            attackEliminate(state) { cell ->
+                val digit = state.value(cell)
+                if (digit == EMPTY || digit !in restricted) emptyList() else grid.bishop(cell)
+            }
+        }
+    }
+
+    override fun sees(index: Int): List<Int> = if (everyDigit) grid.bishop(index) else emptyList()
+
+    override fun sees(index: Int, digit: Int): List<Int> =
+        if (everyDigit || digit in restricted) grid.bishop(index) else emptyList()
+
+    private fun restrictedConflicts(line: List<Int>, board: BoardView): List<Conflict> {
+        val where = LinkedHashMap<Int, MutableList<Int>>()
+        for (cell in line) {
+            val digit = board.value(cell)
+            if (digit == EMPTY || digit !in restricted) continue
+            where.getOrPut(digit) { mutableListOf() }.add(cell)
+        }
+        return where.mapNotNull { (digit, cells) ->
+            if (cells.size < 2) return@mapNotNull null
+            Conflict(id, type, cells.map { grid.cellOf(it) }.toSet(), "A $move repeats $digit.")
+        }
+    }
+}
+
 internal fun key(a: Int, b: Int): Pair<Int, Int> = if (a < b) a to b else b to a
 
 private fun ratio(a: Int, b: Int, factor: Int): Boolean {

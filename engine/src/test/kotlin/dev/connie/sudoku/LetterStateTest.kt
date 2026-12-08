@@ -21,16 +21,17 @@ class LetterStateTest {
     private val b = 2
 
     @Test
-    fun lettersToggleUndoAndDoNotCountAsProgress() {
+    fun lettersToggleUndoAndStartThePuzzleWithoutSolvingIt() {
         val puzzle = SamplePuzzles.byId("classic-4")
         val loaded = puzzle.load()
         val started = PlayState.start(puzzle)
         val placed = started.enterSelectionLetter(loaded, listOf(0), a)
         assertEquals(a, placed.letters[0])
-        assertFalse(placed.hasWork(puzzle))
+        assertTrue(placed.hasWork(puzzle))
         assertFalse(placed.isSolved(loaded))
         val cleared = placed.enterSelectionLetter(loaded, listOf(0), a)
         assertEquals(EMPTY, cleared.letters[0])
+        assertFalse(cleared.hasWork(puzzle))
         val undone = placed.undo()
         assertEquals(EMPTY, undone.letters[0])
         assertEquals(a, undone.redo().letters[0])

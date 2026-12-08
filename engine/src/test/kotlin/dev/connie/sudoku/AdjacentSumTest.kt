@@ -101,6 +101,23 @@ class AdjacentSumTest {
         }
     }
 
+    @Test
+    fun publishedAllergicReactionAndSmoggyKnightStayOnTheExistingTypes() {
+        val allergic = PuzzleImporter.import(javaClass.getResource("/live/1930-allergic-reaction.scl")!!.readText()).puzzle
+        val allergicSums = allergic.constraints.filterIsInstance<NegativeSumSpec>()
+        assertEquals(listOf(NegativeSumSpec(sums = listOf(10))), allergicSums, allergic.constraints.map { it::class.simpleName }.toString())
+        assertTrue(allergic.constraints.none { it is AntiKingSpec })
+
+        val smoggy = PuzzleImporter.import(javaClass.getResource("/live/2486-smoggy-knight.scl")!!.readText()).puzzle
+        val added = smoggy.constraints.filter { it is NegativeSumSpec || it is AntiKingSpec }
+        assertTrue(added.isEmpty(), smoggy.constraints.map { it::class.simpleName }.toString())
+
+        val allergicRules = "Normal sudoku rules apply. Digits on a thermometer increase from bulb to tip. The orange circle contains an odd digit. No orthogonally adjacent pair of digits sums to 10."
+        assertEquals(listOf(10), textGlobalSpecs(allergicRules).filterIsInstance<NegativeSumSpec>().single().sums)
+        val smoggyRules = "The ring of 16 cells on the outside of the central 3x3 box (ie touching it either orthogonally or diagonally) – sometimes called the Phistomefel Ring – contains digits summing to 109."
+        assertTrue(textGlobalSpecs(smoggyRules).isEmpty())
+    }
+
     private fun emptyGrid(n: Int = 9): String =
         (1..n).joinToString(",", prefix = "[", postfix = "]") {
             (1..n).joinToString(",", prefix = "[", postfix = "]") { "{}" }

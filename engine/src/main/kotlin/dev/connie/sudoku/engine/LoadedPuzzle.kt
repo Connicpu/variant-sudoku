@@ -118,6 +118,53 @@ class LoadedPuzzle(val puzzle: Puzzle) {
     }
 
     /**
+     * Cells to tint for a selection, treating a showing letter as a value.
+     * Every selected cell shows the same letter: the union of [letterPeers].
+     * Every selected cell holds the same digit, or every cell is empty: [ruledOutBy].
+     * A digit and a letter, two different letters, or a letter and an empty cell: nothing.
+     * A digit covers a letter, so that cell counts as the digit.
+     */
+    fun selectionSeen(
+        selected: Iterable<Int>,
+        values: List<Int>,
+        letters: List<Int>,
+        visible: (Int) -> Boolean = { true },
+    ): Set<Int> {
+        val indexes = selected.asSequence().distinct().toList()
+        if (indexes.isEmpty()) return emptySet()
+        var kind = 0
+        var symbol = EMPTY
+        for (index in indexes) {
+            if (index !in 0 until grid.cellCount) return emptySet()
+            val digit = values.getOrNull(index) ?: EMPTY
+            val letter = if (digit == EMPTY) letters.getOrNull(index) ?: EMPTY else EMPTY
+            val cellKind = when {
+                digit != EMPTY -> 1
+                letter != EMPTY -> 2
+                else -> 3
+            }
+            val cellSymbol = if (cellKind == 1) digit else letter
+            if (kind == 0) {
+                kind = cellKind
+                symbol = cellSymbol
+            } else if (cellKind != kind || (cellKind != 3 && cellSymbol != symbol)) {
+                return emptySet()
+            }
+        }
+        if (kind != 2) return ruledOutBy(indexes, values, visible)
+        var seen: LinkedHashSet<Int>? = null
+        for (index in indexes) {
+            if (!visible(index)) continue
+            val cells = letterPeers(index)
+            val into = seen ?: LinkedHashSet<Int>(cells.size).also { seen = it }
+            for (other in cells) {
+                if (visible(other)) into.add(other)
+            }
+        }
+        return seen ?: emptySet()
+    }
+
+    /**
      * Pencil digits each cell cannot still be, because a cell that sees it
      * already holds that digit. Corner marks and centre marks both use this.
      * The result depends only on placed digits, so a mark written after the

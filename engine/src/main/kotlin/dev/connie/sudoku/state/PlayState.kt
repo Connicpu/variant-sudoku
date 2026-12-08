@@ -295,6 +295,20 @@ data class PlayState(
         )
     }
 
+    /**
+     * Letter-mode Clear, mirroring [clearSelection]. A selection that would place
+     * letters clears those letters and their pencil marks. A selection that would
+     * write corner marks clears the corner marks and leaves the letters.
+     */
+    fun clearSelectionLetters(puzzle: LoadedPuzzle, indexes: Collection<Int>): PlayState {
+        val cells = indexes.distinct()
+        return if (placesFullDigits(puzzle.grid, cells)) {
+            clearLettersAndMarks(puzzle, cells)
+        } else {
+            clearLetterCorners(puzzle, cells)
+        }
+    }
+
     fun clearLetterCorners(puzzle: LoadedPuzzle, indexes: Collection<Int>): PlayState =
         clearLetterLayer(puzzle, indexes, corner = true)
 
@@ -480,15 +494,14 @@ data class PlayState(
         val next = base.toMutableList()
         val placing = next[index] != letter
         next[index] = if (placing) letter else EMPTY
-        val nextCorners = corners.toMutableList()
-        val nextCenters = centers.toMutableList()
-        if (placing) {
-            nextCorners[index] = emptyList()
-            nextCenters[index] = emptyList()
-        }
+        val clearedCorners = corners.mapIndexed { cell, marks -> if (cell == index) emptyList() else marks }
+        val clearedCenters = centers.mapIndexed { cell, marks -> if (cell == index) emptyList() else marks }
+        val placed = if (placing) listOf(index) else emptyList()
         return commit(
             puzzle, values, cornerMarks, centerMarks, colors,
-            newLetters = next, newLetterCorners = nextCorners, newLetterCenters = nextCenters,
+            newLetters = next,
+            newLetterCorners = stripSeenLetters(puzzle, placed, letter, clearedCorners),
+            newLetterCenters = stripSeenLetters(puzzle, placed, letter, clearedCenters),
         )
     }
 
@@ -496,20 +509,59 @@ data class PlayState(
         if (!puzzle.grid.codec.supports(letter)) return this
         val (base, corners, centers) = paddedLetters(puzzle.grid.cellCount)
         val next = base.toMutableList()
-        val nextCorners = corners.toMutableList()
-        val nextCenters = centers.toMutableList()
-        var changed = false
+        val placed = ArrayList<Int>()
         for (index in indexes.distinct()) {
-            if (index !in next.indices || next[index] == letter) continue
+            if (index !in next.indices || next[index] != EMPTY) continue
             next[index] = letter
-            nextCorners[index] = emptyList()
-            nextCenters[index] = emptyList()
-            changed = true
+            placed += index
         }
-        if (!changed) return this
+        if (placed.isEmpty()) return this
+        val placedSet = placed.toSet()
+        val clearedCorners = corners.mapIndexed { index, marks -> if (index in placedSet) emptyList() else marks }
+        val clearedCenters = centers.mapIndexed { index, marks -> if (index in placedSet) emptyList() else marks }
         return commit(
             puzzle, values, cornerMarks, centerMarks, colors,
-            newLetters = next, newLetterCorners = nextCorners, newLetterCenters = nextCenters,
+            newLetters = next,
+            newLetterCorners = stripSeenLetters(puzzle, placed, letter, clearedCorners),
+            newLetterCenters = stripSeenLetters(puzzle, placed, letter, clearedCenters),
+        )
+    }
+
+    /** Drop [letter] from visible letter marks in cells that share a no-repeat rule with a placement. */
+    private fun stripSeenLetters(
+        puzzle: LoadedPuzzle,
+        placed: List<Int>,
+        letter: Int,
+        marks: List<List<Int>>,
+    ): List<List<Int>> {
+        if (placed.isEmpty()) return marks
+        val placedSet = placed.toSet()
+        val victims = HashSet<Int>()
+        for (index in placed) {
+            for (other in puzzle.letterPeers(index)) {
+                if (other in placedSet) continue
+                if (!markVisible(puzzle, revealed, other)) continue
+                victims += other
+            }
+        }
+        if (victims.isEmpty()) return marks
+        return marks.mapIndexed { index, list ->
+            if (index !in victims || letter !in list) list else list.filter { it != letter }
+        }
+    }
+
+    private fun clearLettersAndMarks(puzzle: LoadedPuzzle, indexes: Collection<Int>): PlayState {
+        val (base, corners, centers) = paddedLetters(puzzle.grid.cellCount)
+        val hit = indexes.distinct().filter { index ->
+            index in base.indices &&
+                (base[index] != EMPTY || corners[index].isNotEmpty() || centers[index].isNotEmpty())
+        }.toSet()
+        if (hit.isEmpty()) return this
+        return commit(
+            puzzle, values, cornerMarks, centerMarks, colors,
+            newLetters = base.mapIndexed { index, letter -> if (index in hit) EMPTY else letter },
+            newLetterCorners = corners.mapIndexed { index, marks -> if (index in hit) emptyList() else marks },
+            newLetterCenters = centers.mapIndexed { index, marks -> if (index in hit) emptyList() else marks },
         )
     }
 
@@ -522,7 +574,9 @@ data class PlayState(
         if (!puzzle.grid.codec.supports(letter)) return this
         val (base, corners, centers) = paddedLetters(puzzle.grid.cellCount)
         val source = if (corner) corners else centers
-        val targets = indexes.distinct().filter { it in base.indices && base[it] == EMPTY }
+        val targets = indexes.distinct().filter { index ->
+            index in base.indices && base[index] == EMPTY && (values.getOrNull(index) ?: EMPTY) == EMPTY
+        }
         if (targets.isEmpty()) return this
         val remove = targets.all { letter in source[it] }
         val updated = source.toMutableList()

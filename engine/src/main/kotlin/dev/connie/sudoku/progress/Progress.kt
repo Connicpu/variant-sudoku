@@ -181,7 +181,7 @@ fun openedPlay(puzzle: Puzzle, saved: PlayState?, nowEpochMillis: Long): PlaySta
 /**
  * True when the board has a player entry: a digit, corner mark, centre mark, or
  * cell colour beyond the puzzle's givens and starting marks. The clock, undo
- * history, and fog reveals do not count.
+ * history, fog reveals, and letter labels do not count.
  */
 fun PlayState.hasWork(puzzle: Puzzle): Boolean {
     val fresh = PlayState.start(puzzle)
@@ -224,7 +224,10 @@ object ProgressFiles {
         val previous = read(directory, puzzle)
         val completed = solvedNow || previous?.completed == true
         val inProgress = !completed && state.hasWork(puzzle)
-        if (!completed && !inProgress) {
+        val labeled = state.letters.any { it != EMPTY } ||
+            state.letterCorners.any { it.isNotEmpty() } ||
+            state.letterCenters.any { it.isNotEmpty() }
+        if (!completed && !inProgress && !labeled) {
             fileFor(directory, puzzle).delete()
             return
         }

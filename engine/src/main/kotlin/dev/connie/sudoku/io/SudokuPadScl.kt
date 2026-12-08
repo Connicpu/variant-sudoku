@@ -517,18 +517,20 @@ internal fun textGlobalSpecs(text: String?): List<ConstraintSpec> {
 }
 
 /**
- * A global ban on an orthogonal pair summing to N. Line, ring, dot, group, and
- * region totals are not this rule, and a total above 17 is not a two-digit sum.
+ * A global ban on an orthogonal pair summing to N. The negation has to govern
+ * the sum itself. A required total, including one that merely sits beside
+ * "no repeats", is not a ban, and neither is a total along a line or region.
+ * A total above 17 is not a two-digit sum.
  */
 private fun adjacentSums(sentence: String): Set<Int> {
-    if (!Regex("""\b(no|not|cannot|can't|may not|must not|never)\b""").containsMatchIn(sentence)) return emptySet()
+    if (Regex("""\balong\b""").containsMatchIn(sentence)) return emptySet()
     if (!Regex("""(orthogonally\s+)?adjacen""").containsMatchIn(sentence)) return emptySet()
     if (Regex("""or more|or greater|at least|minimum|more than""").containsMatchIn(sentence)) return emptySet()
     if (Regex("""\b(line|lines|ring|rings|dot|dots|group|groups|snake|loop|path|region|cage|arrow|thermo|shaded|grey|gray)\b""").containsMatchIn(sentence)) {
         return emptySet()
     }
     if (Regex("""diagonally|contains digits|digits summing|\bxv\b|kropki|\b[xv]\b""").containsMatchIn(sentence)) return emptySet()
-    if (!Regex("""sums?\s+to\s+""").containsMatchIn(sentence)) return emptySet()
+    if (!forbiddenPairSum(sentence)) return emptySet()
     val found = mutableSetOf<Int>()
     Regex("""sums?\s+to\s+((?:\d+\s*(?:,|or|and)\s*)*\d+)""").findAll(sentence).forEach { match ->
         Regex("""\d+""").findAll(match.groupValues[1]).forEach { number ->
@@ -537,6 +539,22 @@ private fun adjacentSums(sentence: String): Set<Int> {
         }
     }
     return found
+}
+
+/** "may not sum to", or "no <pair> sums to" with only the pair between them. */
+private fun forbiddenPairSum(sentence: String): Boolean {
+    if (Regex("""(?:cannot|can't|may not|must not|do not|does not|never)\s+sums?\s+to\b""").containsMatchIn(sentence)) {
+        return true
+    }
+    val match = Regex("""\bno\b([\s\w]*?)\bsums?\s+to\b""").find(sentence) ?: return false
+    val gap = match.groupValues[1].trim()
+    if (gap.isEmpty()) return false
+    val subject = setOf(
+        "two", "orthogonally", "orthogonal", "adjacent", "cells", "cell", "digits", "digit",
+        "pair", "pairs", "of", "a", "an", "any", "the", "each", "other",
+        "neighbours", "neighbors", "neighbour", "neighbor",
+    )
+    return gap.split(Regex("""\s+""")).all { it in subject }
 }
 
 /**

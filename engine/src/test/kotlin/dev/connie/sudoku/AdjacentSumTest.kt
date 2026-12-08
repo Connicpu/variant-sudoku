@@ -85,6 +85,9 @@ class AdjacentSumTest {
             "Groups summing to 20 are cages.",
             "Digits joined by an X sum to 10.",
             "Touching it either orthogonally or diagonally contains digits summing to 109.",
+            "Every adjacent pair of digits along the contains no repeats and sums to 13 or 14.",
+            "Every adjacent pair of digits sums to 13 or 14.",
+            "Adjacent cells must sum to 13 or 14.",
         )
         for (rules in notASum) {
             assertTrue(textGlobalSpecs(rules).none { it is NegativeSumSpec }, rules)

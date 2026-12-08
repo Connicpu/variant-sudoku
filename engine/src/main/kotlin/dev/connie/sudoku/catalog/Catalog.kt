@@ -123,6 +123,10 @@ private val TAG_NAMES = mapOf(
     "knight-move" to "knight-move",
     "king" to "king-move",
     "king-move" to "king-move",
+    "bishop" to "bishop-move",
+    "bishop-move" to "bishop-move",
+    "queen" to "queen-move",
+    "queen-move" to "queen-move",
 )
 
 /** Catalog tag vocabulary: lowercase words with hyphens, stable across imports. */

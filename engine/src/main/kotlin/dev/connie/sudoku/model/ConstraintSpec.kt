@@ -251,6 +251,29 @@ data class AntiKnightSpec(override val id: String? = null) : ConstraintSpec
 data class AntiKingSpec(override val id: String? = null) : ConstraintSpec
 
 /**
+ * No digit repeats on a diagonal of any length. An empty [digits] list means every
+ * digit. A non-empty list applies the rule only to those digits.
+ */
+@Serializable
+@SerialName("anti-bishop")
+data class AntiBishopSpec(
+    override val id: String? = null,
+    val digits: List<Int> = emptyList(),
+) : ConstraintSpec
+
+/**
+ * No digit repeats a queen's move apart. The orthogonal part is already forbidden
+ * by the rows and columns, so this is the bishop rule. An empty [digits] list means
+ * every digit; Nein-style puzzles list just the digits that obey it, often only 9.
+ */
+@Serializable
+@SerialName("anti-queen")
+data class AntiQueenSpec(
+    override val id: String? = null,
+    val digits: List<Int> = emptyList(),
+) : ConstraintSpec
+
+/**
  * Sudoku X. [which] is `main` (top-left to bottom-right, f-puzzles `diagonal+`),
  * `anti` (the other diagonal, f-puzzles `diagonal-`), or `both`.
  */

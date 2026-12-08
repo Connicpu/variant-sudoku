@@ -6,6 +6,7 @@ import dev.connie.sudoku.engine.load
 import dev.connie.sudoku.io.PuzzleJson
 import dev.connie.sudoku.model.AntiKingSpec
 import dev.connie.sudoku.model.AntiKnightSpec
+import dev.connie.sudoku.model.AntiQueenSpec
 import dev.connie.sudoku.model.ArrowFeature
 import dev.connie.sudoku.model.CageFeature
 import dev.connie.sudoku.model.EdgeFeature
@@ -49,6 +50,12 @@ class GeneratorTest {
                 assertTrue(puzzle.constraints.any { it is AntiKingSpec }, recipe.name)
                 assertTrue("king's move" in puzzle.rules.orEmpty(), recipe.name)
                 assertTrue("anti-king" in tags && "king-move" in tags, recipe.name)
+            }
+            if (GlobalRule.Queen9 in recipe.globals) {
+                val queen = puzzle.constraints.filterIsInstance<AntiQueenSpec>().single()
+                assertEquals(listOf(9), queen.digits, recipe.name)
+                assertTrue("9 cannot repeat" in puzzle.rules.orEmpty() || "digit 9" in puzzle.rules.orEmpty(), recipe.name)
+                assertTrue("anti-queen" in tags && "queen-move" in tags, recipe.name)
             }
             if (GlobalRule.AntiKnight in recipe.globals) {
                 assertTrue(puzzle.constraints.any { it is AntiKnightSpec }, recipe.name)

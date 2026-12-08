@@ -1,7 +1,9 @@
 package dev.connie.sudoku
 
+import dev.connie.sudoku.model.AntiBishopSpec
 import dev.connie.sudoku.model.AntiKingSpec
 import dev.connie.sudoku.model.AntiKnightSpec
+import dev.connie.sudoku.model.AntiQueenSpec
 import dev.connie.sudoku.model.ArrowSpec
 import dev.connie.sudoku.model.ArrowsSpec
 import dev.connie.sudoku.model.BetweenSpec
@@ -290,6 +292,7 @@ private fun everySpec(): List<ConstraintSpec> = listOf(
     ConsecutiveSpec(edges = listOf(listOf("r1c1", "r1c2"))),
     InequalitySpec(less = listOf(listOf("r1c1", "r1c2"))),
     AntiKnightSpec(), AntiKingSpec(),
+    AntiBishopSpec(), AntiQueenSpec(digits = listOf(9)),
     DiagonalSpec(), DisjointGroupsSpec(),
     SandwichSpec(clues = listOf(OutsideSpec("top", 0, 0))),
     LittleKillerSpec(clues = listOf(LittleKillerClueSpec(listOf("r1c1", "r2c2"), 3))),

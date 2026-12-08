@@ -91,7 +91,7 @@ class LoadedPuzzle(val puzzle: Puzzle) {
             var seen: LinkedHashSet<Int>? = null
             for (index in indexes) {
                 if (!visible(index)) continue
-                val cells = seenCells(index)
+                val cells = seenCells(index, digit)
                 val into = seen ?: LinkedHashSet<Int>(cells.size).also { seen = it }
                 for (other in cells) {
                     if (visible(other)) into.add(other)
@@ -131,7 +131,7 @@ class LoadedPuzzle(val puzzle: Puzzle) {
         for (index in 0 until limit) {
             val digit = values[index]
             if (digit == EMPTY) continue
-            for (other in seenCells(index)) {
+            for (other in seenCells(index, digit)) {
                 ruled[other].add(digit)
             }
         }
@@ -139,6 +139,26 @@ class LoadedPuzzle(val puzzle: Puzzle) {
     }
 
     private val seenCache = arrayOfNulls<Set<Int>>(grid.cellCount)
+    private val seenDigitCache = HashMap<Long, Set<Int>>()
+
+    /**
+     * Cells that cannot hold [digit] because [index] holds it. Rules that name
+     * only some digits, such as anti-queen on 9, contribute only for those digits.
+     */
+    fun seenCells(index: Int, digit: Int): Set<Int> {
+        if (index !in 0 until grid.cellCount) return emptySet()
+        if (digit == EMPTY) return seenCells(index)
+        val key = index.toLong().shl(32) or (digit.toLong() and 0xffffffffL)
+        seenDigitCache[key]?.let { return it }
+        val seen = LinkedHashSet<Int>()
+        for (constraint in constraints) {
+            for (other in constraint.sees(index, digit)) {
+                if (other != index && other in 0 until grid.cellCount) seen += other
+            }
+        }
+        seenDigitCache[key] = seen
+        return seen
+    }
 
     fun solveState(values: IntArray, record: Boolean = false): SolveState =
         SolveState.initial(grid, values, record)

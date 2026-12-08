@@ -101,6 +101,8 @@ object GeneratorCli {
             addAll(variantTags(puzzle))
             if ("anti-knight" in this) add("knight-move")
             if ("anti-king" in this) add("king-move")
+            if ("anti-bishop" in this) add("bishop-move")
+            if ("anti-queen" in this) add("queen-move")
             add("easy")
         }.map { catalogTag(it) }.distinct()
         return CatalogEntry(

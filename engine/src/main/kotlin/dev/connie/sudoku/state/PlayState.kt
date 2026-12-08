@@ -322,7 +322,7 @@ data class PlayState(
         val placedSet = placed.toSet()
         val victims = HashSet<Int>()
         for (index in placed) {
-            for (other in puzzle.seenCells(index)) {
+            for (other in puzzle.seenCells(index, digit)) {
                 if (other in placedSet) continue
                 if (!markVisible(puzzle, revealed, other)) continue
                 victims += other

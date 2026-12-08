@@ -2,8 +2,10 @@ package dev.connie.sudoku.rules
 
 import dev.connie.sudoku.model.Feature
 import dev.connie.sudoku.model.LineFeature
+import dev.connie.sudoku.model.AntiBishopSpec
 import dev.connie.sudoku.model.AntiKingSpec
 import dev.connie.sudoku.model.AntiKnightSpec
+import dev.connie.sudoku.model.AntiQueenSpec
 import dev.connie.sudoku.model.ArrowsSpec
 import dev.connie.sudoku.model.BetweenSpec
 import dev.connie.sudoku.model.BoxesSpec
@@ -84,6 +86,16 @@ private fun describe(specs: List<ConstraintSpec>, features: List<Feature>, digit
         is InequalitySpec -> RuleBlurb("Inequality", "The chevron on the border points toward the smaller digit.")
         is AntiKnightSpec -> RuleBlurb("Anti-knight", "Cells a knight's move apart cannot hold the same digit.")
         is AntiKingSpec -> RuleBlurb("Anti-king", "Cells a king's move apart cannot hold the same digit.")
+        is AntiBishopSpec -> diagonalAttackBlurb(
+            "Anti-bishop",
+            "bishop's move",
+            specs.filterIsInstance<AntiBishopSpec>().map { it.digits },
+        )
+        is AntiQueenSpec -> diagonalAttackBlurb(
+            "Anti-queen",
+            "queen's move",
+            specs.filterIsInstance<AntiQueenSpec>().map { it.digits },
+        )
         is DiagonalSpec -> diagonalBlurb(specs.filterIsInstance<DiagonalSpec>())
         is DisjointGroupsSpec -> RuleBlurb("Disjoint groups", "Cells in the same position of each box contain each digit once.")
         is SandwichSpec -> RuleBlurb("Sandwich", "Digits strictly between the lowest and highest digit sum to the outside clue.")
@@ -101,6 +113,17 @@ private fun describe(specs: List<ConstraintSpec>, features: List<Feature>, digit
         is CellSumSpec -> RuleBlurb("Cell sum", "The named cells sum to the clue.")
         is PseudokuSpec -> pseudokuBlurb(specs.filterIsInstance<PseudokuSpec>())
     }
+}
+
+private fun diagonalAttackBlurb(name: String, move: String, digitLists: List<List<Int>>): RuleBlurb {
+    val everyDigit = digitLists.any { it.isEmpty() }
+    val digits = if (everyDigit) emptyList() else digitLists.flatten().distinct().sorted()
+    val detail = when {
+        digits.isEmpty() -> "Cells a $move apart cannot hold the same digit."
+        digits.size == 1 -> "The digit ${digits.single()} cannot repeat a $move apart."
+        else -> "The digits ${digits.joinToString(", ")} cannot repeat a $move apart."
+    }
+    return RuleBlurb(name, detail)
 }
 
 private fun thermoBlurb(specs: List<ThermometerSpec>, features: List<Feature>): RuleBlurb {

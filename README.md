@@ -110,7 +110,8 @@ Constraint `type` values:
 | `consecutive` | Marked edges differ by 1. `negative` forbids that on every other orthogonal edge. |
 | `nonconsecutive` | No two orthogonally adjacent cells differ by 1. An empty `cells` list covers the whole grid. A list limits the rule to pairs whose both cells are in it. |
 | `inequality` | Each pair is `[smaller, larger]`. The grid draws a chevron on the shared border: the point faces the smaller cell and the open side faces the larger cell. |
-| `anti-knight`, `anti-king` | Equal digits cannot be a knight move or a king move apart. |
+| `anti-knight`, `anti-king` | Equal digits cannot be a knight move or a king move apart. Anti-king can be limited to a set of digits, so only those digits are forbidden from touching. |
+| `adjacent-sum` | Orthogonally adjacent cells cannot sum to any of the named totals, such as 9. |
 | `anti-bishop`, `anti-queen` | Equal digits cannot repeat on a diagonal of any length. Anti-queen is that bishop rule; it can be limited to a set of digits, often only 9. |
 | `diagonal` | `which` is `main` (top-left to bottom-right), `anti`, or `both`. |
 | `disjoint-groups` | Cells in the same position within each box are a house. Needs a regular box size. |

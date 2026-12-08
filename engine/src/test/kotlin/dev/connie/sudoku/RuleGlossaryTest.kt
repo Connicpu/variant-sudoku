@@ -1,5 +1,6 @@
 package dev.connie.sudoku
 
+import dev.connie.sudoku.model.AdjacentSumSpec
 import dev.connie.sudoku.model.AntiBishopSpec
 import dev.connie.sudoku.model.AntiKingSpec
 import dev.connie.sudoku.model.AntiKnightSpec
@@ -291,7 +292,8 @@ private fun everySpec(): List<ConstraintSpec> = listOf(
     XvSpec(x = listOf(listOf("r1c1", "r1c2"))),
     ConsecutiveSpec(edges = listOf(listOf("r1c1", "r1c2"))),
     InequalitySpec(less = listOf(listOf("r1c1", "r1c2"))),
-    AntiKnightSpec(), AntiKingSpec(),
+    AntiKnightSpec(), AntiKingSpec(digits = listOf(9)),
+    AdjacentSumSpec(sums = listOf(9)),
     AntiBishopSpec(), AntiQueenSpec(digits = listOf(9)),
     DiagonalSpec(), DisjointGroupsSpec(),
     SandwichSpec(clues = listOf(OutsideSpec("top", 0, 0))),

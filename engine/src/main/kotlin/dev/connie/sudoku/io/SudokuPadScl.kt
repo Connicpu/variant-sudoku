@@ -2,6 +2,7 @@ package dev.connie.sudoku.io
 
 import dev.connie.sudoku.engine.load
 import dev.connie.sudoku.grid.Grid
+import dev.connie.sudoku.model.AdjacentSumSpec
 import dev.connie.sudoku.model.AntiBishopSpec
 import dev.connie.sudoku.model.AntiKingSpec
 import dev.connie.sudoku.model.AntiKnightSpec
@@ -295,7 +296,9 @@ object SudokuPadScl {
 
         if (hints.antiKnight) constraints += AntiKnightSpec()
         if (hints.antiKing) constraints += AntiKingSpec()
-        constraints += mergeBishopQueen(listOfNotNull(titleHint, title, rules).joinToString("\n"), extraTags)
+        val spoken = listOfNotNull(titleHint, title, rules).joinToString("\n")
+        constraints += mergeBishopQueen(spoken, extraTags)
+        constraints += textGlobalSpecs(spoken)
         if (hints.nonconsecutive) constraints += ConsecutiveSpec(negative = true)
 
         val lights = linkedSetOf<String>()
@@ -489,6 +492,55 @@ private fun locallyScoped(text: String): Boolean =
         """\bsujiken\b|in this area|in the area|in this region|within the (shaded|marked|coloured|colored)|""" +
             """shaded region|\b(green|blue|red|grey|gray|orange|purple|yellow|pink|shaded|coloured|colored|marked)\s+cells\b""",
     ).containsMatchIn(text)
+
+/**
+ * Global rules named in prose: a forbidden orthogonal sum, and a digit that
+ * cannot touch diagonally (anti-king for those digits, not anti-queen).
+ */
+internal fun textGlobalSpecs(text: String?): List<ConstraintSpec> {
+    val sums = mutableSetOf<Int>()
+    val kingDigits = mutableSetOf<Int>()
+    var kingAll = false
+    var king = false
+    for (sentence in text.orEmpty().lowercase().split(Regex("[.\\n;]"))) {
+        val trimmed = sentence.trim()
+        if (trimmed.isEmpty() || locallyScoped(trimmed)) continue
+        sums += adjacentSums(trimmed)
+        val touch = diagonalKingTouch(trimmed) ?: continue
+        king = true
+        if (touch.isEmpty()) kingAll = true else kingDigits += touch
+    }
+    return buildList {
+        if (sums.isNotEmpty()) add(AdjacentSumSpec(sums = sums.sorted()))
+        if (king) add(AntiKingSpec(digits = if (kingAll || kingDigits.isEmpty()) emptyList() else kingDigits.sorted()))
+    }
+}
+
+private fun adjacentSums(sentence: String): Set<Int> {
+    if (!Regex("""adjacen|orthogonal|neighbour|neighbor""").containsMatchIn(sentence)) return emptySet()
+    if (Regex("""\bxv\b|kropki|white dot|black dot|\bxs?\b|\bvs?\b""").containsMatchIn(sentence)) return emptySet()
+    if (!Regex("""\bsums?\b|\bsumming\b""").containsMatchIn(sentence)) return emptySet()
+    val found = mutableSetOf<Int>()
+    Regex("""sum(?:s|ming)?\s+to\s+((?:\d+\s*(?:,|or|and)\s*)*\d+)""").findAll(sentence).forEach { match ->
+        Regex("""\d+""").findAll(match.groupValues[1]).forEach { number ->
+            number.value.toIntOrNull()?.let { found += it }
+        }
+    }
+    return found
+}
+
+/**
+ * "9s cannot touch each other diagonally" is king-adjacency for those digits.
+ * A queen or bishop move, or "any diagonal", is not this rule.
+ */
+private fun diagonalKingTouch(sentence: String): Set<Int>? {
+    if (bishopCue(sentence) || queenCue(sentence) || anyDiagonalAttack(sentence) || sudokuXSentence(sentence)) {
+        return null
+    }
+    if (!Regex("""diagonally|diagonal\s+adjacen""").containsMatchIn(sentence)) return null
+    if (!Regex("""touch|adjacen|neighbour|neighbor""").containsMatchIn(sentence)) return null
+    return restrictedDigits(sentence)
+}
 
 private fun restrictedDigits(sentence: String): Set<Int> {
     val found = mutableSetOf<Int>()

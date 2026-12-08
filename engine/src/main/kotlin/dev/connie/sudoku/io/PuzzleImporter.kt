@@ -308,6 +308,7 @@ object FPuzzlesImporter {
         if (root.flag("antiknight") && enabled("antiknight")) constraints += dev.connie.sudoku.model.AntiKnightSpec()
         if (root.flag("antiking") && enabled("antiking")) constraints += dev.connie.sudoku.model.AntiKingSpec()
         val ruleset = cleanRules(root.string("ruleset"))
+        constraints += textGlobalSpecs(ruleset)
         constraints += mergeBishopQueen(
             ruleset,
             bishopFlag = root.digitRestriction("antibishop", "anti-bishop")?.takeIf { enabled("antibishop") && enabled("anti-bishop") },

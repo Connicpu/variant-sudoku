@@ -1,6 +1,7 @@
 package dev.connie.sudoku.rules
 
 import dev.connie.sudoku.grid.Grid
+import dev.connie.sudoku.model.AdjacentSumSpec
 import dev.connie.sudoku.model.AntiBishopSpec
 import dev.connie.sudoku.model.AntiKingSpec
 import dev.connie.sudoku.model.AntiKnightSpec
@@ -82,7 +83,8 @@ object ConstraintRegistry {
             is ConsecutiveSpec -> ConsecutiveConstraint(id, grid, spec.edges, spec.negative)
             is InequalitySpec -> InequalityConstraint(id, grid, spec.less)
             is AntiKnightSpec -> AntiKnightConstraint(id, grid)
-            is AntiKingSpec -> AntiKingConstraint(id, grid)
+            is AntiKingSpec -> AntiKingConstraint(id, grid, spec.digits)
+            is AdjacentSumSpec -> AdjacentSumConstraint(id, grid, spec.sums)
             is AntiBishopSpec -> DiagonalAttackConstraint(id, "anti-bishop", grid, spec.digits, "diagonal")
             is AntiQueenSpec -> DiagonalAttackConstraint(id, "anti-queen", grid, spec.digits, "queen's move")
             is DiagonalSpec -> DiagonalConstraint(id, grid, spec.which)
@@ -130,6 +132,7 @@ object ConstraintRegistry {
         is InequalitySpec -> "inequality"
         is AntiKnightSpec -> "anti-knight"
         is AntiKingSpec -> "anti-king"
+        is AdjacentSumSpec -> "adjacent-sum"
         is AntiBishopSpec -> "anti-bishop"
         is AntiQueenSpec -> "anti-queen"
         is DiagonalSpec -> "diagonal"

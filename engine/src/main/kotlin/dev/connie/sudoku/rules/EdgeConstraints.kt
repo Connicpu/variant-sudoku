@@ -254,17 +254,70 @@ class AntiKnightConstraint(override val id: String, private val grid: Grid) : Co
     override fun sees(index: Int): List<Int> = grid.knight(index)
 }
 
-class AntiKingConstraint(override val id: String, private val grid: Grid) : Constraint {
+class AntiKingConstraint(
+    override val id: String,
+    private val grid: Grid,
+    digits: Collection<Int> = emptyList(),
+) : Constraint {
     override val type: String = "anti-king"
+    private val restricted: Set<Int> = digits.toSet()
+    private val everyDigit = restricted.isEmpty()
 
     override fun validate(board: BoardView): List<Conflict> =
-        attackConflicts(board, id, type, "A king move repeats a digit.") { grid.king(it) }
+        attackConflicts(board, id, type, "A king move repeats a digit.") { cell ->
+            val digit = board.value(cell)
+            if (!everyDigit && (digit == EMPTY || digit !in restricted)) emptyList() else grid.king(cell)
+        }
 
     override fun eliminate(state: SolveState) {
-        attackEliminate(state) { grid.king(it) }
+        attackEliminate(state) { cell ->
+            val digit = state.value(cell)
+            if (!everyDigit && (digit == EMPTY || digit !in restricted)) emptyList() else grid.king(cell)
+        }
     }
 
-    override fun sees(index: Int): List<Int> = grid.king(index)
+    override fun sees(index: Int): List<Int> = if (everyDigit) grid.king(index) else emptyList()
+
+    override fun sees(index: Int, digit: Int): List<Int> =
+        if (everyDigit || digit in restricted) grid.king(index) else emptyList()
+
+    override fun letterPeers(index: Int): List<Int> = grid.king(index)
+}
+
+class AdjacentSumConstraint(
+    override val id: String,
+    private val grid: Grid,
+    sums: Collection<Int>,
+) : Constraint {
+    override val type: String = "adjacent-sum"
+    private val forbidden: Set<Int> = sums.toSet()
+
+    override fun validate(board: BoardView): List<Conflict> = buildList {
+        for ((a, b) in grid.orthogonalEdges) {
+            val left = board.value(a)
+            val right = board.value(b)
+            if (left == EMPTY || right == EMPTY || (left + right) !in forbidden) continue
+            add(
+                Conflict(
+                    id,
+                    type,
+                    setOf(grid.cellOf(a), grid.cellOf(b)),
+                    "Adjacent cells sum to ${left + right}.",
+                ),
+            )
+        }
+    }
+
+    override fun eliminate(state: SolveState) {
+        if (forbidden.isEmpty()) return
+        repeat(grid.digits.size) {
+            var moved = false
+            for ((a, b) in grid.orthogonalEdges) {
+                moved = filter(state, a, b) { left, right -> (left + right) !in forbidden } || moved
+            }
+            if (!moved) return
+        }
+    }
 }
 
 /**
@@ -308,6 +361,8 @@ class DiagonalAttackConstraint(
 
     override fun sees(index: Int, digit: Int): List<Int> =
         if (everyDigit || digit in restricted) grid.bishop(index) else emptyList()
+
+    override fun letterPeers(index: Int): List<Int> = grid.bishop(index)
 
     private fun restrictedConflicts(line: List<Int>, board: BoardView): List<Conflict> {
         val where = LinkedHashMap<Int, MutableList<Int>>()

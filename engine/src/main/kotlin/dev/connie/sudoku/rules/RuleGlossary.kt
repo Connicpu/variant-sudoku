@@ -2,6 +2,7 @@ package dev.connie.sudoku.rules
 
 import dev.connie.sudoku.model.Feature
 import dev.connie.sudoku.model.LineFeature
+import dev.connie.sudoku.model.AdjacentSumSpec
 import dev.connie.sudoku.model.AntiBishopSpec
 import dev.connie.sudoku.model.AntiKingSpec
 import dev.connie.sudoku.model.AntiKnightSpec
@@ -85,7 +86,12 @@ private fun describe(specs: List<ConstraintSpec>, features: List<Feature>, digit
         is ConsecutiveSpec -> consecutiveBlurb(specs.filterIsInstance<ConsecutiveSpec>())
         is InequalitySpec -> RuleBlurb("Inequality", "The chevron on the border points toward the smaller digit.")
         is AntiKnightSpec -> RuleBlurb("Anti-knight", "Cells a knight's move apart cannot hold the same digit.")
-        is AntiKingSpec -> RuleBlurb("Anti-king", "Cells a king's move apart cannot hold the same digit.")
+        is AntiKingSpec -> diagonalAttackBlurb(
+            "Anti-king",
+            "king's move",
+            specs.filterIsInstance<AntiKingSpec>().map { it.digits },
+        )
+        is AdjacentSumSpec -> adjacentSumBlurb(specs.filterIsInstance<AdjacentSumSpec>())
         is AntiBishopSpec -> diagonalAttackBlurb(
             "Anti-bishop",
             "bishop's move",
@@ -113,6 +119,16 @@ private fun describe(specs: List<ConstraintSpec>, features: List<Feature>, digit
         is CellSumSpec -> RuleBlurb("Cell sum", "The named cells sum to the clue.")
         is PseudokuSpec -> pseudokuBlurb(specs.filterIsInstance<PseudokuSpec>())
     }
+}
+
+private fun adjacentSumBlurb(specs: List<AdjacentSumSpec>): RuleBlurb {
+    val sums = specs.flatMap { it.sums }.distinct().sorted()
+    val detail = when (sums.size) {
+        0 -> "Orthogonally adjacent cells cannot make a forbidden sum."
+        1 -> "Orthogonally adjacent cells cannot sum to ${sums.single()}."
+        else -> "Orthogonally adjacent cells cannot sum to ${sums.joinToString(" or ")}."
+    }
+    return RuleBlurb("Adjacent sum", detail)
 }
 
 private fun diagonalAttackBlurb(name: String, move: String, digitLists: List<List<Int>>): RuleBlurb {

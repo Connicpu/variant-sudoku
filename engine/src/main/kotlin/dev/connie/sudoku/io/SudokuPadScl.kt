@@ -2,8 +2,8 @@ package dev.connie.sudoku.io
 
 import dev.connie.sudoku.engine.load
 import dev.connie.sudoku.grid.Grid
-import dev.connie.sudoku.model.AdjacentSumSpec
 import dev.connie.sudoku.model.AntiBishopSpec
+import dev.connie.sudoku.model.NegativeSumSpec
 import dev.connie.sudoku.model.AntiKingSpec
 import dev.connie.sudoku.model.AntiKnightSpec
 import dev.connie.sudoku.model.AntiQueenSpec
@@ -502,7 +502,7 @@ internal fun textGlobalSpecs(text: String?): List<ConstraintSpec> {
     val kingDigits = mutableSetOf<Int>()
     var kingAll = false
     var king = false
-    for (sentence in text.orEmpty().lowercase().split(Regex("[.\\n;]"))) {
+    for (sentence in text.orEmpty().lowercase().split(Regex("[.\\n;,]"))) {
         val trimmed = sentence.trim()
         if (trimmed.isEmpty() || locallyScoped(trimmed)) continue
         sums += adjacentSums(trimmed)
@@ -511,35 +511,57 @@ internal fun textGlobalSpecs(text: String?): List<ConstraintSpec> {
         if (touch.isEmpty()) kingAll = true else kingDigits += touch
     }
     return buildList {
-        if (sums.isNotEmpty()) add(AdjacentSumSpec(sums = sums.sorted()))
-        if (king) add(AntiKingSpec(digits = if (kingAll || kingDigits.isEmpty()) emptyList() else kingDigits.sorted()))
+        if (sums.isNotEmpty()) add(NegativeSumSpec(sums = sums.sorted()))
+        if (king) add(AntiKingSpec(digits = if (kingAll) emptyList() else kingDigits.sorted()))
     }
 }
 
+/**
+ * A global ban on an orthogonal pair summing to N. Line, ring, dot, group, and
+ * region totals are not this rule, and a total above 17 is not a two-digit sum.
+ */
 private fun adjacentSums(sentence: String): Set<Int> {
-    if (!Regex("""adjacen|orthogonal|neighbour|neighbor""").containsMatchIn(sentence)) return emptySet()
-    if (Regex("""\bxv\b|kropki|white dot|black dot|\bxs?\b|\bvs?\b""").containsMatchIn(sentence)) return emptySet()
-    if (!Regex("""\bsums?\b|\bsumming\b""").containsMatchIn(sentence)) return emptySet()
+    if (!Regex("""\b(no|not|cannot|can't|may not|must not|never)\b""").containsMatchIn(sentence)) return emptySet()
+    if (!Regex("""(orthogonally\s+)?adjacen""").containsMatchIn(sentence)) return emptySet()
+    if (Regex("""or more|or greater|at least|minimum|more than""").containsMatchIn(sentence)) return emptySet()
+    if (Regex("""\b(line|lines|ring|rings|dot|dots|group|groups|snake|loop|path|region|cage|arrow|thermo|shaded|grey|gray)\b""").containsMatchIn(sentence)) {
+        return emptySet()
+    }
+    if (Regex("""diagonally|contains digits|digits summing|\bxv\b|kropki|\b[xv]\b""").containsMatchIn(sentence)) return emptySet()
+    if (!Regex("""sums?\s+to\s+""").containsMatchIn(sentence)) return emptySet()
     val found = mutableSetOf<Int>()
-    Regex("""sum(?:s|ming)?\s+to\s+((?:\d+\s*(?:,|or|and)\s*)*\d+)""").findAll(sentence).forEach { match ->
+    Regex("""sums?\s+to\s+((?:\d+\s*(?:,|or|and)\s*)*\d+)""").findAll(sentence).forEach { match ->
         Regex("""\d+""").findAll(match.groupValues[1]).forEach { number ->
-            number.value.toIntOrNull()?.let { found += it }
+            val total = number.value.toIntOrNull() ?: return@forEach
+            if (total in 1..17) found += total
         }
     }
     return found
 }
 
 /**
- * "9s cannot touch each other diagonally" is king-adjacency for those digits.
- * A queen or bishop move, or "any diagonal", is not this rule.
+ * Diagonal touching of the same digit is anti-king, not anti-queen.
+ * "9s cannot touch each other diagonally" names the digits. A snake, a sum,
+ * or "touches two of the same digit" is a different rule.
  */
 private fun diagonalKingTouch(sentence: String): Set<Int>? {
     if (bishopCue(sentence) || queenCue(sentence) || anyDiagonalAttack(sentence) || sudokuXSentence(sentence)) {
         return null
     }
+    if (Regex("""\b(line|lines|snake|snakes|loop|loops|path|paths|shaded|sum|sums|summing)\b""").containsMatchIn(sentence)) {
+        return null
+    }
+    if (Regex("""two of the same|touches two|touch two""").containsMatchIn(sentence)) return null
     if (!Regex("""diagonally|diagonal\s+adjacen""").containsMatchIn(sentence)) return null
-    if (!Regex("""touch|adjacen|neighbour|neighbor""").containsMatchIn(sentence)) return null
-    return restrictedDigits(sentence)
+    if (!Regex("""touch|adjacen""").containsMatchIn(sentence)) return null
+    val named = restrictedDigits(sentence)
+    val sameDigit = Regex("""same digit|identical digits?|anti-?king|king'?s move""").containsMatchIn(sentence)
+    val forbiddenTouch = Regex(
+        """cannot touch|can't touch|may not touch|must not touch|do not touch|never touch each other|not touch each other|are not allowed|not allowed""",
+    ).containsMatchIn(sentence)
+    if (named.isNotEmpty() && forbiddenTouch) return named
+    if (sameDigit) return named
+    return null
 }
 
 private fun restrictedDigits(sentence: String): Set<Int> {

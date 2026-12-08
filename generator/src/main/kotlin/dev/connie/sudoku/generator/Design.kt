@@ -1,7 +1,7 @@
 package dev.connie.sudoku.generator
 
-import dev.connie.sudoku.model.AdjacentSumSpec
 import dev.connie.sudoku.model.AntiKingSpec
+import dev.connie.sudoku.model.NegativeSumSpec
 import dev.connie.sudoku.model.AntiKnightSpec
 import dev.connie.sudoku.model.AntiQueenSpec
 import dev.connie.sudoku.model.ArrowFeature
@@ -64,7 +64,7 @@ enum class GlobalRule(val wire: String) {
     AntiKnight("anti-knight"),
     AntiKing("anti-king"),
     Queen9("anti-queen"),
-    Adjacent9("adjacent-sum"),
+    Adjacent9("negative-sum"),
     Nonconsecutive("nonconsecutive"),
 }
 
@@ -107,7 +107,7 @@ data class Design(
         if (GlobalRule.AntiKnight in globals) add(AntiKnightSpec())
         if (GlobalRule.AntiKing in globals) add(AntiKingSpec())
         if (GlobalRule.Queen9 in globals) add(AntiQueenSpec(digits = listOf(9)))
-        if (GlobalRule.Adjacent9 in globals) add(AdjacentSumSpec(sums = listOf(9)))
+        if (GlobalRule.Adjacent9 in globals) add(NegativeSumSpec(sums = listOf(9)))
         if (GlobalRule.Nonconsecutive in globals) add(NonconsecutiveSpec())
         val thermos = clues.filterIsInstance<Clue.Thermo>()
         if (thermos.isNotEmpty()) add(ThermometerSpec(lines = thermos.map { t -> t.path.map(Board::address) }))

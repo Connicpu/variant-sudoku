@@ -106,12 +106,11 @@ Constraint `type` values:
 | `modular` | Every three adjacent cells have three different residues mod 3. |
 | `kropki` | White dots are an exact difference (default 1). Black dots are an exact ratio (default 2). `negativeWhite` / `negativeBlack` forbid that relation on every other orthogonal edge. |
 | `xv` | X sums to `xSum` (10), V sums to `vSum` (5). `negative` forbids both sums on unmarked orthogonal edges. `forbiddenSums` adds further totals, such as 15, that unmarked edges cannot make. |
-| `negative-sum` | Every orthogonal edge, except pairs listed in `except`, is forbidden from summing to any value in `sums`. `{ "type": "negative-sum", "sums": [3] }` means no adjacent pair sums to 3. |
+| `negative-sum` | Every orthogonal edge, except pairs listed in `except`, is forbidden from summing to any value in `sums`. `{ "type": "negative-sum", "sums": [3] }` means no adjacent pair sums to 3. A rule such as "no two adjacent cells sum to 9" is this constraint. |
 | `consecutive` | Marked edges differ by 1. `negative` forbids that on every other orthogonal edge. |
 | `nonconsecutive` | No two orthogonally adjacent cells differ by 1. An empty `cells` list covers the whole grid. A list limits the rule to pairs whose both cells are in it. |
 | `inequality` | Each pair is `[smaller, larger]`. The grid draws a chevron on the shared border: the point faces the smaller cell and the open side faces the larger cell. |
 | `anti-knight`, `anti-king` | Equal digits cannot be a knight move or a king move apart. Anti-king can be limited to a set of digits, so only those digits are forbidden from touching. |
-| `adjacent-sum` | Orthogonally adjacent cells cannot sum to any of the named totals, such as 9. |
 | `anti-bishop`, `anti-queen` | Equal digits cannot repeat on a diagonal of any length. Anti-queen is that bishop rule; it can be limited to a set of digits, often only 9. |
 | `diagonal` | `which` is `main` (top-left to bottom-right), `anti`, or `both`. |
 | `disjoint-groups` | Cells in the same position within each box are a house. Needs a regular box size. |

@@ -259,18 +259,6 @@ data class AntiKingSpec(
 ) : ConstraintSpec
 
 /**
- * Orthogonally adjacent cells cannot sum to any total in [sums]. This is not
- * negative XV: it does not depend on X or V marks, and the totals are whatever
- * the rule names, such as 9.
- */
-@Serializable
-@SerialName("adjacent-sum")
-data class AdjacentSumSpec(
-    override val id: String? = null,
-    val sums: List<Int> = emptyList(),
-) : ConstraintSpec
-
-/**
  * No digit repeats on a diagonal of any length. An empty [digits] list means every
  * digit. A non-empty list applies the rule only to those digits.
  */

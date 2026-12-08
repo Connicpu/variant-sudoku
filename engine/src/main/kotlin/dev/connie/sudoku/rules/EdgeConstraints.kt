@@ -284,42 +284,6 @@ class AntiKingConstraint(
     override fun letterPeers(index: Int): List<Int> = grid.king(index)
 }
 
-class AdjacentSumConstraint(
-    override val id: String,
-    private val grid: Grid,
-    sums: Collection<Int>,
-) : Constraint {
-    override val type: String = "adjacent-sum"
-    private val forbidden: Set<Int> = sums.toSet()
-
-    override fun validate(board: BoardView): List<Conflict> = buildList {
-        for ((a, b) in grid.orthogonalEdges) {
-            val left = board.value(a)
-            val right = board.value(b)
-            if (left == EMPTY || right == EMPTY || (left + right) !in forbidden) continue
-            add(
-                Conflict(
-                    id,
-                    type,
-                    setOf(grid.cellOf(a), grid.cellOf(b)),
-                    "Adjacent cells sum to ${left + right}.",
-                ),
-            )
-        }
-    }
-
-    override fun eliminate(state: SolveState) {
-        if (forbidden.isEmpty()) return
-        repeat(grid.digits.size) {
-            var moved = false
-            for ((a, b) in grid.orthogonalEdges) {
-                moved = filter(state, a, b) { left, right -> (left + right) !in forbidden } || moved
-            }
-            if (!moved) return
-        }
-    }
-}
-
 /**
  * Shared by anti-bishop and anti-queen. [digits] empty means every digit; otherwise
  * only those digits are forbidden from repeating on a diagonal.

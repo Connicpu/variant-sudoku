@@ -368,15 +368,23 @@ private fun readCageNotes(element: JsonElement?): CageNotes {
 }
 
 internal fun sudokuXMentioned(rules: String, tags: Set<String> = emptySet()): Boolean {
-    val text = rules.lowercase()
     val names = tags.map { it.lowercase() }
     if ("diagonal" in names || "sudoku-x" in names) return true
-    if (Regex("""\b(main|marked|both|the two|two|positive|negative|major|minor)\s+diagonals?\b|sudoku[- ]x""").containsMatchIn(text)) {
-        return true
-    }
-    val anyLength = Regex("""any diagonal|diagonals? of any length|every diagonal|along an? diagonal|on an? diagonal""").containsMatchIn(text)
-    val chessDiagonal = bishopCue(text) || queenCue(text)
-    return Regex("""\bdiagonals?\b""").containsMatchIn(text) && !anyLength && !chessDiagonal
+    return rules.lowercase().split(Regex("[.\\n;]")).any { sudokuXSentence(it.trim()) }
+}
+
+/**
+ * A marked or generic diagonal, such as "the diagonals" or "along the diagonals",
+ * is Sudoku X. "Along a diagonal" with a named digit, "any diagonal", and a bishop
+ * or queen move are not.
+ */
+private fun sudokuXSentence(text: String): Boolean {
+    if (text.isEmpty() || !Regex("""\bdiagonals?\b|sudoku[- ]x""").containsMatchIn(text)) return false
+    if (Regex("""sudoku[- ]x""").containsMatchIn(text)) return true
+    if (Regex("""\b(main|positive|negative|major|minor|both|the two|two)\s+diagonals?\b""").containsMatchIn(text)) return true
+    if (bishopCue(text) || queenCue(text)) return false
+    if (anyDiagonalAttack(text)) return false
+    return true
 }
 
 /**
@@ -425,9 +433,12 @@ internal fun diagonalAttackSpecs(text: String, tags: Set<String> = emptySet()): 
     for (sentence in text.lowercase().split(Regex("[.\\n;]"))) {
         val trimmed = sentence.trim()
         if (trimmed.isEmpty()) continue
+        // "On the diagonal (marked in blue)" and "along the diagonals" are Sudoku X.
+        // The same sentence does not also become anti-queen.
+        if (sudokuXSentence(trimmed)) continue
         val digits = restrictedDigits(trimmed)
         val bishopHere = bishopCue(trimmed)
-        val queenHere = queenCue(trimmed) || (diagonalBan(trimmed) && !bishopHere)
+        val queenHere = queenCue(trimmed) || (anyDiagonalAttack(trimmed) && !bishopHere)
         if (bishopHere) bishop.note(digits)
         if (queenHere) queen.note(digits)
     }
@@ -459,13 +470,12 @@ private fun bishopCue(text: String): Boolean =
     Regex("""anti-?bishop|bishop'?s?\s+moves?|\bbishops?\s+move\b""").containsMatchIn(text)
 
 private fun queenCue(text: String): Boolean =
-    Regex("""anti-?queen|antiqueen|queen'?s?\s+moves?|\bqueens?\s+move\b""").containsMatchIn(text)
+    Regex("""anti-?queen|antiqueen|queen'?s?\s+moves?|\bqueens?\s+moves?\b|\bqueens?\s+rules?\b""").containsMatchIn(text)
 
-private fun diagonalBan(text: String): Boolean {
-    if (Regex("""\b(main|marked|both|the two|two|positive|negative|major|minor)\s+diagonals?\b""").containsMatchIn(text)) {
-        return false
-    }
-    return Regex("""any diagonal|diagonals? of any length|every diagonal|along an? diagonal|on an? diagonal|can(?:not|'t) repeat[^.]{0,40}diagonal|diagonal[^.]{0,40}(?:cannot|can't|may not|must not)""").containsMatchIn(text)
+/** "Any diagonal", "any length", or "along a diagonal" that names digits such as 9s. */
+private fun anyDiagonalAttack(text: String): Boolean {
+    if (Regex("""any diagonal|diagonals? of any length|\bany length\b""").containsMatchIn(text)) return true
+    return Regex("""\b(?:along|on) an? diagonals?\b""").containsMatchIn(text) && restrictedDigits(text).isNotEmpty()
 }
 
 private fun restrictedDigits(sentence: String): Set<Int> {
@@ -478,7 +488,7 @@ private fun restrictedDigits(sentence: String): Set<Int> {
     Regex("""\b(\d)'?s\b""").findAll(sentence).forEach { match ->
         match.groupValues[1].toIntOrNull()?.takeIf { it in 1..9 }?.let { found += it }
     }
-    Regex("""(?:digit|contain|contains|containing|one)\s+(?:the\s+)?(?:digit\s+)?(\d)\b""").findAll(sentence).forEach { match ->
+    Regex("""(?:digit|number|contain|contains|containing|one)\s+(?:the\s+)?(?:digit\s+|number\s+)?(\d)\b""").findAll(sentence).forEach { match ->
         match.groupValues[1].toIntOrNull()?.takeIf { it in 1..9 }?.let { found += it }
     }
     return found

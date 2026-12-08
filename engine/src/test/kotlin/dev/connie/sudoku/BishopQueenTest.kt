@@ -12,6 +12,7 @@ import dev.connie.sudoku.model.EMPTY
 import dev.connie.sudoku.model.Puzzle
 import dev.connie.sudoku.samples.SamplePuzzles
 import org.junit.jupiter.api.Test
+import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -103,6 +104,50 @@ class BishopQueenTest {
         )
         assertEquals(listOf(9), merged.filterIsInstance<AntiQueenSpec>().single().digits)
     }
+
+    @Test
+    fun markedAndGenericDiagonalsStaySudokuX() {
+        val knightsArchers = "On the diagonal (marked in blue) digits cannot repeat."
+        val xClone = "Digits along the diagonals must not repeat."
+        for (rules in listOf(knightsArchers, xClone)) {
+            assertTrue(diagonalAttackSpecs(rules).isEmpty(), rules)
+            assertTrue(sudokuXMentioned(rules), rules)
+            val imported = PuzzleImporter.import(
+                """{"size":9,"grid":${emptyGrid()},"diagonal+":true,"diagonal-":true,"ruleset":${jsonString(rules)}}""",
+            ).puzzle
+            assertTrue(imported.constraints.any { it is DiagonalSpec }, rules)
+            assertTrue(imported.constraints.none { it is AntiQueenSpec || it is AntiBishopSpec }, rules)
+        }
+    }
+
+    @Test
+    fun queenWordingCanNameASingleDigit() {
+        val chess = diagonalAttackSpecs("Queens rules apply to the digit 9.")
+        assertEquals(listOf(9), chess.filterIsInstance<AntiQueenSpec>().single().digits)
+        assertFalse(sudokuXMentioned("Queens rules apply to the digit 9."))
+
+        val picnic = diagonalAttackSpecs("You cannot repeat the number 9 within a queen's move.")
+        assertEquals(listOf(9), picnic.filterIsInstance<AntiQueenSpec>().single().digits)
+
+        val range = diagonalAttackSpecs("Anti-bishop rules apply to digits 7-9.")
+        assertEquals(listOf(7, 8, 9), range.filterIsInstance<AntiBishopSpec>().single().digits)
+    }
+
+    @Test
+    fun bundledSudokuPadPuzzlesDoNotGainABishopOrQueenRule() {
+        val directory = File(javaClass.classLoader.getResource("sudokupad")!!.toURI())
+        val files = directory.listFiles { file -> file.extension == "scl" }.orEmpty()
+        assertTrue(files.isNotEmpty())
+        for (file in files) {
+            val puzzle = PuzzleImporter.import(file.readText()).puzzle
+            assertTrue(
+                puzzle.constraints.none { it is AntiQueenSpec || it is AntiBishopSpec },
+                file.name,
+            )
+        }
+    }
+
+    private fun jsonString(text: String): String = "\"" + text.replace("\"", "\\\"") + "\""
 
     private fun emptyGrid(n: Int = 9): String =
         (1..n).joinToString(",", prefix = "[", postfix = "]") {

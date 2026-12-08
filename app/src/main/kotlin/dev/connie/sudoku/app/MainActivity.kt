@@ -213,9 +213,9 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val Paper = Color(0xFFF6F1E7)
-private val Ink = Color(0xFF1F6B4A)
-private val GridInk = Color(0xFF24312C)
+internal val Paper = Color(0xFFF6F1E7)
+internal val Ink = Color(0xFF1F6B4A)
+internal val GridInk = Color(0xFF24312C)
 private val ConflictTint = Readable.conflict.wash(Readable.conflictAlpha)
 private val SelectTint = Readable.select.wash(Readable.selectAlpha)
 private val PeerTint = Readable.peer.wash(Readable.peerAlpha)
@@ -244,7 +244,6 @@ private val DifficultyAccents = listOf(
 
 private fun difficultyAccent(level: Int): Accent = DifficultyAccents[(level - 1).coerceIn(0, DifficultyAccents.lastIndex)]
 
-private enum class InputMode { Digit, Corner, Center, Color }
 
 private val PlayerColors = Readable.playerColors
 
@@ -1339,23 +1338,13 @@ private fun PuzzleScreen(
                     },
                 )
             }
-            FlowRow(
-                modifier = Modifier.padding(horizontal = 8.dp).padding(top = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                InputMode.entries.forEach { choice ->
-                    FilterChip(
-                        selected = mode == choice,
-                        onClick = { if (!solved) mode = choice },
-                        label = { Text(choice.name) },
-                    )
-                }
-                FilterChip(
-                    selected = letters,
-                    onClick = { if (!solved) letters = !letters },
-                    label = { Text(if (letters) "A–I" else "1–9") },
-                )
-            }
+            EntryModeRow(
+                mode = mode,
+                letters = letters,
+                enabled = !solved,
+                onMode = { mode = it },
+                onToggleLetters = { letters = !letters },
+            )
             if (mode == InputMode.Color) {
                 FlowRow(modifier = Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PlayerColors.forEach { hex ->

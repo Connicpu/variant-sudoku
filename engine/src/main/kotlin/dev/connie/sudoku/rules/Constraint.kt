@@ -35,6 +35,12 @@ interface Constraint {
      * anti-queen on 9, returns the diagonal for 9 and nothing for the others.
      */
     fun sees(index: Int, digit: Int): List<Int> = sees(index)
+
+    /**
+     * Cells that cannot hold the same letter as [index]. Defaults to [sees].
+     * A digit-limited rule still separates letters across its whole geometry.
+     */
+    fun letterPeers(index: Int): List<Int> = sees(index)
 }
 
 data class Conflict(

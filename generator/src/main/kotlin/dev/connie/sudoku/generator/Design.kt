@@ -1,6 +1,7 @@
 package dev.connie.sudoku.generator
 
 import dev.connie.sudoku.model.AntiKingSpec
+import dev.connie.sudoku.model.NegativeSumSpec
 import dev.connie.sudoku.model.AntiKnightSpec
 import dev.connie.sudoku.model.AntiQueenSpec
 import dev.connie.sudoku.model.ArrowFeature
@@ -63,6 +64,7 @@ enum class GlobalRule(val wire: String) {
     AntiKnight("anti-knight"),
     AntiKing("anti-king"),
     Queen9("anti-queen"),
+    Adjacent9("negative-sum"),
     Nonconsecutive("nonconsecutive"),
 }
 
@@ -105,6 +107,7 @@ data class Design(
         if (GlobalRule.AntiKnight in globals) add(AntiKnightSpec())
         if (GlobalRule.AntiKing in globals) add(AntiKingSpec())
         if (GlobalRule.Queen9 in globals) add(AntiQueenSpec(digits = listOf(9)))
+        if (GlobalRule.Adjacent9 in globals) add(NegativeSumSpec(sums = listOf(9)))
         if (GlobalRule.Nonconsecutive in globals) add(NonconsecutiveSpec())
         val thermos = clues.filterIsInstance<Clue.Thermo>()
         if (thermos.isNotEmpty()) add(ThermometerSpec(lines = thermos.map { t -> t.path.map(Board::address) }))
@@ -181,6 +184,7 @@ data class Design(
         if (GlobalRule.AntiKnight in globals) add("Cells a knight's move apart cannot contain the same digit.")
         if (GlobalRule.AntiKing in globals) add("Cells a king's move apart cannot contain the same digit.")
         if (GlobalRule.Queen9 in globals) add("The digit 9 cannot repeat along a diagonal.")
+        if (GlobalRule.Adjacent9 in globals) add("No two orthogonally adjacent cells sum to 9.")
         if (GlobalRule.Nonconsecutive in globals) add("Orthogonally adjacent cells cannot contain consecutive digits.")
         if (clues.any { it is Clue.Thermo }) add("Along each thermometer, digits strictly increase from the bulb end.")
         if (clues.any { it is Clue.Arrow }) add("Digits along an arrow sum to the digit in its circle.")

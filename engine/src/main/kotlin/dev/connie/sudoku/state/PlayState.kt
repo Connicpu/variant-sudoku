@@ -8,8 +8,10 @@ import dev.connie.sudoku.model.Puzzle
 import kotlinx.serialization.Serializable
 
 /**
- * One solving session. Digits, both pencil-mark notations, player colours, the undo
- * stack, and a timer that does not need to be ticked to stay correct.
+ * One solving session. Digits, letter labels (A–I, stored as 1–9), both pencil-mark
+ * notations, player colours, the undo stack, and a timer that does not need to be ticked
+ * to stay correct. Letters are a separate layer: they are not a solution and do not
+ * count as progress.
  *
  * [elapsedMillis] is the accumulated paused time. While [timerRunning] is true,
  * the on-screen time is [elapsedMillis] plus the time since [timerAnchorEpochMillis].
@@ -29,6 +31,10 @@ data class PlayState(
      * Triggers reveal only their own cells, and fog returns if the digit is cleared.
      */
     val revealed: List<Boolean> = emptyList(),
+    /** Placed letters, 1–9 for A–I. A list shorter than the grid means those cells are blank. */
+    val letters: List<Int> = emptyList(),
+    val letterCorners: List<List<Int>> = emptyList(),
+    val letterCenters: List<List<Int>> = emptyList(),
     val elapsedMillis: Long = 0,
     val timerRunning: Boolean = false,
     val timerAnchorEpochMillis: Long? = null,
@@ -234,6 +240,9 @@ data class PlayState(
             centerMarks = previous.centerMarks,
             colors = previous.colors,
             revealed = previous.revealed,
+            letters = previous.letters.fit(previous.values.size, letters),
+            letterCorners = previous.letterCorners.fitMarks(previous.values.size, letterCorners),
+            letterCenters = previous.letterCenters.fitMarks(previous.values.size, letterCenters),
             undo = undo.dropLast(1),
             redo = listOf(snap()) + redo,
         )
@@ -248,9 +257,80 @@ data class PlayState(
             centerMarks = next.centerMarks,
             colors = next.colors,
             revealed = next.revealed,
+            letters = next.letters.fit(next.values.size, letters),
+            letterCorners = next.letterCorners.fitMarks(next.values.size, letterCorners),
+            letterCenters = next.letterCenters.fitMarks(next.values.size, letterCenters),
             undo = undo + snap(),
             redo = redo.drop(1),
         )
+    }
+
+    /**
+     * Letter mode, mirroring digit entry. A single cell toggles [letter]. A selection
+     * whose cells lie in different regions receives the letter in each cell. When two
+     * share a region, [letter] is toggled as a corner mark. One undo step.
+     */
+    fun enterSelectionLetter(puzzle: LoadedPuzzle, indexes: Collection<Int>, letter: Int): PlayState {
+        val cells = indexes.distinct()
+        if (!placesFullDigits(puzzle.grid, cells)) return toggleLetterMarks(puzzle, cells, letter, corner = true)
+        val index = cells.singleOrNull() ?: return fillLetters(puzzle, cells, letter)
+        return enterLetter(puzzle, index, letter)
+    }
+
+    fun toggleLetterCorner(puzzle: LoadedPuzzle, indexes: Collection<Int>, letter: Int): PlayState =
+        toggleLetterMarks(puzzle, indexes, letter, corner = true)
+
+    fun toggleLetterCenter(puzzle: LoadedPuzzle, indexes: Collection<Int>, letter: Int): PlayState =
+        toggleLetterMarks(puzzle, indexes, letter, corner = false)
+
+    fun clearPlacedLetters(puzzle: LoadedPuzzle, indexes: Collection<Int>): PlayState {
+        val count = puzzle.grid.cellCount
+        val (base, corners, centers) = paddedLetters(count)
+        val targets = indexes.distinct().filter { it in base.indices && base[it] != EMPTY }.toSet()
+        if (targets.isEmpty()) return this
+        val next = base.mapIndexed { index, letter -> if (index in targets) EMPTY else letter }
+        return commit(
+            puzzle, values, cornerMarks, centerMarks, colors,
+            newLetters = next, newLetterCorners = corners, newLetterCenters = centers,
+        )
+    }
+
+    fun clearLetterCorners(puzzle: LoadedPuzzle, indexes: Collection<Int>): PlayState =
+        clearLetterLayer(puzzle, indexes, corner = true)
+
+    fun clearLetterCenters(puzzle: LoadedPuzzle, indexes: Collection<Int>): PlayState =
+        clearLetterLayer(puzzle, indexes, corner = false)
+
+    /** Cells whose placed letter repeats in a row, column, box, or another no-repeat rule. */
+    fun conflictingLetterCells(loaded: LoadedPuzzle): Set<Int> {
+        val placed = paddedLetters(loaded.grid.cellCount).first
+        val bad = HashSet<Int>()
+        for (index in placed.indices) {
+            val letter = placed[index]
+            if (letter == EMPTY) continue
+            for (other in loaded.letterPeers(index)) {
+                if (placed.getOrNull(other) == letter) {
+                    bad += index
+                    bad += other
+                }
+            }
+        }
+        return bad
+    }
+
+    /** Placed letters that rule a letter out of each cell, for pencil-mark colouring. */
+    fun ruledOutLetters(loaded: LoadedPuzzle): List<Set<Int>> {
+        val count = loaded.grid.cellCount
+        val placed = paddedLetters(count).first
+        val ruled = Array(count) { HashSet<Int>() }
+        for (index in placed.indices) {
+            val letter = placed[index]
+            if (letter == EMPTY) continue
+            for (other in loaded.letterPeers(index)) {
+                if (other in ruled.indices) ruled[other].add(letter)
+            }
+        }
+        return ruled.map { it.toSet() }
     }
 
     /** A cell is visible when the puzzle has no fog, or fog has been lifted there. */
@@ -351,9 +431,13 @@ data class PlayState(
         newCenters: List<List<Int>>,
         newColors: List<String?>,
         newRevealed: List<Boolean> = revealed,
+        newLetters: List<Int> = letters,
+        newLetterCorners: List<List<Int>> = letterCorners,
+        newLetterCenters: List<List<Int>> = letterCenters,
     ): PlayState {
         if (newValues == values && newCorners == cornerMarks && newCenters == centerMarks &&
-            newColors == colors && newRevealed == revealed
+            newColors == colors && newRevealed == revealed && newLetters == letters &&
+            newLetterCorners == letterCorners && newLetterCenters == letterCenters
         ) {
             return this
         }
@@ -364,12 +448,120 @@ data class PlayState(
             centerMarks = newCenters,
             colors = newColors,
             revealed = newRevealed,
+            letters = newLetters,
+            letterCorners = newLetterCorners,
+            letterCenters = newLetterCenters,
             undo = history,
             redo = emptyList(),
         )
     }
 
-    private fun snap(): BoardSnap = BoardSnap(values, cornerMarks, centerMarks, colors, revealed)
+    private fun snap(): BoardSnap = BoardSnap(
+        values,
+        cornerMarks,
+        centerMarks,
+        colors,
+        revealed,
+        letters = paddedLetters(values.size).first,
+        letterCorners = paddedLetters(values.size).second,
+        letterCenters = paddedLetters(values.size).third,
+    )
+
+    private fun paddedLetters(count: Int): Triple<List<Int>, List<List<Int>>, List<List<Int>>> {
+        val base = if (letters.size == count) letters else List(count) { letters.getOrNull(it) ?: EMPTY }
+        val corners = if (letterCorners.size == count) letterCorners else List(count) { letterCorners.getOrNull(it) ?: emptyList() }
+        val centers = if (letterCenters.size == count) letterCenters else List(count) { letterCenters.getOrNull(it) ?: emptyList() }
+        return Triple(base, corners, centers)
+    }
+
+    private fun enterLetter(puzzle: LoadedPuzzle, index: Int, letter: Int): PlayState {
+        if (index !in values.indices || !puzzle.grid.codec.supports(letter)) return this
+        val (base, corners, centers) = paddedLetters(puzzle.grid.cellCount)
+        val next = base.toMutableList()
+        val placing = next[index] != letter
+        next[index] = if (placing) letter else EMPTY
+        val nextCorners = corners.toMutableList()
+        val nextCenters = centers.toMutableList()
+        if (placing) {
+            nextCorners[index] = emptyList()
+            nextCenters[index] = emptyList()
+        }
+        return commit(
+            puzzle, values, cornerMarks, centerMarks, colors,
+            newLetters = next, newLetterCorners = nextCorners, newLetterCenters = nextCenters,
+        )
+    }
+
+    private fun fillLetters(puzzle: LoadedPuzzle, indexes: Collection<Int>, letter: Int): PlayState {
+        if (!puzzle.grid.codec.supports(letter)) return this
+        val (base, corners, centers) = paddedLetters(puzzle.grid.cellCount)
+        val next = base.toMutableList()
+        val nextCorners = corners.toMutableList()
+        val nextCenters = centers.toMutableList()
+        var changed = false
+        for (index in indexes.distinct()) {
+            if (index !in next.indices || next[index] == letter) continue
+            next[index] = letter
+            nextCorners[index] = emptyList()
+            nextCenters[index] = emptyList()
+            changed = true
+        }
+        if (!changed) return this
+        return commit(
+            puzzle, values, cornerMarks, centerMarks, colors,
+            newLetters = next, newLetterCorners = nextCorners, newLetterCenters = nextCenters,
+        )
+    }
+
+    private fun toggleLetterMarks(
+        puzzle: LoadedPuzzle,
+        indexes: Collection<Int>,
+        letter: Int,
+        corner: Boolean,
+    ): PlayState {
+        if (!puzzle.grid.codec.supports(letter)) return this
+        val (base, corners, centers) = paddedLetters(puzzle.grid.cellCount)
+        val source = if (corner) corners else centers
+        val targets = indexes.distinct().filter { it in base.indices && base[it] == EMPTY }
+        if (targets.isEmpty()) return this
+        val remove = targets.all { letter in source[it] }
+        val updated = source.toMutableList()
+        for (index in targets) {
+            val marks = updated[index].toMutableSet()
+            if (remove) marks.remove(letter) else marks.add(letter)
+            updated[index] = marks.sorted()
+        }
+        return if (corner) {
+            commit(
+                puzzle, values, cornerMarks, centerMarks, colors,
+                newLetters = base, newLetterCorners = updated, newLetterCenters = centers,
+            )
+        } else {
+            commit(
+                puzzle, values, cornerMarks, centerMarks, colors,
+                newLetters = base, newLetterCorners = corners, newLetterCenters = updated,
+            )
+        }
+    }
+
+    private fun clearLetterLayer(puzzle: LoadedPuzzle, indexes: Collection<Int>, corner: Boolean): PlayState {
+        val (base, corners, centers) = paddedLetters(puzzle.grid.cellCount)
+        val source = if (corner) corners else centers
+        val targets = indexes.distinct().filter { it in source.indices && source[it].isNotEmpty() }.toSet()
+        if (targets.isEmpty()) return this
+        val updated = source.mapIndexed { index, marks -> if (index in targets) emptyList() else marks }
+        return if (corner) {
+            commit(
+                puzzle, values, cornerMarks, centerMarks, colors,
+                newLetters = base, newLetterCorners = updated, newLetterCenters = centers,
+            )
+        } else {
+            commit(
+                puzzle, values, cornerMarks, centerMarks, colors,
+                newLetters = base, newLetterCorners = corners, newLetterCenters = updated,
+            )
+        }
+    }
 
     private fun fogVisibility(puzzle: LoadedPuzzle, values: List<Int>): List<Boolean> =
         visibleFog(puzzle.puzzle, puzzle.grid, values)
@@ -399,6 +591,8 @@ data class PlayState(
                 colors[loaded.grid.indexOf(address)] = color
             }
             val revealed = visibleFog(puzzle, loaded.grid, values)
+            val blank = List(count) { EMPTY }
+            val noMarks = List(count) { emptyList<Int>() }
             return PlayState(
                 puzzleId = puzzle.id,
                 values = values,
@@ -406,6 +600,9 @@ data class PlayState(
                 centerMarks = marks(puzzle.startingCenterMarks),
                 colors = colors,
                 revealed = revealed,
+                letters = blank,
+                letterCorners = noMarks,
+                letterCenters = noMarks,
                 elapsedMillis = 0,
                 timerRunning = nowEpochMillis != null,
                 timerAnchorEpochMillis = nowEpochMillis,
@@ -460,4 +657,12 @@ data class BoardSnap(
     val centerMarks: List<List<Int>>,
     val colors: List<String?>,
     val revealed: List<Boolean> = emptyList(),
+    val letters: List<Int> = emptyList(),
+    val letterCorners: List<List<Int>> = emptyList(),
+    val letterCenters: List<List<Int>> = emptyList(),
 )
+
+private fun List<Int>.fit(count: Int, fallback: List<Int>): List<Int> = if (size == count) this else fallback
+
+private fun List<List<Int>>.fitMarks(count: Int, fallback: List<List<Int>>): List<List<Int>> =
+    if (size == count) this else fallback

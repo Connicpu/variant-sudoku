@@ -82,7 +82,7 @@ object ConstraintRegistry {
             is ConsecutiveSpec -> ConsecutiveConstraint(id, grid, spec.edges, spec.negative)
             is InequalitySpec -> InequalityConstraint(id, grid, spec.less)
             is AntiKnightSpec -> AntiKnightConstraint(id, grid)
-            is AntiKingSpec -> AntiKingConstraint(id, grid)
+            is AntiKingSpec -> AntiKingConstraint(id, grid, spec.digits)
             is AntiBishopSpec -> DiagonalAttackConstraint(id, "anti-bishop", grid, spec.digits, "diagonal")
             is AntiQueenSpec -> DiagonalAttackConstraint(id, "anti-queen", grid, spec.digits, "queen's move")
             is DiagonalSpec -> DiagonalConstraint(id, grid, spec.which)

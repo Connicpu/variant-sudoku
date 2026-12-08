@@ -136,6 +136,14 @@ object Recipes {
             nouns = listOf("Crosses", "XV", "Fives and Tens", "Roman Numerals"),
         ),
         Recipe(
+            name = "adjacent-9",
+            description = "No two orthogonally adjacent cells sum to 9.",
+            globals = setOf(GlobalRule.Adjacent9),
+            maxGivens = 30,
+            maxRounds = 8,
+            nouns = listOf("Nines", "Neighbours", "Borders", "Sums"),
+        ),
+        Recipe(
             name = "queen9",
             description = "Sudoku where the digit 9 cannot repeat on a diagonal.",
             globals = setOf(GlobalRule.Queen9),

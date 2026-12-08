@@ -85,7 +85,11 @@ private fun describe(specs: List<ConstraintSpec>, features: List<Feature>, digit
         is ConsecutiveSpec -> consecutiveBlurb(specs.filterIsInstance<ConsecutiveSpec>())
         is InequalitySpec -> RuleBlurb("Inequality", "The chevron on the border points toward the smaller digit.")
         is AntiKnightSpec -> RuleBlurb("Anti-knight", "Cells a knight's move apart cannot hold the same digit.")
-        is AntiKingSpec -> RuleBlurb("Anti-king", "Cells a king's move apart cannot hold the same digit.")
+        is AntiKingSpec -> diagonalAttackBlurb(
+            "Anti-king",
+            "king's move",
+            specs.filterIsInstance<AntiKingSpec>().map { it.digits },
+        )
         is AntiBishopSpec -> diagonalAttackBlurb(
             "Anti-bishop",
             "bishop's move",

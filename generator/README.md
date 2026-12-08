@@ -49,6 +49,7 @@ recipe ran out of seeds, and 1 for bad options.
 | `kropki` | Some white and black kropki dots (not all dots given) |
 | `xv` | Some X and V clues (not all given) |
 | `queen9` | The digit 9 cannot repeat on a diagonal |
+| `adjacent-9` | Orthogonal neighbours cannot sum to 9 |
 | `nonconsecutive` | Nonconsecutive, givens only |
 
 Recipes live in `Recipes.kt`: which whole-grid rules apply, how many of each clue to draw, the

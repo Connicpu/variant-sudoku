@@ -1073,6 +1073,7 @@ private fun PuzzleScreen(
     selectionBridge.centerMarks = play.centerMarks
     selectionBridge.colors = play.colors
     var mode by remember { mutableStateOf(InputMode.Digit) }
+    var letters by remember { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var confirmRestart by remember { mutableStateOf(false) }
     // validate() stays empty on a legal but unfinished grid, so a quiet board is not a
@@ -1082,8 +1083,10 @@ private fun PuzzleScreen(
     // puzzle does not throw confetti again.
     var confettiArmed by remember(puzzle.id) { mutableStateOf(false) }
     var confettiBurst by remember(puzzle.id) { mutableIntStateOf(0) }
-    val conflicts = remember(play.values, puzzle.id) {
-        loaded.validate(play.valueArray()).flatMap { it.cells }.toSet()
+    val conflicts = remember(play.values, play.letters, puzzle.id) {
+        val digits = loaded.validate(play.valueArray()).flatMap { it.cells }
+        val letterCells = play.conflictingLetterCells(loaded).map { loaded.grid.cellOf(it) }
+        (digits + letterCells).toSet()
     }
     // True while the activity is stopped and the on-screen clock is paused, but the
     // saved session is still marked running so coming back (or a process kill) resumes.
@@ -1347,6 +1350,11 @@ private fun PuzzleScreen(
                         label = { Text(choice.name) },
                     )
                 }
+                FilterChip(
+                    selected = letters,
+                    onClick = { if (!solved) letters = !letters },
+                    label = { Text(if (letters) "A–I" else "1–9") },
+                )
             }
             if (mode == InputMode.Color) {
                 FlowRow(modifier = Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1364,8 +1372,8 @@ private fun PuzzleScreen(
                     }
                 }
             } else {
-                val exhausted = remember(play.values, loaded.placementTargets) {
-                    loaded.grid.digits.filter { digitExhausted(play.values, it, loaded.placementTargets) }.toSet()
+                val exhausted = remember(play.values, loaded.placementTargets, letters) {
+                    if (letters) emptySet() else loaded.grid.digits.filter { digitExhausted(play.values, it, loaded.placementTargets) }.toSet()
                 }
                 FlowRow(modifier = Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     loaded.grid.digits.forEach { digit ->
@@ -1373,11 +1381,20 @@ private fun PuzzleScreen(
                         Button(
                             onClick = {
                                 if (selected.isEmpty()) return@Button
-                                play = when (mode) {
-                                    InputMode.Digit -> play.enterSelectionDigit(loaded, selected, digit)
-                                    InputMode.Corner -> play.toggleMarks(loaded, selected, digit, corner = true)
-                                    InputMode.Center -> play.toggleMarks(loaded, selected, digit, corner = false)
-                                    InputMode.Color -> play
+                                play = if (letters) {
+                                    when (mode) {
+                                        InputMode.Digit -> play.enterSelectionLetter(loaded, selected, digit)
+                                        InputMode.Corner -> play.toggleLetterCorner(loaded, selected, digit)
+                                        InputMode.Center -> play.toggleLetterCenter(loaded, selected, digit)
+                                        InputMode.Color -> play
+                                    }
+                                } else {
+                                    when (mode) {
+                                        InputMode.Digit -> play.enterSelectionDigit(loaded, selected, digit)
+                                        InputMode.Corner -> play.toggleMarks(loaded, selected, digit, corner = true)
+                                        InputMode.Center -> play.toggleMarks(loaded, selected, digit, corner = false)
+                                        InputMode.Color -> play
+                                    }
                                 }
                             },
                             enabled = !solved,
@@ -1389,16 +1406,25 @@ private fun PuzzleScreen(
                             } else {
                                 ButtonDefaults.buttonColors()
                             },
-                        ) { Text(digit.toString()) }
+                        ) { Text(if (letters) letterLabel(digit) else digit.toString()) }
                     }
                     Button(
                         onClick = {
                             if (selected.isEmpty()) return@Button
-                            play = when (mode) {
-                                InputMode.Digit -> play.clearSelection(loaded, selected)
-                                InputMode.Corner -> play.clearCornerMarks(loaded, selected)
-                                InputMode.Center -> play.clearCenterMarks(loaded, selected)
-                                InputMode.Color -> play.clearColors(loaded, selected)
+                            play = if (letters) {
+                                when (mode) {
+                                    InputMode.Digit -> play.clearPlacedLetters(loaded, selected)
+                                    InputMode.Corner -> play.clearLetterCorners(loaded, selected)
+                                    InputMode.Center -> play.clearLetterCenters(loaded, selected)
+                                    InputMode.Color -> play
+                                }
+                            } else {
+                                when (mode) {
+                                    InputMode.Digit -> play.clearSelection(loaded, selected)
+                                    InputMode.Corner -> play.clearCornerMarks(loaded, selected)
+                                    InputMode.Center -> play.clearCenterMarks(loaded, selected)
+                                    InputMode.Color -> play.clearColors(loaded, selected)
+                                }
                             }
                         },
                         enabled = !solved,
@@ -2102,11 +2128,14 @@ private fun PuzzleCanvas(
                 drawCircle(parseHex(color), cell * 0.12f, Offset(at.x + cell * 0.82f, at.y + cell * 0.18f))
             }
             val ruledCenters = loaded.ruledOutCenterDigits(play.values)
+            val ruledLetters = play.ruledOutLetters(loaded)
+            val letterConflicts = play.conflictingLetterCells(loaded)
             for (index in 0 until grid.cellCount) {
                 val seen = visible(index)
                 val given = loaded.isGiven(index)
                 if (!seen && given) continue
                 val value = play.values[index]
+                val letter = play.letters.getOrNull(index) ?: EMPTY
                 val at = center(index)
                 val background = ground(index)
                 if (value != EMPTY) {
@@ -2115,6 +2144,12 @@ private fun PuzzleCanvas(
                     digitPaint.textSize = cell * 0.55f
                     digitPaint.isFakeBoldText = loaded.isGiven(index)
                     drawContext.canvas.nativeCanvas.drawText(value.toString(), at.x, at.y + cell * 0.18f, digitPaint)
+                } else if (letter != EMPTY) {
+                    val ink = if (index in letterConflicts) Readable.conflictMarkInk(background) else Readable.enteredInk(background)
+                    digitPaint.color = ink.argb()
+                    digitPaint.textSize = cell * 0.55f
+                    digitPaint.isFakeBoldText = false
+                    drawContext.canvas.nativeCanvas.drawText(letterLabel(letter), at.x, at.y + cell * 0.18f, digitPaint)
                 } else {
                     drawMarks(
                         play.cornerMarks[index],
@@ -2125,6 +2160,17 @@ private fun PuzzleCanvas(
                         conflictInk = Readable.conflictMarkInk(background).argb(),
                         ruledCenterDigits = ruledCenters[index],
                         avoidCage = index in cageLabels,
+                    )
+                    drawMarks(
+                        play.letterCorners.getOrNull(index).orEmpty(),
+                        play.letterCenters.getOrNull(index).orEmpty(),
+                        topLeft(index),
+                        cell,
+                        Readable.markInk(background).argb(),
+                        conflictInk = Readable.conflictMarkInk(background).argb(),
+                        ruledCenterDigits = ruledLetters.getOrElse(index) { emptySet() },
+                        avoidCage = index in cageLabels,
+                        label = ::letterLabel,
                     )
                 }
             }
@@ -2467,6 +2513,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMarks(
     conflictInk: Int,
     ruledCenterDigits: Set<Int>,
     avoidCage: Boolean,
+    label: (Int) -> String = Int::toString,
 ) {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = ink
@@ -2479,12 +2526,12 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMarks(
             paint.color = if (placed.digit in conflicted) conflictInk else ink
             val x = topLeft.x + cell * placed.slot.x
             val y = topLeft.y + cell * placed.slot.y
-            drawContext.canvas.nativeCanvas.drawText(placed.digit.toString(), x, baseline(paint, y), paint)
+            drawContext.canvas.nativeCanvas.drawText(label(placed.digit), x, baseline(paint, y), paint)
         }
     }
     if (centers.isNotEmpty()) {
         val layout = layoutCenterMarks(
-            centers.joinToString(""),
+            centers.joinToString("") { label(it) },
             cell,
             { text, size ->
                 paint.textSize = size
@@ -2512,7 +2559,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCenterLine(
     baselineY: Float,
     paint: Paint,
 ) {
-    val conflicted = line.any { char -> char.digitToIntOrNull()?.let { it in ruled } == true }
+    val conflicted = line.any { char -> markedDigit(char)?.let { it in ruled } == true }
     if (!conflicted) {
         paint.color = normal
         paint.textAlign = Paint.Align.CENTER
@@ -2523,12 +2570,20 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCenterLine(
     var x = centerX - widths.sum() / 2f
     paint.textAlign = Paint.Align.LEFT
     for (index in line.indices) {
-        val digit = line[index].digitToIntOrNull()
+        val digit = markedDigit(line[index])
         paint.color = if (digit != null && digit in ruled) conflict else normal
         drawContext.canvas.nativeCanvas.drawText(line, index, index + 1, x, baselineY, paint)
         x += widths[index]
     }
     paint.textAlign = Paint.Align.CENTER
+}
+
+private fun letterLabel(digit: Int): String = ('A' + digit - 1).toString()
+
+private fun markedDigit(char: Char): Int? = when {
+    char.isDigit() -> char.digitToIntOrNull()
+    char in 'A'..'I' -> char - 'A' + 1
+    else -> null
 }
 
 private fun baseline(paint: Paint, centerY: Float): Float {

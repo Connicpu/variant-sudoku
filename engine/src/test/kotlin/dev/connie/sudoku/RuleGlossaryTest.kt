@@ -291,7 +291,7 @@ private fun everySpec(): List<ConstraintSpec> = listOf(
     XvSpec(x = listOf(listOf("r1c1", "r1c2"))),
     ConsecutiveSpec(edges = listOf(listOf("r1c1", "r1c2"))),
     InequalitySpec(less = listOf(listOf("r1c1", "r1c2"))),
-    AntiKnightSpec(), AntiKingSpec(),
+    AntiKnightSpec(), AntiKingSpec(digits = listOf(9)),
     AntiBishopSpec(), AntiQueenSpec(digits = listOf(9)),
     DiagonalSpec(), DisjointGroupsSpec(),
     SandwichSpec(clues = listOf(OutsideSpec("top", 0, 0))),

@@ -160,6 +160,18 @@ class LoadedPuzzle(val puzzle: Puzzle) {
         return seen
     }
 
+    /** Cells that cannot share a letter with [index], using each no-repeat rule's full geometry. */
+    fun letterPeers(index: Int): Set<Int> {
+        if (index !in 0 until grid.cellCount) return emptySet()
+        val seen = LinkedHashSet<Int>()
+        for (constraint in constraints) {
+            for (other in constraint.letterPeers(index)) {
+                if (other != index && other in 0 until grid.cellCount) seen += other
+            }
+        }
+        return seen
+    }
+
     fun solveState(values: IntArray, record: Boolean = false): SolveState =
         SolveState.initial(grid, values, record)
 

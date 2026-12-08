@@ -179,17 +179,29 @@ fun openedPlay(puzzle: Puzzle, saved: PlayState?, nowEpochMillis: Long): PlaySta
     saved?.resumeClock(nowEpochMillis) ?: PlayState.start(puzzle, nowEpochMillis)
 
 /**
- * True when the board has a player entry: a digit, corner mark, centre mark, or
- * cell colour beyond the puzzle's givens and starting marks. The clock, undo
- * history, fog reveals, and letter labels do not count.
+ * True when the board has a player entry: a digit, corner mark, centre mark,
+ * cell colour, placed letter, or letter pencil mark, beyond the puzzle's givens
+ * and starting marks. Letters mark the puzzle started the same way a pencil mark
+ * does. They are not part of the solution, so [isSolved] ignores them. The clock,
+ * undo history, and fog reveals do not count.
  */
 fun PlayState.hasWork(puzzle: Puzzle): Boolean {
     val fresh = PlayState.start(puzzle)
     return values != fresh.values ||
         cornerMarks != fresh.cornerMarks ||
         centerMarks != fresh.centerMarks ||
-        colors != fresh.colors
+        colors != fresh.colors ||
+        hasLetterEntry()
 }
+
+/**
+ * A placed letter or a letter pencil mark. The puzzle never starts with these,
+ * so a saved session can be recognised without the puzzle body.
+ */
+fun PlayState.hasLetterEntry(): Boolean =
+    letters.any { it != EMPTY } ||
+        letterCorners.any { it.isNotEmpty() } ||
+        letterCenters.any { it.isNotEmpty() }
 
 object ProgressFiles {
     fun status(directory: File, puzzle: Puzzle): ProgressStatus = glance(directory, puzzle).status
@@ -256,7 +268,7 @@ object ProgressFiles {
             }.getOrNull() ?: continue
             val status = when {
                 saved.completed -> ProgressStatus.Completed
-                saved.inProgress -> ProgressStatus.InProgress
+                saved.state.hasLetterEntry() || saved.inProgress -> ProgressStatus.InProgress
                 else -> continue
             }
             val note = ProgressNote(

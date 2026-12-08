@@ -10,8 +10,8 @@ import kotlinx.serialization.Serializable
 /**
  * One solving session. Digits, letter labels (A–I, stored as 1–9), both pencil-mark
  * notations, player colours, the undo stack, and a timer that does not need to be ticked
- * to stay correct. Letters are a separate layer: they are not a solution and do not
- * count as progress.
+ * to stay correct. Letters are a separate layer: they mark a session started, the
+ * same way a pencil mark does, and they are not part of the solution.
  *
  * [elapsedMillis] is the accumulated paused time. While [timerRunning] is true,
  * the on-screen time is [elapsedMillis] plus the time since [timerAnchorEpochMillis].

@@ -169,6 +169,48 @@ class ProgressTest {
     }
 
     @Test
+    fun lettersStartThePuzzleAndDoNotSolveIt() {
+        val puzzle = SamplePuzzles.byId("classic-4")
+        val loaded = puzzle.load()
+        val dir = Files.createTempDirectory("letter-progress").toFile()
+        val started = PlayState.start(puzzle, nowEpochMillis = 1_000)
+        assertFalse(started.isSolved(loaded))
+
+        val placed = started.enterSelectionLetter(loaded, listOf(2), 1).storedSession(2_000)
+        ProgressFiles.write(dir, puzzle, placed, solvedNow = false)
+        assertEquals(ProgressStatus.InProgress, ProgressFiles.status(dir, puzzle))
+        assertEquals(ProgressStatus.InProgress, ProgressFiles.readIndex(dir, 2_000)[puzzle.id]?.status)
+        assertFalse(placed.isSolved(loaded))
+
+        val corners = started.toggleLetterCorner(loaded, listOf(6), 2)
+        ProgressFiles.write(dir, puzzle, corners, solvedNow = false)
+        assertEquals(ProgressStatus.InProgress, ProgressFiles.status(dir, puzzle))
+        val centers = started.toggleLetterCenter(loaded, listOf(6), 3)
+        ProgressFiles.write(dir, puzzle, centers, solvedNow = false)
+        assertEquals(ProgressStatus.InProgress, ProgressFiles.status(dir, puzzle))
+
+        ProgressFiles.write(dir, puzzle, corners.clearLetterCorners(loaded, listOf(6)), solvedNow = false)
+        assertEquals(ProgressStatus.NotStarted, ProgressFiles.status(dir, puzzle))
+        assertNull(ProgressFiles.read(dir, puzzle))
+        assertNull(ProgressFiles.readIndex(dir, 3_000)[puzzle.id])
+
+        val stale = SavedProgress(
+            puzzleId = puzzle.id,
+            contentHash = puzzle.contentHash(),
+            completed = false,
+            inProgress = false,
+            state = placed,
+        )
+        val safeId = puzzle.id.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        File(dir, "${safeId}__${puzzle.contentHash()}.json").writeText(
+            PuzzleJson.json.encodeToString(SavedProgress.serializer(), stale) + "\n",
+        )
+        assertEquals(ProgressStatus.InProgress, ProgressFiles.glance(dir, puzzle).status)
+        assertEquals(ProgressStatus.InProgress, ProgressFiles.readIndex(dir, 4_000)[puzzle.id]?.status)
+        assertFalse(placed.isSolved(loaded))
+    }
+
+    @Test
     fun aSavedEmptyBoardReadsAsNotStarted() {
         val puzzle = SamplePuzzles.byId("classic-4")
         val dir = Files.createTempDirectory("stale-progress").toFile()

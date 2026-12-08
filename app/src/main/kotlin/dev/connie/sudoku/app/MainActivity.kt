@@ -170,9 +170,13 @@ import dev.connie.sudoku.progress.resumeClock
 import dev.connie.sudoku.progress.storedSession
 import dev.connie.sudoku.samples.SamplePuzzles
 import dev.connie.sudoku.state.PlayState
+import dev.connie.sudoku.state.centerMarksForDoubleTap
+import dev.connie.sudoku.state.cellsShowingLetter
 import dev.connie.sudoku.state.digitExhausted
+import dev.connie.sudoku.state.letterExhausted
 import dev.connie.sudoku.state.cellsWithAllCenterMarks
 import dev.connie.sudoku.state.selectionAfterDoubleTap
+import dev.connie.sudoku.state.selectionAfterLetterDoubleTap
 import dev.connie.sudoku.rules.activeRules
 import dev.connie.sudoku.state.selectionAfterStationaryLongPress
 import dev.connie.sudoku.state.selectionAtLongPressThreshold
@@ -1069,10 +1073,13 @@ private fun PuzzleScreen(
     val selectionBridge = remember(puzzle.id) { SelectionBridge() }
     selectionBridge.cells = selected
     selectionBridge.values = play.values
+    selectionBridge.letters = play.letters
     selectionBridge.centerMarks = play.centerMarks
+    selectionBridge.letterCenters = play.letterCenters
     selectionBridge.colors = play.colors
     var mode by remember { mutableStateOf(InputMode.Digit) }
     var letters by remember { mutableStateOf(false) }
+    selectionBridge.letterMode = letters
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var confirmRestart by remember { mutableStateOf(false) }
     // validate() stays empty on a legal but unfinished grid, so a quiet board is not a
@@ -1295,25 +1302,34 @@ private fun PuzzleScreen(
             }
             val focus = selected.singleOrNull()
             val focusDigit = focus?.let { play.values.getOrNull(it) } ?: EMPTY
+            val focusLetter = focus?.let { play.letters.getOrNull(it) } ?: EMPTY
             val focusVisible = focus != null && play.showsCell(puzzle, focus) && focusDigit != EMPTY
+            val letterVisible = focus != null && play.showsCell(puzzle, focus) && focusDigit == EMPTY && focusLetter != EMPTY
             val peers = remember(selected, play) {
-                loaded.ruledOutBy(selected, play.values) { play.showsCell(puzzle, it) }
+                loaded.selectionSeen(selected, play.values, play.letters) { play.showsCell(puzzle, it) }
             }
-            val sameDigits = if (!focusVisible) emptySet() else {
+            val sameDigits = if (focusVisible) {
                 play.values.indices.filter {
                     it != focus && play.values[it] == focusDigit && play.showsCell(puzzle, it)
                 }.toSet()
+            } else if (letterVisible) {
+                cellsShowingLetter(play.values, play.letters, focusLetter).filterTo(linkedSetOf()) {
+                    it != focus && play.showsCell(puzzle, it)
+                }
+            } else {
+                emptySet()
             }
             val armedCenter = centerQuery?.takeIf {
-                selected == setOf(it.cell) &&
-                    play.centerMarks === it.board &&
-                    play.values.getOrNull(it.cell) == EMPTY
+                val board = if (it.letters) play.letterCenters else play.centerMarks
+                val covered = (play.values.getOrNull(it.cell) ?: EMPTY) != EMPTY ||
+                    (play.letters.getOrNull(it.cell) ?: EMPTY) != EMPTY
+                selected == setOf(it.cell) && board === it.board && !covered
             }
             if (centerQuery != null && armedCenter == null) centerQuery = null
             val centerMatches = if (armedCenter == null) {
                 emptySet()
             } else {
-                cellsWithAllCenterMarks(play.centerMarks, armedCenter.marks).filterTo(linkedSetOf()) { index ->
+                cellsWithAllCenterMarks(armedCenter.board, armedCenter.marks).filterTo(linkedSetOf()) { index ->
                     index == armedCenter.cell || play.showsCell(puzzle, index)
                 }
             }
@@ -1333,7 +1349,17 @@ private fun PuzzleScreen(
                         centerQuery = if (marks.isNullOrEmpty()) {
                             null
                         } else {
-                            CenterMarkQuery(selectionBridge.centerQueryCell, marks, selectionBridge.centerMarks)
+                            val board = if (selectionBridge.centerQueryLetters) {
+                                selectionBridge.letterCenters
+                            } else {
+                                selectionBridge.centerMarks
+                            }
+                            CenterMarkQuery(
+                                selectionBridge.centerQueryCell,
+                                marks,
+                                board,
+                                letters = selectionBridge.centerQueryLetters,
+                            )
                         }
                     },
                 )
@@ -1361,8 +1387,12 @@ private fun PuzzleScreen(
                     }
                 }
             } else {
-                val exhausted = remember(play.values, loaded.placementTargets, letters) {
-                    if (letters) emptySet() else loaded.grid.digits.filter { digitExhausted(play.values, it, loaded.placementTargets) }.toSet()
+                val exhausted = remember(play.values, play.letters, loaded.placementTargets, letters, loaded.grid.rows) {
+                    if (letters) {
+                        loaded.grid.digits.filter { letterExhausted(play.letters, it, loaded.grid.rows) }.toSet()
+                    } else {
+                        loaded.grid.digits.filter { digitExhausted(play.values, it, loaded.placementTargets) }.toSet()
+                    }
                 }
                 FlowRow(modifier = Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     loaded.grid.digits.forEach { digit ->
@@ -1402,7 +1432,7 @@ private fun PuzzleScreen(
                             if (selected.isEmpty()) return@Button
                             play = if (letters) {
                                 when (mode) {
-                                    InputMode.Digit -> play.clearPlacedLetters(loaded, selected)
+                                    InputMode.Digit -> play.clearSelectionLetters(loaded, selected)
                                     InputMode.Corner -> play.clearLetterCorners(loaded, selected)
                                     InputMode.Center -> play.clearLetterCenters(loaded, selected)
                                     InputMode.Color -> play
@@ -1585,13 +1615,22 @@ private fun ActiveRules(puzzle: Puzzle) {
 private class SelectionBridge {
     var cells: Set<Int> = emptySet()
     var values: List<Int> = emptyList()
+    var letters: List<Int> = emptyList()
     var centerMarks: List<List<Int>> = emptyList()
+    var letterCenters: List<List<Int>> = emptyList()
+    var letterMode: Boolean = false
     var colors: List<String?> = emptyList()
     var centerQueryCell: Int = -1
     var centerQuery: List<Int>? = null
+    var centerQueryLetters: Boolean = false
 }
 
-private data class CenterMarkQuery(val cell: Int, val marks: List<Int>, val board: List<List<Int>>)
+private data class CenterMarkQuery(
+    val cell: Int,
+    val marks: List<Int>,
+    val board: List<List<Int>>,
+    val letters: Boolean = false,
+)
 
 @Composable
 private fun PuzzleCanvas(
@@ -1641,12 +1680,17 @@ private fun PuzzleCanvas(
                         var last = start
                         var moved = false
                         var published: Set<Int>? = null
-                        fun publish(next: Set<Int>, centerMarks: List<Int>? = null) {
-                            if (next == published && centerMarks == selectionBridge.centerQuery) return
+                        fun publish(next: Set<Int>, centerMarks: List<Int>? = null, letterMarks: Boolean = false) {
+                            if (next == published && centerMarks == selectionBridge.centerQuery &&
+                                letterMarks == selectionBridge.centerQueryLetters
+                            ) {
+                                return
+                            }
                             published = next
                             selectionBridge.cells = next
                             selectionBridge.centerQueryCell = start
                             selectionBridge.centerQuery = centerMarks
+                            selectionBridge.centerQueryLetters = letterMarks && centerMarks != null
                             onSelectionState.value(next)
                         }
                         fun absorb(index: Int): Boolean {
@@ -1675,15 +1719,22 @@ private fun PuzzleCanvas(
                                         // Select immediately. A second tap widens by colour, then marks or digit.
                                         if (doubleTap) {
                                             val color = selectionBridge.colors.getOrNull(start)?.takeIf { it.isNotEmpty() }
+                                            val digit = selectionBridge.values.getOrNull(start) ?: EMPTY
+                                            val letter = selectionBridge.letters.getOrNull(start) ?: EMPTY
                                             if (color != null) {
                                                 publish(selectionAfterDoubleTap(selectionBridge.values, selectionBridge.colors, start))
+                                            } else if (digit != EMPTY || letter != EMPTY) {
+                                                publish(selectionAfterLetterDoubleTap(selectionBridge.values, selectionBridge.letters, start))
                                             } else {
-                                                val digit = selectionBridge.values.getOrNull(start) ?: EMPTY
-                                                val marks = selectionBridge.centerMarks.getOrNull(start).orEmpty()
-                                                if (digit == EMPTY && marks.isNotEmpty()) {
-                                                    publish(setOf(start), marks)
+                                                val marks = centerMarksForDoubleTap(
+                                                    selectionBridge.letterMode,
+                                                    selectionBridge.centerMarks.getOrNull(start).orEmpty(),
+                                                    selectionBridge.letterCenters.getOrNull(start).orEmpty(),
+                                                )
+                                                if (marks.isNotEmpty()) {
+                                                    publish(setOf(start), marks, letterMarks = selectionBridge.letterMode)
                                                 } else {
-                                                    publish(selectionAfterDoubleTap(selectionBridge.values, start))
+                                                    publish(setOf(start))
                                                 }
                                             }
                                             lastTapCell = -1
@@ -2118,7 +2169,6 @@ private fun PuzzleCanvas(
             }
             val ruledCenters = loaded.ruledOutCenterDigits(play.values)
             val ruledLetters = play.ruledOutLetters(loaded)
-            val letterConflicts = play.conflictingLetterCells(loaded)
             for (index in 0 until grid.cellCount) {
                 val seen = visible(index)
                 val given = loaded.isGiven(index)
@@ -2134,7 +2184,7 @@ private fun PuzzleCanvas(
                     digitPaint.isFakeBoldText = loaded.isGiven(index)
                     drawContext.canvas.nativeCanvas.drawText(value.toString(), at.x, at.y + cell * 0.18f, digitPaint)
                 } else if (letter != EMPTY) {
-                    val ink = if (index in letterConflicts) Readable.conflictMarkInk(background) else Readable.enteredInk(background)
+                    val ink = Readable.enteredInk(background)
                     digitPaint.color = ink.argb()
                     digitPaint.textSize = cell * 0.55f
                     digitPaint.isFakeBoldText = false

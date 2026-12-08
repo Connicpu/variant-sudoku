@@ -37,6 +37,52 @@ fun digitExhausted(values: List<Int>, digit: Int, targets: Map<Int, Int>): Boole
     return placedDigitCount(values, digit) >= target
 }
 
+/**
+ * A letter key is complete once that letter has been placed [rows] times,
+ * the same count a digit uses on a normal grid. Letters are not solution digits,
+ * so the puzzle's solution does not decide this.
+ */
+fun letterExhausted(letters: List<Int>, letter: Int, rows: Int): Boolean {
+    if (letter == EMPTY || rows <= 0) return false
+    return placedDigitCount(letters, letter) >= rows
+}
+
+/**
+ * Every cell that shows [letter]: the letter is placed and no digit covers it.
+ * A letter kept under a digit is not showing. An empty letter matches nothing.
+ */
+fun cellsShowingLetter(values: List<Int>, letters: List<Int>, letter: Int): Set<Int> {
+    if (letter == EMPTY) return emptySet()
+    val found = LinkedHashSet<Int>()
+    val count = maxOf(values.size, letters.size)
+    for (index in 0 until count) {
+        if ((values.getOrNull(index) ?: EMPTY) != EMPTY) continue
+        if ((letters.getOrNull(index) ?: EMPTY) == letter) found += index
+    }
+    return found
+}
+
+/**
+ * A second tap on a cell that shows a letter selects every cell showing it.
+ * A digit on the cell wins, the same as a digit wins over an empty cell.
+ * An empty cell stays just that cell; centre-mark highlighting is chosen by the caller.
+ */
+fun selectionAfterLetterDoubleTap(values: List<Int>, letters: List<Int>, cell: Int): Set<Int> {
+    val digit = values.getOrNull(cell) ?: EMPTY
+    if (digit != EMPTY) return selectionAfterDoubleTap(values, cell)
+    val letter = letters.getOrNull(cell) ?: EMPTY
+    if (letter == EMPTY) return setOf(cell)
+    return cellsShowingLetter(values, letters, letter)
+}
+
+/**
+ * Centre marks for a second tap on a cell with no digit and no letter.
+ * Letter mode reads the letter marks. Digit mode reads the digit marks.
+ * An empty list means there is nothing to highlight.
+ */
+fun centerMarksForDoubleTap(letterMode: Boolean, digitMarks: List<Int>, letterMarks: List<Int>): List<Int> =
+    if (letterMode) letterMarks else digitMarks
+
 /** Every cell that already holds [digit], given or entered. An empty digit matches nothing. */
 fun cellsHoldingDigit(values: List<Int>, digit: Int): Set<Int> {
     if (digit == EMPTY) return emptySet()

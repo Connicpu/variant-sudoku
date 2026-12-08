@@ -121,6 +121,25 @@ class BishopQueenTest {
     }
 
     @Test
+    fun lineLengthAndALocalDiagonalAreNotGlobalAntiQueen() {
+        for (rules in listOf(
+            "The thermo can be any length.",
+            "Lines can be any length.",
+            "Arrows can be of any length.",
+            "Green cells are Sujiken (no digit is repeated in any diagonal in any direction in this area).",
+            "Within the shaded region, no digit repeats on any diagonal.",
+        )) {
+            assertTrue(diagonalAttackSpecs(rules).isEmpty(), rules)
+            val imported = PuzzleImporter.import(
+                """{"size":9,"grid":${emptyGrid()},"ruleset":${jsonString(rules)}}""",
+            ).puzzle
+            assertTrue(imported.constraints.none { it is AntiQueenSpec || it is AntiBishopSpec }, rules)
+        }
+        val global = diagonalAttackSpecs("No digit repeats on a diagonal of any length.")
+        assertTrue(global.filterIsInstance<AntiQueenSpec>().single().digits.isEmpty())
+    }
+
+    @Test
     fun queenWordingCanNameASingleDigit() {
         val chess = diagonalAttackSpecs("Queens rules apply to the digit 9.")
         assertEquals(listOf(9), chess.filterIsInstance<AntiQueenSpec>().single().digits)

@@ -434,8 +434,8 @@ internal fun diagonalAttackSpecs(text: String, tags: Set<String> = emptySet()): 
         val trimmed = sentence.trim()
         if (trimmed.isEmpty()) continue
         // "On the diagonal (marked in blue)" and "along the diagonals" are Sudoku X.
-        // The same sentence does not also become anti-queen.
-        if (sudokuXSentence(trimmed)) continue
+        // A Sujiken or coloured-cell rule stays local and is not a global diagonal ban.
+        if (sudokuXSentence(trimmed) || locallyScoped(trimmed)) continue
         val digits = restrictedDigits(trimmed)
         val bishopHere = bishopCue(trimmed)
         val queenHere = queenCue(trimmed) || (anyDiagonalAttack(trimmed) && !bishopHere)
@@ -472,11 +472,23 @@ private fun bishopCue(text: String): Boolean =
 private fun queenCue(text: String): Boolean =
     Regex("""anti-?queen|antiqueen|queen'?s?\s+moves?|\bqueens?\s+moves?\b|\bqueens?\s+rules?\b""").containsMatchIn(text)
 
-/** "Any diagonal", "any length", or "along a diagonal" that names digits such as 9s. */
+/**
+ * "Any diagonal", "a diagonal of any length", or "along a diagonal" that names
+ * digits such as 9s. "Any length" by itself is about a line, not a diagonal.
+ */
 private fun anyDiagonalAttack(text: String): Boolean {
-    if (Regex("""any diagonal|diagonals? of any length|\bany length\b""").containsMatchIn(text)) return true
+    if (Regex("""any\s+diagonals?|diagonals?\s+of\s+any\s+length|any\s+length\s+diagonals?""").containsMatchIn(text)) {
+        return true
+    }
     return Regex("""\b(?:along|on) an? diagonals?\b""").containsMatchIn(text) && restrictedDigits(text).isNotEmpty()
 }
+
+/** A diagonal ban that applies only inside a marked area, not to the whole grid. */
+private fun locallyScoped(text: String): Boolean =
+    Regex(
+        """\bsujiken\b|in this area|in the area|in this region|within the (shaded|marked|coloured|colored)|""" +
+            """shaded region|\b(green|blue|red|grey|gray|orange|purple|yellow|pink|shaded|coloured|colored|marked)\s+cells\b""",
+    ).containsMatchIn(text)
 
 private fun restrictedDigits(sentence: String): Set<Int> {
     val found = mutableSetOf<Int>()

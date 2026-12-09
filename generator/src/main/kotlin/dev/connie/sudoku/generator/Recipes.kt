@@ -14,8 +14,16 @@ data class Recipe(
     val dots: IntRange = 0..0,
     val xv: IntRange = 0..0,
     val fog: Boolean = false,
+    /** Shortest and longest thermometer, counting the bulb. */
+    val thermoCells: IntRange = 3..6,
+    /** Most direction changes allowed on one thermometer. 1 is a single bend. */
+    val thermoMaxTurns: Int = 1,
+    /** Try longer thermometers before shorter ones. */
+    val preferLongThermos: Boolean = false,
     /** Most givens a finished puzzle may keep. */
     val maxGivens: Int,
+    /** Fewest givens to leave, even when the logic would still finish with fewer. */
+    val minGivens: Int = 0,
     /** Most solver rounds allowed; keeps the puzzle quick. */
     val maxRounds: Int,
     /** Title nouns, picked at random. */
@@ -40,6 +48,19 @@ object Recipes {
             maxGivens = 20,
             maxRounds = 8,
             nouns = listOf("Knights", "Knight Thermos", "Gallop", "Hot Knights"),
+        ),
+        Recipe(
+            name = "knight-long-thermo",
+            description = "Anti-knight sudoku with long, winding thermometers.",
+            globals = setOf(GlobalRule.AntiKnight),
+            thermos = 3..5,
+            thermoCells = 6..9,
+            thermoMaxTurns = 4,
+            preferLongThermos = true,
+            maxGivens = 22,
+            minGivens = 6,
+            maxRounds = 8,
+            nouns = listOf("Long Knights", "Long Gallop", "Winding Knights", "Long Hot Knights"),
         ),
         Recipe(
             name = "knight",

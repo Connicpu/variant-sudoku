@@ -41,6 +41,7 @@ class Generator(private val recipe: Recipe, private val seed: Long) {
         if (!Grader.grade(design, (0 until Board.CELLS).toList()).solved) return null
 
         val givens = reduceGivens(design, placed.symmetry)
+        restoreGivens(design, givens, placed.symmetry)
         val grade = Grader.grade(design, givens)
         if (!grade.solved || grade.rounds > recipe.maxRounds) return null
         if (givens.size > recipe.maxGivens || givens.size >= Board.CELLS) return null
@@ -88,6 +89,29 @@ class Generator(private val recipe: Recipe, private val seed: Long) {
             }
         }
         return givens
+    }
+
+    /**
+     * Puts solution digits back until the recipe's minimum given count is met.
+     * Symmetric groups are restored first so the board stays arranged when it can.
+     */
+    private fun restoreGivens(design: Design, givens: MutableSet<Int>, symmetry: Symmetry) {
+        if (recipe.minGivens <= 0 || givens.size >= recipe.minGivens) return
+        val orbits = (0 until Board.CELLS).map { symmetry.orbit(it) }.distinctBy { it.minOrNull() }.shuffled(random)
+        for (orbit in orbits) {
+            if (givens.size >= recipe.minGivens) return
+            val missing = orbit.filter { it !in givens }
+            if (missing.isEmpty()) continue
+            if (givens.size + missing.size <= recipe.maxGivens) {
+                givens += missing
+            }
+        }
+        if (givens.size >= recipe.minGivens) return
+        val rest = (0 until Board.CELLS).filter { it !in givens }.shuffled(random)
+        for (cell in rest) {
+            if (givens.size >= recipe.minGivens) return
+            givens += cell
+        }
     }
 
     /** Depth-first search with random branch order, using the engine's propagation. */

@@ -13,7 +13,7 @@ internal data class Placed(val symmetry: Symmetry, val clues: List<Clue>)
 internal class Layout(private val random: Random) {
     fun place(solution: IntArray, recipe: Recipe): Placed? {
         if (!recipe.wantsClues()) return Placed(Symmetry.entries.random(random), emptyList())
-        val pool = Pool(solution)
+        val pool = Pool(solution, recipe)
         var best: Placed? = null
         var bestSize = -1
         var bestScore = Int.MIN_VALUE
@@ -31,7 +31,7 @@ internal class Layout(private val random: Random) {
 
     private fun arrange(pool: Pool, recipe: Recipe, symmetry: Symmetry): List<Clue>? {
         val lines = LineSpace()
-        val thermos = pick(pool.thermos, recipe.thermos.draw(), symmetry, lines) { thermoOrbit(it, pool.solution, symmetry) }
+        val thermos = pick(pool.thermos, recipe.thermos.draw(), symmetry, lines, recipe) { thermoOrbit(it, pool.solution, symmetry, recipe) }
         if (thermos.size < recipe.thermos.least()) return null
         val arrows = pick(pool.arrows, recipe.arrows.draw(), symmetry, lines) { arrowOrbit(it, pool.solution, symmetry) }
         if (arrows.size < recipe.arrows.least()) return null
@@ -53,13 +53,17 @@ internal class Layout(private val random: Random) {
         target: Int,
         symmetry: Symmetry,
         space: LineSpace,
+        recipe: Recipe? = null,
         orbitOf: (T) -> List<T>?,
     ): List<T> {
         if (target <= 0 || candidates.isEmpty()) return emptyList()
         var best = emptyList<T>()
         var bestScore = Int.MIN_VALUE
         repeat(8) {
-            val ordered = candidates.shuffled(random).sortedByDescending { shapeSmoothness(it) }
+            val ordered = candidates.shuffled(random).sortedWith(
+                compareByDescending<T> { if (recipe?.preferLongThermos == true && it is Clue.Thermo) it.path.size else 0 }
+                    .thenByDescending { shapeSmoothness(it) },
+            )
             val chosen = assemble(ordered, target, symmetry, space, orbitOf, strictSpread = true)
             val filled = if (chosen.size < target) {
                 assemble(ordered, target, symmetry, space, orbitOf, strictSpread = false, already = chosen)
@@ -105,7 +109,7 @@ internal class Layout(private val random: Random) {
         return out
     }
 
-    private fun thermoOrbit(thermo: Clue.Thermo, solution: IntArray, symmetry: Symmetry): List<Clue.Thermo>? =
+    private fun thermoOrbit(thermo: Clue.Thermo, solution: IntArray, symmetry: Symmetry, recipe: Recipe): List<Clue.Thermo>? =
         orbit(thermo, { it.path.toSet() }) { current ->
             val mapped = current.path.map { symmetry.apply(it) }
             val oriented = when {
@@ -113,7 +117,7 @@ internal class Layout(private val random: Random) {
                 increasing(solution, mapped.asReversed()) -> mapped.asReversed()
                 else -> null
             } ?: return@orbit null
-            if (countTurns(oriented) > 1 || reverses(oriented)) return@orbit null
+            if (countTurns(oriented) > recipe.thermoMaxTurns || reverses(oriented)) return@orbit null
             Clue.Thermo(oriented)
         }
 
@@ -163,8 +167,8 @@ internal class Layout(private val random: Random) {
         return members
     }
 
-    private class Pool(val solution: IntArray) {
-        val thermos: List<Clue.Thermo> = findThermos(solution)
+    private class Pool(val solution: IntArray, recipe: Recipe) {
+        val thermos: List<Clue.Thermo> = findThermos(solution, recipe.thermoCells, recipe.thermoMaxTurns)
         val arrows: List<Clue.Arrow> = findArrows(solution)
         val cages: List<Clue.Cage> = findCages(solution)
         val dots: List<Clue.Dot> = findDots(solution)
@@ -280,17 +284,19 @@ private fun xvBetween(solution: IntArray, a: Int, b: Int): Clue.Xv? {
     }
 }
 
-private fun findThermos(solution: IntArray): List<Clue.Thermo> {
+private fun findThermos(solution: IntArray, lengths: IntRange = 3..6, maxTurns: Int = 1): List<Clue.Thermo> {
     val found = LinkedHashSet<List<Int>>()
+    val minLen = lengths.first.coerceAtLeast(2)
+    val maxLen = lengths.last.coerceAtLeast(minLen)
     for (start in 0 until Board.CELLS) {
         val path = mutableListOf(start)
         fun walk() {
-            if (path.size >= 3) found += path.toList()
-            if (path.size >= 6) return
+            if (path.size >= minLen) found += path.toList()
+            if (path.size >= maxLen) return
             for (next in Board.neighbours(path.last(), diagonal = true)) {
                 if (next in path || solution[next] <= solution[path.last()]) continue
                 path += next
-                if (countTurns(path) <= 1 && !reverses(path)) walk()
+                if (countTurns(path) <= maxTurns && !reverses(path)) walk()
                 path.removeAt(path.lastIndex)
             }
         }

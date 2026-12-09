@@ -39,6 +39,7 @@ class GeneratorTest {
             assertTrue(search.unique, "${recipe.name} is not unique")
             assertEquals(puzzle.solution, search.solutions.single(), recipe.name)
             assertTrue(puzzle.givens.size <= recipe.maxGivens, "${recipe.name} has ${puzzle.givens.size} givens")
+            assertTrue(puzzle.givens.size >= recipe.minGivens, "${recipe.name} has ${puzzle.givens.size} givens, fewer than ${recipe.minGivens}")
             assertTrue(puzzle.givens.size < 81, "${recipe.name} prints the whole solution")
             assertTrue(result.grade.solved && result.grade.rounds <= recipe.maxRounds, recipe.name)
             assertEquals(recipe.fog, puzzle.fog != null, recipe.name)
@@ -68,8 +69,13 @@ class GeneratorTest {
             val arrows = puzzle.features.filterIsInstance<ArrowFeature>().map { feature ->
                 listOf(loaded.grid.indexOf(feature.bulb.single())) + feature.lines.single().map { loaded.grid.indexOf(it) }
             }
-            for (path in lines + arrows) {
-                assertTrue(countTurns(path) <= 1, recipe.name)
+            for (path in lines) {
+                assertTrue(path.size in recipe.thermoCells, "${recipe.name} thermometer length ${path.size} is outside ${recipe.thermoCells}")
+                assertTrue(countTurns(path) <= recipe.thermoMaxTurns, recipe.name)
+                assertFalse(reverses(path), recipe.name)
+            }
+            for (path in arrows) {
+                assertTrue(countTurns(path) <= recipe.thermoMaxTurns, recipe.name)
                 assertFalse(reverses(path), recipe.name)
             }
             val covered = (lines + arrows).flatten()

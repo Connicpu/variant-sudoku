@@ -37,6 +37,7 @@ recipe ran out of seeds, and 1 for bad options.
 | --- | --- |
 | `thermo` | Thermometers |
 | `knight-thermo` | Anti-knight plus thermometers |
+| `knight-long-thermo` | Anti-knight plus long thermometers (6–9 cells, up to 4 bends, at least 6 givens) |
 | `knight` | Anti-knight, givens only |
 | `knight-arrow` | Anti-knight plus arrows |
 | `fog-thermo` | Fog of war plus thermometers |
@@ -122,3 +123,38 @@ It skips ids already in the site and rows that are not marked generated.
 `./gradlew :generator:test` makes one puzzle per recipe and checks uniqueness, givens against
 the solution, the round limit, fog, determinism by seed, and that written rows are marked
 generated.
+
+## Daily knight-long-thermo batch
+
+`knight-long-thermo` is anti-knight sudoku with long, winding thermometers. Thermometers
+are 6–9 cells (counting the bulb) and may bend up to 4 times. After the usual given
+reduction, solution digits are restored until the puzzle has at least 6 givens, so the
+solve stays quick. The catalog script keeps only puzzles the grader labels **easy**
+(not very easy), with at least 4 such thermometers, and rejects a title, id, solution,
+given set, or thermometer set that is already in the live catalog.
+
+End to end, for N new puzzles (use `--no-publish` to stop before publishing):
+
+```
+/workspace/sudoku-catalog/tools/add-generated.sh N
+```
+
+Daily routine (3 puzzles):
+
+```
+/workspace/sudoku-catalog/tools/add-generated.sh 3
+```
+
+That command generates extra candidates, filters them, runs `check-unique.sh`, promotes
+only the kept ids with `generator/promote.py --only`, and runs `publish.sh` without
+`--delete`. Staging for the run is a fresh folder under
+`/workspace/sudoku-puzzles/generated/`.
+
+Manual steps, if you want to inspect candidates first:
+
+```
+./gradlew :generator:generate --args="--out /workspace/sudoku-puzzles/generated/STAGING --count 12 --recipe knight-long-thermo --avoid /workspace/sudoku-catalog/site/index.json --attempts 80"
+/workspace/sudoku-catalog/check-unique.sh /workspace/sudoku-puzzles/generated/STAGING/puzzles/*.json
+python3 generator/promote.py /workspace/sudoku-puzzles/generated/STAGING /workspace/sudoku-catalog/site --only ID [ID ...]
+/workspace/sudoku-catalog/publish.sh
+```

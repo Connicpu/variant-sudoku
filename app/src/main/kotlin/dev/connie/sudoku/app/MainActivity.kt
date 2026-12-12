@@ -185,7 +185,6 @@ import dev.connie.sudoku.rules.cageTargetAt
 import dev.connie.sudoku.state.selectionAfterStationaryLongPress
 import dev.connie.sudoku.state.selectionAtLongPressThreshold
 import kotlinx.coroutines.CancellationException
-import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -1060,11 +1059,15 @@ private fun PuzzleScreen(
     val loaded = remember(puzzle.id, puzzle.contentHash()) { puzzle.load() }
     // start() without a timestamp leaves the clock paused. A saved clock
     // continues only when that session itself was running.
-    var play by remember(puzzle.id, puzzle.contentHash()) {
-        mutableStateOf(openedPlay(puzzle, initialPlay, System.currentTimeMillis()))
+    val session = remember(puzzle.id, puzzle.contentHash()) {
+        PuzzleSession(
+            openedPlay(puzzle, initialPlay, System.currentTimeMillis()),
+            loaded = initialPlay != null,
+        )
     }
-    var progressLoaded by remember(puzzle.id, puzzle.contentHash()) { mutableStateOf(initialPlay != null) }
-    var cageStrikes by remember(puzzle.id) { mutableStateOf<Map<String, Set<String>>>(emptyMap()) }
+    var play by session.playValue
+    var progressLoaded by session.progressLoaded
+    var cageStrikes by session.strikesValue
     LaunchedEffect(puzzle.id, puzzle.contentHash()) {
         val saved = withContext(Dispatchers.IO) { ProgressFiles.read(progressDir, puzzle) }
         cageStrikes = saved?.cageStrikes.orEmpty().mapValues { it.value.toSet() }
@@ -1105,25 +1108,16 @@ private fun PuzzleScreen(
     // True while the activity is stopped and the on-screen clock is paused, but the
     // saved session is still marked running so coming back (or a process kill) resumes.
     var heldForBackground by remember(puzzle.id) { mutableStateOf(false) }
-    val latestPlay = remember(puzzle.id) { AtomicReference(play) }
-    val latestStrikes = remember(puzzle.id) { AtomicReference(cageStrikes) }
-    val latestProgressLoaded = remember(puzzle.id) { AtomicReference(progressLoaded) }
-    latestPlay.set(play)
-    latestStrikes.set(cageStrikes)
-    latestProgressLoaded.set(progressLoaded)
     val lifecycleOwner = LocalLifecycleOwner.current
     fun persist(at: Long, resumeLater: Boolean) {
-        if (!latestProgressLoaded.get()) return
-        val current = latestPlay.get()
+        if (!session.progressLoaded.current()) return
+        val current = session.playValue.current()
         val stored = current.storedSession(at, resumeWhenForeground = resumeLater)
         onSession(puzzle, stored)
         onProgressNote(puzzle.id, progressNote(puzzle, stored, current.isSolved(loaded), alreadyCompleted(), at))
         saveScope.launch {
             progressWrites.withLock {
-                val state = latestPlay.get()
-                val strikes = latestStrikes.get().mapValues { (_, combos) -> combos.sorted() }
-                val snapshot = state.storedSession(at, resumeWhenForeground = resumeLater)
-                ProgressFiles.write(progressDir, puzzle, snapshot, state.isSolved(loaded), strikes)
+                session.save(progressDir, puzzle, at, resumeLater)
             }
         }
     }
@@ -1169,8 +1163,9 @@ private fun PuzzleScreen(
     }
     DisposableEffect(puzzle.id) {
         onDispose {
-            // Read the state object, not the last composed value. A stop can pause the
-            // clock before the next frame, and dispose must not put that gap back in.
+            // The session is updated when the board changes, not when the screen
+            // redraws. A stop can pause the clock before the next frame, and this
+            // save must keep that edit instead of writing the last drawn board.
             persist(System.currentTimeMillis(), heldForBackground)
         }
     }
@@ -1222,8 +1217,6 @@ private fun PuzzleScreen(
                     confirmRestart = false
                     val at = System.currentTimeMillis()
                     val fresh = PlayState.start(puzzle, at)
-                    latestPlay.set(fresh)
-                    latestStrikes.set(emptyMap())
                     cageStrikes = emptyMap()
                     play = fresh
                     onSession(puzzle, fresh)
@@ -1342,12 +1335,11 @@ private fun PuzzleScreen(
                     lines = cageComboLines(loaded.grid, cage, play.values) { play.showsCell(puzzle, it) },
                     struck = cageStrikes[cage.key].orEmpty(),
                     onToggle = { combo ->
-                        if (!progressLoaded) return@CageCalculatorDialog
-                        val current = latestStrikes.get()[cage.key].orEmpty()
-                        val updated = if (combo in current) current - combo else current + combo
-                        val next = if (updated.isEmpty()) latestStrikes.get() - cage.key else latestStrikes.get() + (cage.key to updated)
-                        latestStrikes.set(next)
-                        cageStrikes = next
+                        if (!session.progressLoaded.current()) return@CageCalculatorDialog
+                        val current = session.strikesValue.current()
+                        val marks = current[cage.key].orEmpty()
+                        val updated = if (combo in marks) marks - combo else marks + combo
+                        cageStrikes = if (updated.isEmpty()) current - cage.key else current + (cage.key to updated)
                     },
                     onDismiss = { cageOpen = false },
                 )

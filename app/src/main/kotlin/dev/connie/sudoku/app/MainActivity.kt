@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
@@ -178,6 +179,8 @@ import dev.connie.sudoku.state.cellsWithAllCenterMarks
 import dev.connie.sudoku.state.selectionAfterDoubleTap
 import dev.connie.sudoku.state.selectionAfterLetterDoubleTap
 import dev.connie.sudoku.rules.activeRules
+import dev.connie.sudoku.rules.cageComboLines
+import dev.connie.sudoku.rules.cageTargetAt
 import dev.connie.sudoku.state.selectionAfterStationaryLongPress
 import dev.connie.sudoku.state.selectionAtLongPressThreshold
 import kotlinx.coroutines.CancellationException
@@ -1059,15 +1062,18 @@ private fun PuzzleScreen(
         mutableStateOf(openedPlay(puzzle, initialPlay, System.currentTimeMillis()))
     }
     var progressLoaded by remember(puzzle.id, puzzle.contentHash()) { mutableStateOf(initialPlay != null) }
+    var cageStrikes by remember(puzzle.id) { mutableStateOf<Map<String, Set<String>>>(emptyMap()) }
     LaunchedEffect(puzzle.id, puzzle.contentHash()) {
-        if (initialPlay != null) return@LaunchedEffect
-        val saved = withContext(Dispatchers.IO) {
-            ProgressFiles.read(progressDir, puzzle)?.state
+        val saved = withContext(Dispatchers.IO) { ProgressFiles.read(progressDir, puzzle) }
+        cageStrikes = saved?.cageStrikes.orEmpty().mapValues { it.value.toSet() }
+        if (initialPlay == null && saved != null) {
+            play = openedPlay(puzzle, saved.state, System.currentTimeMillis())
         }
-        if (saved != null) play = openedPlay(puzzle, saved, System.currentTimeMillis())
         progressLoaded = true
     }
     var selected by remember(puzzle.id) { mutableStateOf(setOf<Int>()) }
+    var primaryCell by remember(puzzle.id) { mutableStateOf<Int?>(null) }
+    var cageOpen by remember(puzzle.id) { mutableStateOf(false) }
     var showDescription by remember(puzzle.id) { mutableStateOf(descriptionExpanded) }
     var centerQuery by remember(puzzle.id) { mutableStateOf<CenterMarkQuery?>(null) }
     val selectionBridge = remember(puzzle.id) { SelectionBridge() }
@@ -1273,6 +1279,10 @@ private fun PuzzleScreen(
                     )
                 }
             }
+            val cage = run {
+                val anchor = primaryCell?.takeIf { it in selected } ?: selected.lastOrNull()
+                anchor?.let { cageTargetAt(loaded.grid, it) }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1299,6 +1309,42 @@ private fun PuzzleScreen(
                 ) { Text(if (solved) "Paused" else if (play.timerRunning) "Pause" else "Resume") }
                 TextButton(onClick = { play = play.undo() }, enabled = !solved) { Text("Undo") }
                 TextButton(onClick = { play = play.redo() }, enabled = !solved) { Text("Redo") }
+                if (cage != null) {
+                    TextButton(
+                        onClick = { cageOpen = true },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        modifier = Modifier.semantics { contentDescription = "Cage combinations" },
+                    ) { Text("Σ${cage.sum}", maxLines = 1, softWrap = false) }
+                }
+            }
+            if (cage != null && cageOpen) {
+                CageCalculatorDialog(
+                    sum = cage.sum,
+                    cellCount = cage.cells.size,
+                    lines = cageComboLines(loaded.grid, cage, play.values),
+                    struck = cageStrikes[cage.key].orEmpty(),
+                    onToggle = { combo ->
+                        if (!progressLoaded) return@CageCalculatorDialog
+                        val current = cageStrikes[cage.key].orEmpty()
+                        val updated = if (combo in current) current - combo else current + combo
+                        val next = if (updated.isEmpty()) cageStrikes - cage.key else cageStrikes + (cage.key to updated)
+                        cageStrikes = next
+                        val snapshot = play
+                        val strikes = next.mapValues { (_, combos) -> combos.sorted() }
+                        saveScope.launch {
+                            progressWrites.withLock {
+                                ProgressFiles.write(
+                                    progressDir,
+                                    puzzle,
+                                    snapshot.storedSession(System.currentTimeMillis(), heldForBackground),
+                                    snapshot.isSolved(loaded),
+                                    strikes,
+                                )
+                            }
+                        }
+                    },
+                    onDismiss = { cageOpen = false },
+                )
             }
             val focus = selected.singleOrNull()
             val focusDigit = focus?.let { play.values.getOrNull(it) } ?: EMPTY
@@ -1344,6 +1390,13 @@ private fun PuzzleScreen(
                     centerMatches = centerMatches,
                     selectionBridge = selectionBridge,
                     onSelection = { next ->
+                        val added = next - selected
+                        primaryCell = when {
+                            added.isNotEmpty() -> added.last()
+                            next.isEmpty() -> null
+                            primaryCell != null && primaryCell !in next -> next.last()
+                            else -> primaryCell ?: next.last()
+                        }
                         selected = next
                         val marks = selectionBridge.centerQuery
                         centerQuery = if (marks.isNullOrEmpty()) {

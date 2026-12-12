@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -184,6 +185,7 @@ import dev.connie.sudoku.rules.cageTargetAt
 import dev.connie.sudoku.state.selectionAfterStationaryLongPress
 import dev.connie.sudoku.state.selectionAtLongPressThreshold
 import kotlinx.coroutines.CancellationException
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -1103,16 +1105,25 @@ private fun PuzzleScreen(
     // True while the activity is stopped and the on-screen clock is paused, but the
     // saved session is still marked running so coming back (or a process kill) resumes.
     var heldForBackground by remember(puzzle.id) { mutableStateOf(false) }
+    val latestPlay = remember(puzzle.id) { AtomicReference(play) }
+    val latestStrikes = remember(puzzle.id) { AtomicReference(cageStrikes) }
+    val latestProgressLoaded = remember(puzzle.id) { AtomicReference(progressLoaded) }
+    latestPlay.set(play)
+    latestStrikes.set(cageStrikes)
+    latestProgressLoaded.set(progressLoaded)
     val lifecycleOwner = LocalLifecycleOwner.current
-    fun persist(state: PlayState, at: Long, resumeLater: Boolean) {
-        if (!progressLoaded) return
-        val stored = state.storedSession(at, resumeWhenForeground = resumeLater)
-        val solvedNow = state.isSolved(loaded)
+    fun persist(at: Long, resumeLater: Boolean) {
+        if (!latestProgressLoaded.get()) return
+        val current = latestPlay.get()
+        val stored = current.storedSession(at, resumeWhenForeground = resumeLater)
         onSession(puzzle, stored)
-        onProgressNote(puzzle.id, progressNote(puzzle, stored, solvedNow, alreadyCompleted(), at))
+        onProgressNote(puzzle.id, progressNote(puzzle, stored, current.isSolved(loaded), alreadyCompleted(), at))
         saveScope.launch {
             progressWrites.withLock {
-                ProgressFiles.write(progressDir, puzzle, stored, solvedNow)
+                val state = latestPlay.get()
+                val strikes = latestStrikes.get().mapValues { (_, combos) -> combos.sorted() }
+                val snapshot = state.storedSession(at, resumeWhenForeground = resumeLater)
+                ProgressFiles.write(progressDir, puzzle, snapshot, state.isSolved(loaded), strikes)
             }
         }
     }
@@ -1150,16 +1161,17 @@ private fun PuzzleScreen(
         play.elapsedMillis,
         play.timerRunning,
         heldForBackground,
+        cageStrikes,
         progressLoaded,
     ) {
         if (!progressLoaded) return@LaunchedEffect
-        persist(play, System.currentTimeMillis(), heldForBackground)
+        persist(System.currentTimeMillis(), heldForBackground)
     }
     DisposableEffect(puzzle.id) {
         onDispose {
             // Read the state object, not the last composed value. A stop can pause the
             // clock before the next frame, and dispose must not put that gap back in.
-            persist(play, System.currentTimeMillis(), heldForBackground)
+            persist(System.currentTimeMillis(), heldForBackground)
         }
     }
     DisposableEffect(lifecycleOwner, puzzle.id) {
@@ -1171,10 +1183,10 @@ private fun PuzzleScreen(
                     // A second stop, after the clock is already parked, must not write
                     // timerRunning false over the snapshot that says to resume.
                     if (heldForBackground) {
-                        persist(snapshot, at, true)
+                        persist(at, true)
                     } else {
                         val resumeLater = snapshot.timerRunning && !snapshot.isSolved(loaded)
-                        persist(snapshot, at, resumeLater)
+                        persist(at, resumeLater)
                         if (resumeLater) {
                             heldForBackground = true
                             play = snapshot.pauseTimer(at)
@@ -1210,6 +1222,9 @@ private fun PuzzleScreen(
                     confirmRestart = false
                     val at = System.currentTimeMillis()
                     val fresh = PlayState.start(puzzle, at)
+                    latestPlay.set(fresh)
+                    latestStrikes.set(emptyMap())
+                    cageStrikes = emptyMap()
                     play = fresh
                     onSession(puzzle, fresh)
                     onProgressNote(puzzle.id, progressNote(puzzle, fresh, solvedNow = false, alreadyCompleted(), at))
@@ -1284,7 +1299,10 @@ private fun PuzzleScreen(
                 anchor?.let { cageTargetAt(loaded.grid, it) }
             }
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1306,42 +1324,30 @@ private fun PuzzleScreen(
                         now = System.currentTimeMillis()
                     },
                     enabled = !solved,
-                ) { Text(if (solved) "Paused" else if (play.timerRunning) "Pause" else "Resume") }
-                TextButton(onClick = { play = play.undo() }, enabled = !solved) { Text("Undo") }
-                TextButton(onClick = { play = play.redo() }, enabled = !solved) { Text("Redo") }
+                ) { Text(if (solved) "Paused" else if (play.timerRunning) "Pause" else "Resume", maxLines = 1, softWrap = false) }
+                TextButton(onClick = { play = play.undo() }, enabled = !solved) { Text("Undo", maxLines = 1, softWrap = false) }
+                TextButton(onClick = { play = play.redo() }, enabled = !solved) { Text("Redo", maxLines = 1, softWrap = false) }
                 if (cage != null) {
                     TextButton(
                         onClick = { cageOpen = true },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        modifier = Modifier.semantics { contentDescription = "Cage combinations" },
-                    ) { Text("Σ${cage.sum}", maxLines = 1, softWrap = false) }
+                        modifier = Modifier.semantics { contentDescription = "Cage combinations, sum ${cage.sum}" },
+                    ) { Text("Σ", maxLines = 1, softWrap = false) }
                 }
             }
             if (cage != null && cageOpen) {
                 CageCalculatorDialog(
                     sum = cage.sum,
                     cellCount = cage.cells.size,
-                    lines = cageComboLines(loaded.grid, cage, play.values),
+                    lines = cageComboLines(loaded.grid, cage, play.values) { play.showsCell(puzzle, it) },
                     struck = cageStrikes[cage.key].orEmpty(),
                     onToggle = { combo ->
                         if (!progressLoaded) return@CageCalculatorDialog
-                        val current = cageStrikes[cage.key].orEmpty()
+                        val current = latestStrikes.get()[cage.key].orEmpty()
                         val updated = if (combo in current) current - combo else current + combo
-                        val next = if (updated.isEmpty()) cageStrikes - cage.key else cageStrikes + (cage.key to updated)
+                        val next = if (updated.isEmpty()) latestStrikes.get() - cage.key else latestStrikes.get() + (cage.key to updated)
+                        latestStrikes.set(next)
                         cageStrikes = next
-                        val snapshot = play
-                        val strikes = next.mapValues { (_, combos) -> combos.sorted() }
-                        saveScope.launch {
-                            progressWrites.withLock {
-                                ProgressFiles.write(
-                                    progressDir,
-                                    puzzle,
-                                    snapshot.storedSession(System.currentTimeMillis(), heldForBackground),
-                                    snapshot.isSolved(loaded),
-                                    strikes,
-                                )
-                            }
-                        }
                     },
                     onDismiss = { cageOpen = false },
                 )

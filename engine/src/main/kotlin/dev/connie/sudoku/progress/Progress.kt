@@ -306,7 +306,13 @@ object ProgressFiles {
     }
 
     fun restart(directory: File, puzzle: Puzzle, fresh: PlayState): PlayState {
-        write(directory, puzzle, fresh.frozenForStorage(fresh.timerAnchorEpochMillis ?: 0L), solvedNow = false)
+        write(
+            directory,
+            puzzle,
+            fresh.frozenForStorage(fresh.timerAnchorEpochMillis ?: 0L),
+            solvedNow = false,
+            cageStrikes = emptyMap(),
+        )
         return fresh
     }
 

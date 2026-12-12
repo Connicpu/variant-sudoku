@@ -74,14 +74,24 @@ fun killerCombinations(digits: List<Int>, size: Int, sum: Int): List<List<Int>> 
  * Combinations for [target]. A row is ruled out when it omits a digit already
  * placed in the cage, or when a digit it still needs cannot sit in any empty
  * cage cell because that digit is already in the same row, column, or box.
- * Letters are not consulted. This does not check whether the missing digits
- * can be placed at the same time.
+ * Letters are not consulted. A cell [visible] rejects is treated as empty, so a
+ * digit still under fog cannot rule a combination out. This does not check
+ * whether the missing digits can be placed at the same time.
  */
-fun cageComboLines(grid: Grid, target: CageTarget, values: List<Int>): List<CageComboLine> {
+fun cageComboLines(
+    grid: Grid,
+    target: CageTarget,
+    values: List<Int>,
+    visible: (Int) -> Boolean = { true },
+): List<CageComboLine> {
+    val seen = List(maxOf(values.size, grid.cellCount)) { index ->
+        val value = values.getOrNull(index) ?: EMPTY
+        if (visible(index)) value else EMPTY
+    }
     val combos = killerCombinations(grid.digits, target.cells.size, target.sum)
         .filter { combo -> target.mustContain.all { it in combo } }
     return combos.map { combo ->
-        CageComboLine(combo, comboKey(combo), combinationRuledOut(grid, target.cells, combo, values))
+        CageComboLine(combo, comboKey(combo), combinationRuledOut(grid, target.cells, combo, seen))
     }
 }
 

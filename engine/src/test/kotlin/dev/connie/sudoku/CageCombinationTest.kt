@@ -4,6 +4,8 @@ import dev.connie.sudoku.engine.load
 import dev.connie.sudoku.io.PuzzleJson
 import dev.connie.sudoku.model.CageSpec
 import dev.connie.sudoku.model.EMPTY
+import dev.connie.sudoku.model.Fog
+import dev.connie.sudoku.model.FogTrigger
 import dev.connie.sudoku.model.KillerSpec
 import dev.connie.sudoku.model.Puzzle
 import dev.connie.sudoku.progress.ProgressFiles
@@ -98,6 +100,40 @@ class CageCombinationTest {
     }
 
     @Test
+    fun aFogHiddenGivenDoesNotGreyCombinations() {
+        val puzzle = fogCage()
+        val loaded = puzzle.load()
+        val play = PlayState.start(puzzle)
+        val hidden = loaded.grid.indexOf("r6c8")
+        val cage = cageTargetAt(loaded.grid, loaded.grid.indexOf("r6c1"))!!
+        assertEquals(2, play.values[hidden])
+        assertFalse(play.showsCell(puzzle, hidden))
+        val visible = cageComboLines(loaded.grid, cage, play.values) { play.showsCell(puzzle, it) }
+        val revealed = cageComboLines(loaded.grid, cage, play.values)
+        for (combo in listOf(listOf(1, 2, 8), listOf(2, 3, 6), listOf(2, 4, 5))) {
+            assertFalse(visible.first { it.digits == combo }.ruledOut, combo.toString())
+            assertTrue(revealed.first { it.digits == combo }.ruledOut, combo.toString())
+        }
+    }
+
+    @Test
+    fun restartClearsCageStrikes() {
+        val puzzle = killerPuzzle()
+        val dir = Files.createTempDirectory("cage-restart").toFile()
+        val idle = PlayState.start(puzzle)
+        val struck = mapOf(cageTargetAt(puzzle.load().grid, 0)!!.key to listOf(comboKey(listOf(1, 2))))
+        ProgressFiles.write(dir, puzzle, idle, solvedNow = false, cageStrikes = struck)
+        ProgressFiles.restart(dir, puzzle, PlayState.start(puzzle))
+        assertTrue(ProgressFiles.read(dir, puzzle)?.cageStrikes.orEmpty().isEmpty())
+
+        ProgressFiles.write(dir, puzzle, idle, solvedNow = true, cageStrikes = struck)
+        ProgressFiles.restart(dir, puzzle, PlayState.start(puzzle))
+        val kept = ProgressFiles.read(dir, puzzle)
+        assertEquals(true, kept?.completed)
+        assertTrue(kept?.cageStrikes.orEmpty().isEmpty())
+    }
+
+    @Test
     fun strikesAreSavedWithoutStartingOrSolvingThePuzzle() {
         val puzzle = killerPuzzle()
         val loaded = puzzle.load()
@@ -135,6 +171,22 @@ class CageCombinationTest {
         assertFalse("cageStrikes" in text)
         val decoded = PuzzleJson.json.decodeFromString(SavedProgress.serializer(), text)
         assertTrue(decoded.cageStrikes.isEmpty())
+    }
+
+    private fun fogCage(): Puzzle {
+        val base = SamplePuzzles.byId("classic-9")
+        return base.copy(
+            id = "fog-cage",
+            givens = mapOf("r6c8" to 2),
+            solution = null,
+            fog = Fog(
+                lights = listOf("r6c1", "r6c2", "r6c3"),
+                triggers = listOf(FogTrigger(cells = listOf("r9c9"), reveal = listOf("r9c9"))),
+            ),
+            constraints = Puzzle.classicHouses() + KillerSpec(
+                cages = listOf(CageSpec(listOf("r6c1", "r6c2", "r6c3"), 11)),
+            ),
+        )
     }
 
     private fun killerPuzzle(): Puzzle {

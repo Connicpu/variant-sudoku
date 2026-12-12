@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -46,6 +47,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
@@ -178,6 +180,8 @@ import dev.connie.sudoku.state.cellsWithAllCenterMarks
 import dev.connie.sudoku.state.selectionAfterDoubleTap
 import dev.connie.sudoku.state.selectionAfterLetterDoubleTap
 import dev.connie.sudoku.rules.activeRules
+import dev.connie.sudoku.rules.cageComboLines
+import dev.connie.sudoku.rules.cageTargetAt
 import dev.connie.sudoku.state.selectionAfterStationaryLongPress
 import dev.connie.sudoku.state.selectionAtLongPressThreshold
 import kotlinx.coroutines.CancellationException
@@ -1055,19 +1059,26 @@ private fun PuzzleScreen(
     val loaded = remember(puzzle.id, puzzle.contentHash()) { puzzle.load() }
     // start() without a timestamp leaves the clock paused. A saved clock
     // continues only when that session itself was running.
-    var play by remember(puzzle.id, puzzle.contentHash()) {
-        mutableStateOf(openedPlay(puzzle, initialPlay, System.currentTimeMillis()))
+    val session = remember(puzzle.id, puzzle.contentHash()) {
+        PuzzleSession(
+            openedPlay(puzzle, initialPlay, System.currentTimeMillis()),
+            loaded = initialPlay != null,
+        )
     }
-    var progressLoaded by remember(puzzle.id, puzzle.contentHash()) { mutableStateOf(initialPlay != null) }
+    var play by session.playValue
+    var progressLoaded by session.progressLoaded
+    var cageStrikes by session.strikesValue
     LaunchedEffect(puzzle.id, puzzle.contentHash()) {
-        if (initialPlay != null) return@LaunchedEffect
-        val saved = withContext(Dispatchers.IO) {
-            ProgressFiles.read(progressDir, puzzle)?.state
+        val saved = withContext(Dispatchers.IO) { ProgressFiles.read(progressDir, puzzle) }
+        cageStrikes = saved?.cageStrikes.orEmpty().mapValues { it.value.toSet() }
+        if (initialPlay == null && saved != null) {
+            play = openedPlay(puzzle, saved.state, System.currentTimeMillis())
         }
-        if (saved != null) play = openedPlay(puzzle, saved, System.currentTimeMillis())
         progressLoaded = true
     }
     var selected by remember(puzzle.id) { mutableStateOf(setOf<Int>()) }
+    var primaryCell by remember(puzzle.id) { mutableStateOf<Int?>(null) }
+    var cageOpen by remember(puzzle.id) { mutableStateOf(false) }
     var showDescription by remember(puzzle.id) { mutableStateOf(descriptionExpanded) }
     var centerQuery by remember(puzzle.id) { mutableStateOf<CenterMarkQuery?>(null) }
     val selectionBridge = remember(puzzle.id) { SelectionBridge() }
@@ -1098,15 +1109,15 @@ private fun PuzzleScreen(
     // saved session is still marked running so coming back (or a process kill) resumes.
     var heldForBackground by remember(puzzle.id) { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
-    fun persist(state: PlayState, at: Long, resumeLater: Boolean) {
-        if (!progressLoaded) return
-        val stored = state.storedSession(at, resumeWhenForeground = resumeLater)
-        val solvedNow = state.isSolved(loaded)
+    fun persist(at: Long, resumeLater: Boolean) {
+        if (!session.progressLoaded.current()) return
+        val current = session.playValue.current()
+        val stored = current.storedSession(at, resumeWhenForeground = resumeLater)
         onSession(puzzle, stored)
-        onProgressNote(puzzle.id, progressNote(puzzle, stored, solvedNow, alreadyCompleted(), at))
+        onProgressNote(puzzle.id, progressNote(puzzle, stored, current.isSolved(loaded), alreadyCompleted(), at))
         saveScope.launch {
             progressWrites.withLock {
-                ProgressFiles.write(progressDir, puzzle, stored, solvedNow)
+                session.save(progressDir, puzzle, at, resumeLater)
             }
         }
     }
@@ -1144,16 +1155,18 @@ private fun PuzzleScreen(
         play.elapsedMillis,
         play.timerRunning,
         heldForBackground,
+        cageStrikes,
         progressLoaded,
     ) {
         if (!progressLoaded) return@LaunchedEffect
-        persist(play, System.currentTimeMillis(), heldForBackground)
+        persist(System.currentTimeMillis(), heldForBackground)
     }
     DisposableEffect(puzzle.id) {
         onDispose {
-            // Read the state object, not the last composed value. A stop can pause the
-            // clock before the next frame, and dispose must not put that gap back in.
-            persist(play, System.currentTimeMillis(), heldForBackground)
+            // The session is updated when the board changes, not when the screen
+            // redraws. A stop can pause the clock before the next frame, and this
+            // save must keep that edit instead of writing the last drawn board.
+            persist(System.currentTimeMillis(), heldForBackground)
         }
     }
     DisposableEffect(lifecycleOwner, puzzle.id) {
@@ -1165,10 +1178,10 @@ private fun PuzzleScreen(
                     // A second stop, after the clock is already parked, must not write
                     // timerRunning false over the snapshot that says to resume.
                     if (heldForBackground) {
-                        persist(snapshot, at, true)
+                        persist(at, true)
                     } else {
                         val resumeLater = snapshot.timerRunning && !snapshot.isSolved(loaded)
-                        persist(snapshot, at, resumeLater)
+                        persist(at, resumeLater)
                         if (resumeLater) {
                             heldForBackground = true
                             play = snapshot.pauseTimer(at)
@@ -1204,6 +1217,7 @@ private fun PuzzleScreen(
                     confirmRestart = false
                     val at = System.currentTimeMillis()
                     val fresh = PlayState.start(puzzle, at)
+                    cageStrikes = emptyMap()
                     play = fresh
                     onSession(puzzle, fresh)
                     onProgressNote(puzzle.id, progressNote(puzzle, fresh, solvedNow = false, alreadyCompleted(), at))
@@ -1273,8 +1287,15 @@ private fun PuzzleScreen(
                     )
                 }
             }
+            val cage = run {
+                val anchor = primaryCell?.takeIf { it in selected } ?: selected.lastOrNull()
+                anchor?.let { cageTargetAt(loaded.grid, it) }
+            }
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1296,9 +1317,32 @@ private fun PuzzleScreen(
                         now = System.currentTimeMillis()
                     },
                     enabled = !solved,
-                ) { Text(if (solved) "Paused" else if (play.timerRunning) "Pause" else "Resume") }
-                TextButton(onClick = { play = play.undo() }, enabled = !solved) { Text("Undo") }
-                TextButton(onClick = { play = play.redo() }, enabled = !solved) { Text("Redo") }
+                ) { Text(if (solved) "Paused" else if (play.timerRunning) "Pause" else "Resume", maxLines = 1, softWrap = false) }
+                TextButton(onClick = { play = play.undo() }, enabled = !solved) { Text("Undo", maxLines = 1, softWrap = false) }
+                TextButton(onClick = { play = play.redo() }, enabled = !solved) { Text("Redo", maxLines = 1, softWrap = false) }
+                if (cage != null) {
+                    TextButton(
+                        onClick = { cageOpen = true },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        modifier = Modifier.semantics { contentDescription = "Cage combinations, sum ${cage.sum}" },
+                    ) { Text("Σ", maxLines = 1, softWrap = false) }
+                }
+            }
+            if (cage != null && cageOpen) {
+                CageCalculatorDialog(
+                    sum = cage.sum,
+                    cellCount = cage.cells.size,
+                    lines = cageComboLines(loaded.grid, cage, play.values) { play.showsCell(puzzle, it) },
+                    struck = cageStrikes[cage.key].orEmpty(),
+                    onToggle = { combo ->
+                        if (!session.progressLoaded.current()) return@CageCalculatorDialog
+                        val current = session.strikesValue.current()
+                        val marks = current[cage.key].orEmpty()
+                        val updated = if (combo in marks) marks - combo else marks + combo
+                        cageStrikes = if (updated.isEmpty()) current - cage.key else current + (cage.key to updated)
+                    },
+                    onDismiss = { cageOpen = false },
+                )
             }
             val focus = selected.singleOrNull()
             val focusDigit = focus?.let { play.values.getOrNull(it) } ?: EMPTY
@@ -1344,6 +1388,13 @@ private fun PuzzleScreen(
                     centerMatches = centerMatches,
                     selectionBridge = selectionBridge,
                     onSelection = { next ->
+                        val added = next - selected
+                        primaryCell = when {
+                            added.isNotEmpty() -> added.last()
+                            next.isEmpty() -> null
+                            primaryCell != null && primaryCell !in next -> next.last()
+                            else -> primaryCell ?: next.last()
+                        }
                         selected = next
                         val marks = selectionBridge.centerQuery
                         centerQuery = if (marks.isNullOrEmpty()) {

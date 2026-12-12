@@ -22,6 +22,8 @@ data class SavedProgress(
     val completed: Boolean = false,
     val inProgress: Boolean = false,
     val state: PlayState,
+    /** Struck killer-cage combinations, keyed by the cage's sorted cells. Not progress. */
+    val cageStrikes: Map<String, List<String>> = emptyMap(),
 )
 
 enum class ProgressStatus {
@@ -231,15 +233,22 @@ object ProgressFiles {
      * Writes the session. Completion sticks for this content hash: finishing once
      * keeps the puzzle completed even if the board is later cleared.
      */
-    fun write(directory: File, puzzle: Puzzle, state: PlayState, solvedNow: Boolean) {
+    fun write(
+        directory: File,
+        puzzle: Puzzle,
+        state: PlayState,
+        solvedNow: Boolean,
+        cageStrikes: Map<String, List<String>>? = null,
+    ) {
         val hash = puzzle.contentHash()
         val previous = read(directory, puzzle)
         val completed = solvedNow || previous?.completed == true
         val inProgress = !completed && state.hasWork(puzzle)
-        val labeled = state.letters.any { it != EMPTY } ||
-            state.letterCorners.any { it.isNotEmpty() } ||
-            state.letterCenters.any { it.isNotEmpty() }
-        if (!completed && !inProgress && !labeled) {
+        val labeled = state.hasLetterEntry()
+        val strikes = (cageStrikes ?: previous?.cageStrikes ?: emptyMap())
+            .mapValues { (_, combos) -> combos.distinct() }
+            .filterValues { it.isNotEmpty() }
+        if (!completed && !inProgress && !labeled && strikes.isEmpty()) {
             fileFor(directory, puzzle).delete()
             return
         }
@@ -249,6 +258,7 @@ object ProgressFiles {
             completed = completed,
             inProgress = inProgress,
             state = state.copy(puzzleId = puzzle.id),
+            cageStrikes = strikes,
         )
         directory.mkdirs()
         fileFor(directory, puzzle).writeText(PuzzleJson.json.encodeToString(SavedProgress.serializer(), saved) + "\n")
@@ -296,7 +306,13 @@ object ProgressFiles {
     }
 
     fun restart(directory: File, puzzle: Puzzle, fresh: PlayState): PlayState {
-        write(directory, puzzle, fresh.frozenForStorage(fresh.timerAnchorEpochMillis ?: 0L), solvedNow = false)
+        write(
+            directory,
+            puzzle,
+            fresh.frozenForStorage(fresh.timerAnchorEpochMillis ?: 0L),
+            solvedNow = false,
+            cageStrikes = emptyMap(),
+        )
         return fresh
     }
 

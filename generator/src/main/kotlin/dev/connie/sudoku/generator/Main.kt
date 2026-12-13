@@ -33,6 +33,8 @@ object GeneratorCli {
           --avoid FILE       an index.json whose titles and ids must not be reused (repeatable)
           --attempts N       seeds to try per puzzle before giving up (default 40)
           --list             print the recipes and exit
+          --calibrate INDEX --report DIR
+                             score the hand-made puzzles of INDEX (read-only) into DIR
     """.trimIndent()
 
     fun run(args: Array<String>): Int {
@@ -40,6 +42,7 @@ object GeneratorCli {
             println(HELP)
             return 0
         }
+        if ("--calibrate" in args) return calibrate(args)
         if ("--list" in args) {
             Recipes.all.forEach { println("${it.name.padEnd(16)} ${it.description}") }
             return 0
@@ -139,6 +142,19 @@ object GeneratorCli {
         val avoid: List<File>,
         val attempts: Int,
     )
+
+    /** --calibrate INDEX --report DIR: scores the hand-made puzzles of a catalog index (read-only). */
+    private fun calibrate(args: Array<String>): Int {
+        val index = args.getOrNull(args.indexOf("--calibrate") + 1)
+        val report = args.indexOf("--report").takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
+        if (index == null || report == null) {
+            System.err.println("Usage: --calibrate /path/to/index.json --report /path/to/report-dir")
+            return 1
+        }
+        val rows = Calibration.run(java.io.File(index), java.io.File(report)) { System.err.println(it) }
+        println("Scored " + rows.count { it.report != null } + " of " + rows.size + " hand-made puzzles; report in " + report)
+        return 0
+    }
 
     private fun parse(args: Array<String>): Options {
         var out: File? = null

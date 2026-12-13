@@ -97,6 +97,28 @@ triggers, which the grader does not read. The solver may use only the whole-grid
 already on the board, and drawn clues that are fully uncovered. It places digits only in
 uncovered cells. The puzzle passes when that loop clears the grid.
 
+## Solve-path scoring and calibration
+
+The traced solver (TracedSolver.kt) runs the grader's rounds with a log: each clue item
+(one thermometer line, arrow, cage, line or little-killer clue; Kropki and XV marks have
+their own fog visibility but run and log as one source per spec) is its own source, every first elimination and every placement is logged with its
+sources, and a placement that needs two clue or global sources together is an aha. A beat
+is one round without fog and one reveal pass with fog; under fog it calls the engine's
+visibleFog, so lights, triggers and reveal-gated triggers work for hand-made puzzles too.
+Random recipes still grade with Grader, and a test keeps the two in step.
+
+The scorer (Scorer.kt) checks a puzzle against the solve-path rules with the thresholds in
+Difficulty.kt: solved, every clue and given used, an early small break-in, no stalls or
+floods, no box hogging, at least one aha, the round band and given lateness. It writes an
+<id>.design.json with the checks, a short beat log and each given's first use.
+
+Calibration scores the hand-made puzzles of a catalog index without changing it:
+
+    ./gradlew :generator:generate --args="--calibrate /workspace/sudoku-catalog/site/index.json --report /path/to/report-dir"
+
+It writes report.md, report.json and design/<id>.design.json. Each puzzle has a 10 s budget;
+slower ones are listed as not scored.
+
 ## Feeding the catalog
 
 Generated puzzles go through the same gate as imported ones:

@@ -59,4 +59,84 @@ class FogTriggerTest {
         )
         assertTrue(imported.puzzle.fog!!.triggers.none { it.requiresReveal })
     }
+
+    private val blank = base.copy(givens = emptyMap())
+
+    private fun shown(puzzle: dev.connie.sudoku.model.Puzzle, state: PlayState, address: String) =
+        state.showsCell(puzzle, puzzle.load().grid.indexOf(address))
+
+    @Test
+    fun delayedTriggerWaitsUntilItsCellIsUncovered() {
+        val puzzle = blank.copy(
+            fog = Fog(
+                lights = listOf("r1c1"),
+                triggers = listOf(
+                    FogTrigger(listOf("r4c4"), listOf("r4c4"), requiresReveal = true),
+                    FogTrigger(listOf("r4c4"), listOf("r1c4"), requiresReveal = true),
+                ),
+            ),
+        )
+        val loaded = puzzle.load()
+        val hidden = PlayState.start(puzzle).enterDigit(loaded, loaded.grid.indexOf("r4c4"), 1)
+        assertFalse(shown(puzzle, hidden, "r4c4"))
+        assertFalse(shown(puzzle, hidden, "r1c4"))
+    }
+
+    @Test
+    fun delayedTriggerFiresOnceItsCellIsUncoveredAndCascades() {
+        val puzzle = blank.copy(
+            fog = Fog(
+                lights = listOf("r1c1"),
+                triggers = listOf(
+                    // r1c1 correct and lit reveals r4c4.
+                    FogTrigger(listOf("r1c1"), listOf("r4c4")),
+                    // r4c4's reveal waits until r4c4 itself is uncovered.
+                    FogTrigger(listOf("r4c4"), listOf("r3c3"), requiresReveal = true),
+                    // r3c3 correct and uncovered reveals r1c4: the second step of the cascade.
+                    FogTrigger(listOf("r3c3"), listOf("r1c4"), requiresReveal = true),
+                ),
+            ),
+        )
+        val loaded = puzzle.load()
+        var state = PlayState.start(puzzle)
+        state = state.enterDigit(loaded, loaded.grid.indexOf("r4c4"), 1)
+        state = state.enterDigit(loaded, loaded.grid.indexOf("r3c3"), 4)
+        assertFalse(shown(puzzle, state, "r4c4"))
+        assertFalse(shown(puzzle, state, "r3c3"))
+        assertFalse(shown(puzzle, state, "r1c4"))
+        state = state.enterDigit(loaded, loaded.grid.indexOf("r1c1"), 1)
+        assertTrue(shown(puzzle, state, "r4c4"))
+        assertTrue(shown(puzzle, state, "r3c3"))
+        assertTrue(shown(puzzle, state, "r1c4"))
+    }
+
+    @Test
+    fun removingADigitTakesDelayedRevealsBack() {
+        val puzzle = blank.copy(
+            fog = Fog(
+                lights = listOf("r1c1"),
+                triggers = listOf(
+                    FogTrigger(listOf("r1c1"), listOf("r4c4")),
+                    FogTrigger(listOf("r4c4"), listOf("r3c3"), requiresReveal = true),
+                ),
+            ),
+        )
+        val loaded = puzzle.load()
+        var state = PlayState.start(puzzle)
+        state = state.enterDigit(loaded, loaded.grid.indexOf("r4c4"), 1)
+        state = state.enterDigit(loaded, loaded.grid.indexOf("r1c1"), 1)
+        assertTrue(shown(puzzle, state, "r3c3"))
+        val undone = state.clearCell(loaded, loaded.grid.indexOf("r1c1"))
+        assertFalse(shown(puzzle, undone, "r3c3"))
+    }
+
+    @Test
+    fun plainTriggerStillFiresOnACoveredCorrectCell() {
+        val puzzle = blank.copy(
+            fog = Fog(triggers = listOf(FogTrigger(listOf("r4c4"), listOf("r1c1")))),
+        )
+        val loaded = puzzle.load()
+        val state = PlayState.start(puzzle).enterDigit(loaded, loaded.grid.indexOf("r4c4"), 1)
+        assertTrue(shown(puzzle, state, "r1c1"))
+    }
 }

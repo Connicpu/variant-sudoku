@@ -26,7 +26,7 @@ object DesignReport {
                 put("beat", b.index)
                 put("rounds", "${b.rounds.first}-${b.rounds.last}")
                 putJsonArray("placements") {
-                    for (p in b.placements) add("${addr(p.cell)}=${p.digits.single()} by " + p.sources.filter { it != Source.House }.joinToString("+").ifEmpty { "house" })
+                    for (p in b.placements) add("${addr(p.cell)}=${p.digits.single()} by " + p.sources.filter { it != Source.House }.joinToString("+").ifEmpty { "house" } + " via " + p.via.sorted().joinToString("+"))
                 }
                 put("eliminations", b.steps.count { it.kind == StepKind.Elimination })
             }
@@ -38,6 +38,10 @@ object DesignReport {
             for (g in report.givens) addJsonObject {
                 put("cell", g.address); put("visibleBeat", g.visibleBeat); put("firstUseBeat", g.firstUseBeat); put("lateness", g.lateness)
             }
+        }
+        putJsonObject("techniques") {
+            val counts = report.log.beats.flatMap { it.steps }.filter { it.kind == StepKind.Elimination }.groupingBy { it.technique }.eachCount()
+            for ((t, c) in counts.toSortedMap()) put(t, c)
         }
         put("totalGivenLateness", report.totalLateness)
         putJsonArray("unused") { report.unused.forEach { add(it) } }

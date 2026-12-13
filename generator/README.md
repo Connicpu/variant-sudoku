@@ -99,13 +99,19 @@ uncovered cells. The puzzle passes when that loop clears the grid.
 
 ## Solve-path scoring and calibration
 
-The traced solver (TracedSolver.kt) runs the grader's rounds with a log: each clue item
-(one thermometer line, arrow, cage, line or little-killer clue; Kropki and XV marks have
-their own fog visibility but run and log as one source per spec) is its own source, every first elimination and every placement is logged with its
-sources, and a placement that needs two clue or global sources together is an aha. A beat
-is one round without fog and one reveal pass with fog; under fog it calls the engine's
-visibleFog, so lights, triggers and reveal-gated triggers work for hand-made puzzles too.
-Random recipes still grade with Grader, and a test keeps the two in step.
+The traced solver (TracedSolver.kt) solves with logic only and logs every step. Each clue
+item is its own source: one thermometer line, arrow, cage, line or little-killer clue.
+Kropki and XV marks have their own fog visibility but run and log as one source per spec.
+Every first elimination and every placement is logged with its sources and technique, and a
+placement that needs two clue or global sources together is an aha. A beat is one round
+without fog and one reveal pass with fog; under fog it calls the engine's visibleFog, so
+lights, triggers and reveal-gated triggers work for hand-made puzzles too.
+
+Its full mode, used by the scorer, adds hidden pairs, pointing and claiming to the house
+logic (Techniques.kt) and, under fog, uses the visible part of partly covered clues
+(PartialView.kt). Its Grader-compatible mode makes exactly Grader's deductions. Random
+recipes still grade with Grader; tests keep that mode equal to Grader and pin each recipe's
+output byte for byte.
 
 The scorer (Scorer.kt) checks a puzzle against the solve-path rules with the thresholds in
 Difficulty.kt: solved, every clue and given used, an early small break-in, no stalls or
@@ -118,6 +124,8 @@ Calibration scores the hand-made puzzles of a catalog index without changing it:
 
 It writes report.md, report.json and design/<id>.design.json. Each puzzle has a 10 s budget;
 slower ones are listed as not scored.
+A puzzle with no stored solution is first solved by the full solver with fog off; if that
+stalls, the puzzle is reported as not solved without a brute-force search.
 
 ## Feeding the catalog
 

@@ -26,6 +26,8 @@ data class DifficultyProfile(
     val expectedBeatsPlain: Int = 6,
     val expectedBeatsFog: Int = 15,
     val weights: Weights = Weights(),
+    /** House techniques the traced solver may use at this level. Clue logic is always on. */
+    val houseTechniques: Set<String> = Technique.EASY_HOUSE,
 ) {
     fun band(fog: Boolean): IntRange = if (fog) fogBand else plainBand
 }

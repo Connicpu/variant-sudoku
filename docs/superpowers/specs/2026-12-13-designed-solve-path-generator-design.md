@@ -90,8 +90,9 @@ is testable by itself and leaves the generator working.
 
 1. **Engine fog change.** Delayed fog triggers, with a golden test that existing fog puzzles
    behave exactly as before. It does not depend on any generator work.
-2. **Traced solver, scorer and calibration.** `Grader` becomes a thin wrapper over the traced
-   solver, and the scorer is calibrated against the hand-made catalog puzzles. No new puzzles
+2. **Traced solver, scorer and calibration.** The traced solver and scorer sit beside `Grader`,
+   which random recipes keep using unchanged; a test holds the traced solver's rounds equal to
+   `Grade.rounds` for every recipe. The scorer is calibrated against the hand-made catalog puzzles. No new puzzles
    are generated yet, so nothing user-visible changes.
 3. **Builder and witness grid.** The construct-along-the-path loop with the clue proposer, the
    grid search with extra constraints, budgets, and determinism.
@@ -205,11 +206,17 @@ The solver takes a `LoadedPuzzle` (from `puzzle.load()`), the givens, and the pu
 (its lights and triggers), not a `Design`. `Design` is specific to generated puzzles, and calibration runs the same solver
 on hand-made catalog puzzles.
 
-For a **generated** puzzle, the solving copy puts each clue in its own constraint spec instead of
-the combined `ThermometerSpec`, `ArrowsSpec`, `KillerSpec`, `KropkiSpec` and `XvSpec` that
-`Design.constraints()` writes. The engine records eliminations by constraint id, and one spec
+For every puzzle, generated or hand-made, the solving copy (`SpecSplitter`) puts each clue item
+in its own constraint spec: each thermometer line, arrow, killer cage, little-killer clue and
+each line of the line types (whispers, renban, zipper, nabner, parity, region-sum, palindrome,
+between). Kropki and XV marks are split only for fog visibility: the visible marks of one spec
+run merged as one constraint under one source (the spec), because the engine reasons across
+neighbouring marks and running them apart changes the result. Negative Kropki/XV and XV with
+forbidden sums stay whole; other spec types also stay whole. The engine records eliminations by constraint id, and one spec
 holding all the thermometers would not say which thermometer did the work. A test confirms that
-the split and combined forms give identical results. The printed puzzle keeps the combined form.
+the split and combined forms give identical results (rounds, placements per beat and grid) for
+every recipe; calibration also counts mismatches over the catalog. Under fog, visibility is
+decided per clue item in both forms. The printed puzzle keeps the combined form.
 
 ### Sources
 
@@ -220,10 +227,10 @@ source:
 | --- | --- |
 | `House` | Row, column or box logic (hidden singles, naked pairs, digits already placed) |
 | `Global(rule)` | A whole-grid rule such as anti-knight |
-| `Clue(i)` | One drawn clue, by its index in the design |
+| `Clue(id)` | One clue item: `<spec id>#<k>` for item k of a split spec, or the spec id for a spec kept whole (its `id`, or `<type>-<index>`) |
 
-For a hand-made puzzle a source is one constraint spec, since the spec is the finest grain its
-file records.
+A clue item's cells are the cell addresses in its spec; under fog it is usable once all of them
+are visible. Specs with no cell addresses (outside clues) count as always visible.
 
 ### The log
 
@@ -256,8 +263,7 @@ data class Step(
 ### Fog mode
 
 Fog mode mirrors `visibleFog` exactly, including lights, triggers and delayed triggers, by
-calling it, so the log can never disagree with the app. `visibleFog` is `internal` to the engine module today, so phase 1
-makes it public for the generator to call:
+calling it (it is public in the engine), so the log can never disagree with the app:
 
 - Visibility starts from `Fog.lights`. A digit is **known** to the player only when its cell is
   visible. A given under fog is unknown until its cell is uncovered. Today's `Grader` treats
@@ -266,7 +272,9 @@ makes it public for the generator to call:
   puzzle can keep a given covered, and hand-made puzzles such as "Given but Hidden" do. The
   traced solver follows the app here.
 - When a visible cell is placed or a given is uncovered, the values go through `visibleFog`
-  and visibility is recomputed. That is what makes triggers and delayed triggers behave as in
+  and visibility is recomputed. Within a beat, deduced digits are placed in cell order and
+  visibility is recomputed after each, so a placement can uncover a cell whose digit the same
+  beat already deduced (the grader does the same). That is what makes triggers and delayed triggers behave as in
   the app.
 - Only clues whose cells are all visible are given to the solver. This is the hard rule:
   a clue counts only once every one of its cells is uncovered.
@@ -425,9 +433,10 @@ the later the solve first uses it.
 uses it, not by the beat where the builder added it. A given placed early but first needed late
 is just as confusing as one added late. The first-use beat is found with the same removal
 re-solve that pruning uses for "used": remove the given, run the traced solver on the puzzle
-as it stands, and compare the log with the log of the puzzle that has the given. The first-use
-beat is the first beat in which the two logs differ, that is, the first beat where a step relied
-on the given. If removing the given leaves the puzzle solved inside the round band, the given
+as it stands, and compare the placements of each beat with those of the puzzle that has the
+given. The first-use beat is the first beat whose placements differ, that is, the first beat
+where a placement relied on the given. (Eliminations are not compared: a given always changes
+round 1 house eliminations.) If removing the given leaves the puzzle solved inside the round band, the given
 is decoration and pruning removes it.
 
 **Where counting starts.** For a given that is visible from the start, counting starts at the
@@ -585,8 +594,11 @@ The scorer removes anything unused, then solves again to confirm the result:
 1. Any clue that appears as a source in no logged step is dropped first.
 2. For each clue and each given still present, one at a time, remove it and re-solve with the
    traced solver. If the puzzle is still solved within the band's maximum round count, the item was decoration, and it
-   is removed for good. Items are tried in order of fewest logged steps first, ties broken by
-   index, so pruning is deterministic.
+   is removed for good. Clue items are tried first, in order of fewest logged steps, ties
+   broken by index; givens follow in cell order, so pruning is deterministic. When scoring a
+   finished puzzle without pruning (calibration), check 2 counts an item as decoration when the
+   puzzle without it still solves within the larger of the band maximum and the puzzle's own
+   round count.
 3. After each removal the log and its checks are recomputed.
 
 If pruning takes the puzzle below the recipe's minimum count for a clue kind, or removes the

@@ -1,0 +1,650 @@
+# Designed solve path generator
+
+## Summary
+
+The generator today picks a random solved grid, scatters clues over it, and then removes
+givens until its logical grader can only just finish. Nothing decides where a solve starts,
+how it moves, or why any clue is there. This design adds a second way to build a puzzle, the
+**designed** build. It plans the solve path first and then builds the puzzle to follow it.
+Every clue and given is added because the solve was stuck without it. A scorer then checks the
+finished solve against five properties of an intentional puzzle and rejects anything that falls
+short.
+
+The designed build is general. It works for every rule set the generator knows, and fog of war
+is one important case with a few extra mechanics. Easy 9×9 puzzles are the focus. Difficulty is
+a per-recipe setting, with easy as the default and the only level defined for now. The existing
+random build stays as it is, one recipe at a time.
+
+## Background
+
+The random build (`Generator.generate`) works in four steps:
+
+1. `randomSolution` finds a solved grid with a depth-first search over the engine's
+   propagation, with random branch order. It respects the recipe's whole-grid rules (anti-knight,
+   anti-king, anti-queen on 9, nonconsecutive, adjacent-9) but no clues.
+2. `Layout.place` picks one symmetry and places clue shapes read off that grid (thermometers,
+   arrows, cages, dots, X/V) as symmetric sets, scored by `aestheticScore`.
+3. `reduceGivens` removes givens, symmetric groups first, as long as `Grader.grade` still
+   solves the puzzle within the recipe's `maxRounds`. `restoreGivens` adds some back for
+   recipes with `minGivens`.
+4. `check` confirms with the engine's backtracking `Solver` that the solution is unique and
+   matches the stored one.
+
+`Grader` never guesses. A round runs every engine constraint's `eliminate` (house hidden
+singles and naked pairs, thermometer, arrow, cage, dot, X/V and chess-move eliminations) and
+then places naked singles. A plain puzzle passes when the rounds fill the grid. For fog, the
+grader plays as the app does: no cell starts lit, a correct digit (a given counts) clears its
+cell and the eight around it, only drawn clues whose cells are all uncovered are used, and
+digits are placed only in uncovered cells. Each reveal pass restarts from the digits known so
+far, and the round count accumulates across passes.
+
+This produces puzzles that are valid and unique but arbitrary. The grader answers "can this be
+solved?" and says nothing about whether the route is any good. The effect is worst for fog.
+Clues and fog bits land wherever they land, and the solve wanders. On December 13, 2026 the fog
+recipes (`fog-thermo`, `fog-knight`) were taken out of the daily top-ups for this reason.
+The recipes still exist and keep working.
+
+## What "intentional" means
+
+A designed puzzle must have all five properties. Each becomes a scorer check (see Scorer).
+
+1. **Nothing is decoration.** Every clue and every given is needed. Removing any one makes the
+   puzzle unsolvable by the logical solver, or pushes it past the recipe's round limit.
+2. **A clear break-in.** There is one findable starting deduction in one compact spot.
+3. **Steady flow.** Each step unlocks the next. There are no stalls and no single step where a
+   flood of digits appears.
+4. **No box hogs the solve.** The solve may not stay inside one box for a long run, and one box
+   may not take too large a share of the early progress. Boxes that open late are fine. A
+   puzzle where half the boxes see no action until the rest are half solved is acceptable.
+5. **An aha step.** At least one step needs two different sources together: two clues, or a
+   clue and a whole-grid rule such as anti-knight, beyond plain row, column and box logic.
+
+## Scope
+
+In scope: the traced solver, the clue proposer, the witness grid, the builder, the scorer,
+designed recipes, and one small engine change for fog (delayed givens).
+
+Out of scope: difficulty levels above easy, any change to the random build, changes to the
+catalog's publishing steps, and changes to how the app plays non-fog puzzles. Symmetric layouts
+are not part of the designed build (see Clue proposer).
+
+## Delivery in phases
+
+This is one design but four changes, delivered as four pull requests in this order. Each phase
+is testable by itself and leaves the generator working.
+
+1. **Engine fog change.** Delayed fog triggers, with a golden test that existing fog puzzles
+   behave exactly as before. It does not depend on any generator work.
+2. **Traced solver, scorer and calibration.** `Grader` becomes a thin wrapper over the traced
+   solver, and the scorer is calibrated against the hand-made catalog puzzles. No new puzzles
+   are generated yet, so nothing user-visible changes.
+3. **Builder and witness grid.** The construct-along-the-path loop with the clue proposer, the
+   grid search with extra constraints, budgets, and determinism.
+4. **Designed recipes and rollout.** The recipe settings, the designed recipes, the catalog
+   script changes, a sample batch for Connie, and the switch-over after her approval.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  R[Recipe + seed] --> B[Builder]
+  B <--> S[Traced solver]
+  B <--> P[Clue proposer]
+  B <--> W[Witness grid]
+  B --> C[Scorer]
+  C -->|pass| U[check-unique.sh, then catalog]
+  C -->|fail with reason| B
+```
+
+| Piece | File | New or changed |
+| --- | --- | --- |
+| Traced solver | `TracedSolver.kt` | New. `Grader` delegates to it. |
+| Clue proposer | `Proposer.kt`, `ClueShapes.kt` | New. The shape code moves out of `Layout.kt`. |
+| Witness grid | `Witness.kt` | New. Extends `Generator.randomSolution`. |
+| Builder | `Builder.kt` | New. |
+| Scorer | `Scorer.kt` | New. |
+| Recipe settings | `Recipes.kt`, `Difficulty.kt` | Changed. |
+| Fog model | `Design.kt`, engine `Puzzle.kt`, `PlayState.kt`, `Progress.kt` | Changed. |
+
+Package: `dev.connie.sudoku.generator`, as now. The engine change is in
+`dev.connie.sudoku.model` and `dev.connie.sudoku.state`.
+
+## Fog model change (phase 1)
+
+### What the app does today
+
+`Fog` holds `lights` (cells visible at the start), `triggers` and `outsideCovered`. In
+`visibleFog` (`PlayState.kt`), the lights start clear. If `triggers` is empty, every cell
+whose value matches the solution, givens included, clears itself and its eight neighbours. If
+`triggers` is non-empty, only triggers reveal anything: each trigger whose `cells` all hold
+their solution digits reveals its `reveal` cells, and nothing else is revealed.
+
+Two consequences matter here:
+
+- **Givens that never clear fog already work.** Because a non-empty trigger list replaces the
+  3×3 clear, the generator can emit the standard trigger for every non-given cell (the cell
+  alone as `cells`, the cell plus its king neighbours as `reveal`) and no trigger for the
+  givens. A given is then visible when something else clears it and never clears anything
+  itself. No app change is needed.
+- **A given that clears fog only once it is itself uncovered cannot be expressed.** A trigger
+  fires as soon as its cells hold the right digits, and a given always does. So a trigger on a
+  given opens its 3×3 at the very start, which gives the player a second break-in and breaks the
+  designed path.
+
+### The change
+
+`FogTrigger` gains an opt-in flag:
+
+```kotlin
+data class FogTrigger(
+    val cells: List<String> = emptyList(),
+    val reveal: List<String> = emptyList(),
+    /** Fire only once every cell in [cells] is correct and already uncovered. */
+    val requiresReveal: Boolean = false,
+)
+```
+
+`visibleFog` changes in one way. Instead of a single pass over the triggers, it repeats until
+nothing new is revealed:
+
+1. Start with the lights revealed.
+2. For each trigger not yet fired, it is ready when every cell in `cells` holds its solution
+   digit and, if `requiresReveal` is set, every cell in `cells` is currently revealed.
+3. Fire every ready trigger by revealing its `reveal` cells, and repeat from step 2 until a pass
+   fires nothing.
+
+A hidden given therefore stays hidden until something uncovers its cell. Then its trigger fires
+and may uncover more, which can in turn make another delayed trigger ready, so one reveal can
+cascade. Because `visibleFog` is computed from the current values on every call, removing a
+digit takes its reveals back, as it does now.
+
+### Existing puzzles stay exactly as they are
+
+- The flag defaults to false and is omitted from serialized JSON (`PuzzleJson` uses
+  `encodeDefaults = false`), so every existing puzzle file and catalog row is byte-identical.
+- Readiness of a trigger without the flag does not depend on what is revealed, so for puzzles
+  with no flagged trigger the repeat loop settles after its first pass and returns the same
+  result as the old code. The no-trigger 3×3 branch is untouched.
+- `Puzzle.contentHash` appends `>reveal` for a trigger only when the flag is set. Hashes, and
+  so saved progress, of existing puzzles do not change.
+- The SudokuPad importers (`readFogTriggers` in `SudokuPadScl.kt` and the f-puzzles reader in
+  `PuzzleImporter.kt`) never set the flag. SudokuPad has no equivalent, so a puzzle that uses
+  delayed triggers exists only in this app's own format and is never produced by an import.
+- A golden test (see Testing) runs old and new `visibleFog` side by side over every fog puzzle
+  in the catalog, with the empty board, the givens only, and several partial and full solution
+  states, and requires identical results.
+
+As part of this phase, a test also confirms that covered cells draw no digits, givens included,
+since delayed givens rely on that.
+
+## Traced solver (phase 2)
+
+`TracedSolver` is today's solve loop with a log. It makes the same deductions as `Grader`
+and never guesses. `Grader.grade` becomes a wrapper that runs it and returns the existing
+`Grade(solved, rounds)`, so grades, round counts and recipe limits are unchanged. A test
+confirms that rounds from the traced solver equal `Grade.rounds` for every current recipe.
+
+### Input
+
+The solver takes a `LoadedPuzzle` (from `puzzle.load()`), the givens, and a fog description,
+not a `Design`. `Design` is specific to generated puzzles, and calibration runs the same solver
+on hand-made catalog puzzles.
+
+For a **generated** puzzle, the solving copy puts each clue in its own constraint spec instead of
+the combined `ThermometerSpec`, `ArrowsSpec`, `KillerSpec`, `KropkiSpec` and `XvSpec` that
+`Design.constraints()` writes. The engine records eliminations by constraint id, and one spec
+holding all the thermometers would not say which thermometer did the work. A test confirms that
+the split and combined forms give identical results. The printed puzzle keeps the combined form.
+
+### Sources
+
+Every elimination the engine records carries a constraint id. The solver maps each id to a
+source:
+
+| Source | Meaning |
+| --- | --- |
+| `House` | Row, column or box logic (hidden singles, naked pairs, digits already placed) |
+| `Global(rule)` | A whole-grid rule such as anti-knight |
+| `Clue(i)` | One drawn clue, by its index in the design |
+
+For a hand-made puzzle a source is one constraint spec, since the spec is the finest grain its
+file records.
+
+### The log
+
+```kotlin
+data class SolveLog(val beats: List<Beat>, val solved: Boolean)
+data class Beat(val index: Int, val rounds: IntRange, val steps: List<Step>)
+data class Step(
+    val round: Int,
+    val kind: StepKind,          // Placement or Elimination
+    val cell: Int,
+    val digits: Int,             // placed digit, or a bit mask of eliminated digits
+    val sources: Set<Source>,
+)
+```
+
+- **Round** is numbered exactly as `Grader` counts rounds today.
+- A **beat** is the unit the flow checks use. For a plain puzzle it is one round. For a fog puzzle
+  it is one reveal pass, which is a run of rounds that ends when nothing more can be placed
+  among the visible cells. Fog passes restart from the known digits, so counting rounds for
+  flow would mistake the restart for a stall.
+- An **elimination** step groups the digits one source removed from one cell in one round. It
+  is attributed to the source whose constraint removed them first, since the engine records
+  only the first remover.
+- A **placement** step has the placed digit and, as its sources, every source that eliminated
+  a candidate from that cell. A naked single exists only because every other digit was
+  eliminated, so each of those eliminations contributed.
+- A step is logged only the first time it appears. A fog pass that re-derives an earlier
+  elimination does not log it again.
+
+### Fog mode
+
+Fog mode mirrors `visibleFog` exactly, including lights, triggers and delayed triggers, by
+calling it, so the log can never disagree with the app. `visibleFog` is `internal` to the engine module today, so phase 1
+makes it public for the generator to call:
+
+- Visibility starts from `Fog.lights`. A digit is **known** to the player only when its cell is
+  visible. A given under fog is unknown until its cell is uncovered. Today's `Grader` treats
+  every given as known from the start. That matches the app for every existing fog puzzle,
+  because each given there clears its own cell at the start. The two differ only for hidden
+  givens, which are new.
+- When a visible cell is placed or a given is uncovered, the values go through `visibleFog`
+  and visibility is recomputed. That is what makes triggers and delayed triggers behave as in
+  the app.
+- Only clues whose cells are all visible are given to the solver. This is the hard rule:
+  a clue counts only once every one of its cells is uncovered.
+- Digits are placed only in visible cells.
+
+### Aha detection
+
+For each placement step, the solver finds the **non-house sources** involved (clues and global
+rules). If there are at least two, it runs the **pairwise necessity test**. From the candidate
+state snapshot taken at the start of that step's round, it replays the round once with source
+A's constraint removed, and once with source B's removed, for each pair. If the cell is placed
+with both present but not when either one is left out, that step is an **aha step** between A
+and B. The snapshot is 81 candidate masks per round, so keeping them is cheap. Without the test,
+a cell that happens to be reduced by two sources would count as interaction, and in an
+anti-knight puzzle that is nearly every cell.
+
+## Witness grid and wishes (phase 3)
+
+### The witness is not fixed
+
+The builder does not start from one solved grid. It keeps a **witness**, any complete grid that
+satisfies the recipe's whole-grid rules and everything placed so far. The witness is only used
+to read clue values (a cage total, whether a dot is black) and to decide which digits a given
+shows. It can be swapped at any time.
+
+**Why swapping is safe.** The solve log depends only on the placed clues and givens, never on
+the hidden grid. Each deduction follows from them alone. So every grid consistent with them
+makes the same deductions in the same order, and a new witness keeps the whole path so far
+valid. This holds in fog too: a digit the solver has placed is forced by the placed clues, so
+every consistent grid has that digit there, and the same cells are uncovered in the same
+order.
+
+**Why it cannot dead-end.** A clue or given is placed only after a real grid has confirmed
+that the puzzle with it still has a solution. The builder never paints itself into a corner,
+which is the usual trap of building along a path without a final grid in mind.
+
+This also answers the problem that a random grid may not have interesting digits where a
+thermometer would be good. If no proposal from the current witness is interesting, the builder
+can ask for a different grid.
+
+### Wishes
+
+A **wish** is a clue shape the builder wants but the witness cannot supply:
+
+- For a thermometer or an arrow, a wish is a shape with no values: for example an 8-cell
+  thermometer that snakes from box 4 into box 5.
+- A cage, dot or X/V has no meaning without its value, so a wish for one includes the value
+  the builder picks, such as a cage total from the feasible range for its size, or a V between
+  two named cells.
+
+The **grid search** looks for a new witness for a wish:
+
+- It extends `Generator.randomSolution`, the existing depth-first search with random branch
+  order, `Random(seed)`, and the engine's `propagate`. That search already takes a starting
+  `values` array, so placed givens go in as starting digits. For clues, it builds the loaded
+  puzzle from a `Design` that holds the placed clues plus the wished one. `Design.constraints()`
+  already knows how to turn every clue kind into its engine constraint.
+- A small addition to `Design` builds a puzzle from explicit given digits. Today
+  `Design.puzzle` prints digits from `Design.solution`, which the builder does not have yet.
+- Its limit per call is the existing 5,000 nodes per attempt, with up to 5 restarts instead of the
+  random build's 20, so a hopeless wish fails cheaply.
+- If it finds a grid, that grid becomes the witness and the clue is placed. If it does not, the
+  wish is dropped and the builder tries another candidate or wish.
+- Its random choices come from a generator seeded from the recipe seed and the step number, so
+  the search is reproducible.
+
+## Clue proposer (phase 3)
+
+Given the witness, the proposer lists candidate clues of the kinds the recipe allows.
+
+- It reuses the shape code in `Layout.kt`: `findThermos`, `findArrows`, `findCages`,
+  `findDots`, `findXvs`, `validArrow`, the smoothness scores in `Aesthetic.kt`, and the
+  `LineSpace` rules that keep lines from sharing cells or crossing in one 2×2 block. Today those
+  are private to `Layout.kt`. They move to a new file, `ClueShapes.kt`, with internal
+  visibility, and `Layout` calls them from there. The random build's behaviour does not change.
+- The proposer also needs shapes without a witness for wishes. The walk that
+  `findThermos` uses to enumerate paths is split in two: one part enumerates self-avoiding
+  walks within a length and a turn limit (`thermoCells`, `thermoMaxTurns`), and the other
+  keeps those that rise in a given grid. Wishes use the first part alone.
+- Candidates must overlap at least one cell that is not yet determined, or they cannot help.
+  In fog they must lie entirely in currently uncovered cells.
+- The list is capped at 60 candidates per step. If more qualify, the cap is filled by shape
+  smoothness and number of undetermined cells, with seeded ties.
+- **No symmetry.** The random build places clues in symmetric sets. A designed puzzle is built
+  one clue at a time because each clue is there for a reason, so symmetry is not enforced. The
+  non-symmetry parts of `aestheticScore` still apply: smooth lines, spread across the boxes,
+  and a clean grid.
+
+## Builder (phase 3)
+
+`Builder` takes a recipe and a seed and returns a finished design or a failure reason.
+
+### The loop
+
+1. **Setup.** Draw the witness with the grid search using only the whole-grid rules. For fog,
+   draw the starting window (below).
+2. **Break-in.** Choose the first clue with the break-in rule below.
+3. **Run.** Run the traced solver on everything placed so far, until it solves or is stuck.
+4. **Stuck.** Gather candidates from the proposer and wishes. Trial-solve each one: place it,
+   run the traced solver, and measure what it adds. Score each trial and keep the best. If the
+   best is a wish, run the grid search first, and only place the clue if it finds a grid.
+5. **Repeat** from step 3 until the traced solver solves the grid.
+6. **Finish.** Hand the design to the scorer.
+
+Adding a clue only adds eliminations, so earlier deductions remain valid. A clue added for a
+later stage may also fire in an earlier round of the final solve. The log of the finished puzzle,
+not the build order, is what the scorer reads.
+
+### Scoring a candidate
+
+Each trial is scored by the sum of these terms. The weights are starting defaults and are
+calibrated (see Testing).
+
+| Term | Value | Weight |
+| --- | --- | --- |
+| Progress | Newly placed digits `n`. 1.0 for `n` in 2..8; falls linearly to 0 at `n = 0` and at `n = 16`. | 3 |
+| Freshness | Share of the new placements that fall in boxes not used by the last two beats that placed digits. | 2 |
+| Interaction | 1 if any new placement is an aha step (pairwise necessity test), else 0. | 2 (6 while the aha slot is open) |
+| Reveal (fog only) | Newly uncovered cells divided by 9, capped at 1. | 2 |
+| Shape | The clue's `shapeSmoothness` / 100. | 1 |
+| Length (recipes with `preferLongThermos`) | Thermometer length divided by 9. | 1 |
+
+A trial with `n = 0` is discarded. Ties are broken by a draw from `Random(seed * 31 + step)`.
+
+### Steering rules
+
+- **Break-in.** The first clue must produce at least one placement in the first two beats, from
+  placed digits alone, with all new placements in one box or along that one clue. It may place
+  at most 6 digits. A single clear start beats several weak ones, so a first-clue candidate is
+  discarded when the trial puts placements in more than one place. A thermometer long enough that
+  its length forces its bulb and tip is the model case.
+- **Progress sweet spot.** Unlocking about 2 to 8 digits per added clue is best. Nothing is
+  useless and a flood is a flood of singles. This range is a field of the difficulty profile.
+- **Travel.** The builder keeps a loose plan of which boxes to visit. The freshness term
+  favours progress away from where the last two beats landed. A candidate that would extend a
+  run of beats confined to one box past its limit (below) is discarded.
+- **Interaction and the aha slot.** One aha step is reserved in the middle third of the solve,
+  counted as the share of non-given cells placed (from 33% to 66%). If no aha step has occurred
+  by the start of that window, the interaction term's weight rises from 2 to 6 for candidates
+  and wishes until one occurs, so that one is created.
+- **Fog.** The hard rule is the solver's: a clue counts only once all its cells are uncovered.
+  The reveal term rewards a clue whose unlocked digits clear fog over room for the next clue.
+  That keeps each reveal pointing somewhere.
+- **Givens are the last resort.** A given is considered only when no clue or wish produces
+  `n >= 2`. Candidates are the visible undetermined cells, each trial scored for the digit
+  from the witness. Plain puzzles use plain givens. Fog puzzles try kinds in the order given
+  below. The scorer counts givens and, between two otherwise equal puzzles, fewer givens win.
+- **Deterministic.** Ties are broken by seed, and all random choices come from
+  `Random` objects derived from the recipe seed and the step number. The same recipe and seed
+  give the same puzzle.
+
+## Fog puzzles (phases 1, 3 and 4)
+
+### Starting window
+
+A designed fog puzzle starts with one box uncovered through `Fog.lights` (nine cells), even if
+it has no givens. This is the baseline break-in, because hand-set fog puzzles often start that
+way. The seed picks the window: the top-left box with probability 50%, and each of the other
+three corner boxes and the center box with probability 12.5%. The recipe can pin the choice
+with `startWindow`.
+
+The first clue must lie completely inside the window and give a deduction right away, with no
+givens. A given or two in the fog is only the fallback start, used when no clue inside the
+window produces a placement.
+
+### Givens
+
+Given kinds are used in this order of preference, and the builder tries each kind before the
+next:
+
+1. **None.** The best result and the goal.
+2. **Delayed given.** Clears fog only once its own cell has been uncovered
+   (`requiresReveal = true`).
+3. **Never-clearing given.** No trigger at all.
+4. **Normal fog-clearing given.** Last resort.
+
+A delayed or never-clearing given sits in a cell that is visible when the builder needs it but
+that the player reaches later in the solve. It adds its digit then, and a delayed one opens
+fog around itself when it arrives. A normal given on a covered cell would clear its 3×3 at the
+start and hand the player a second break-in, which is what the delayed kind exists to avoid.
+
+### What gets emitted
+
+For a designed fog puzzle `Design` writes a `Fog` with:
+
+- `lights`: the window.
+- `triggers`: for every non-given cell, a trigger with that cell alone as `cells` and its
+  king neighbours plus itself as `reveal`. For each delayed given, the same trigger with
+  `requiresReveal = true`. For a never-clearing given, no trigger. A normal given gets the
+  standard trigger without the flag.
+
+The `fog: Boolean` on `Design` becomes a `FogPlan` holding the window, the delayed givens and
+the never-clearing givens. A fog puzzle with no givens is allowed in designed mode, since the
+window is the start. The check in `Generator.generate` that rejects fog puzzles with no givens
+(`recipe.fog && givens.isEmpty()`) applies only to the random build.
+
+The rules text gains a sentence for each feature the puzzle uses: that the window starts
+uncovered, that given digits do not clear fog, or that a given clears fog only once it has been
+uncovered.
+
+## Scorer (phase 2)
+
+The scorer reads the finished puzzle's log and returns pass or fail with a reason. It runs as
+the final gate and also prunes.
+
+### Checks
+
+| # | Check | Passes when | Easy default |
+| --- | --- | --- | --- |
+| 1 | Solves without guessing | The traced solver fills the grid with the stored solution. The catalog's `check-unique.sh` still runs afterward. | |
+| 2 | Every clue and given is used | See Pruning. | |
+| 3 | Clear break-in | The first beat that places a digit is within the first 2 beats, places 1 to 6 digits, and they sit in one box or along one clue. In fog they also sit in the starting window. | 2 beats, 6 digits |
+| 4 | Steady flow | No two consecutive beats place nothing. No beat places more than 20 digits (25% of the grid) unless it starts when 49 or more cells (60%) are already filled, which is the final cleanup. | 20 digits, 60% |
+| 5 | No box hogs | No run of more than 3 consecutive beats that place only in one box. No box takes more than one third of the placements in the first half of the solve. | 3 beats, 33% |
+| 6 | An aha step | At least one aha step. | 1 |
+| 7 | Difficulty band | The round count is inside the recipe's band. | Plain 4..8; fog 6..24 |
+
+Notes:
+
+- "Steady flow" is measured in placements. The grader stops the moment a round changes
+  nothing, so a finished solve never has a round with zero progress of any kind. What a stall
+  means here is a beat that places no digit.
+- A beat with no placement can exist in a plain puzzle (a round that only narrows candidates).
+  A fog pass always places something, or the solve would have ended. So check 4 is a real
+  constraint on plain puzzles, and for fog it limits the flood.
+- Check 5 deliberately does not ask every box to see action early.
+
+### Pruning
+
+The scorer removes anything unused, then solves again to confirm the result:
+
+1. Any clue that appears as a source in no logged step is dropped first.
+2. For each clue and each given still present, one at a time, remove it and re-solve with the
+   traced solver. If the puzzle is still solved within the band's maximum round count, the item was decoration, and it
+   is removed for good. Items are tried in order of fewest logged steps first, ties broken by
+   index, so pruning is deterministic.
+3. After each removal the log and its checks are recomputed.
+
+If pruning takes the puzzle below the recipe's minimum count for a clue kind, or removes the
+last aha step, the candidate fails with that reason.
+
+### Output
+
+For each finished puzzle the generator writes the scores and a short log (beats, placements
+per beat, sources, and the aha steps) to `<id>.design.json`. The file sits next to the puzzle
+in the staging folder, outside `puzzles/`, so `promote.py` does not copy it into the catalog
+and the app's file format does not change. It exists for tuning. When a puzzle feels off to
+play, the log shows why.
+
+## Recipe settings (profile in phase 2, recipe fields in phase 4)
+
+`Recipe` gains three fields:
+
+```kotlin
+val build: Build = Build.Random                  // Random or Designed
+val difficulty: Difficulty = Difficulty.Easy
+val startWindow: StartWindow? = null             // fog only; null means seeded choice
+```
+
+`Difficulty` is an enum with one entry, `Easy`. Each entry maps to a **profile** in
+`Difficulty.kt` that holds every tunable the builder and scorer use: the round band, the
+progress range (2..8), the break-in limits (2 beats, 6 digits), the flood cap and cleanup
+threshold (20 digits, 60%), the box limits (3 beats, one third), and the candidate weights.
+Adding a level later means adding a profile.
+
+In designed mode the clue ranges already on `Recipe` (`thermos`, `arrows`, `cages`,
+`dots`, `xv`) mean "at least the first, at most the last" in the finished puzzle. The
+builder stops adding a kind at the maximum, and the scorer requires the minimum. `maxRounds`,
+`maxGivens` and `minGivens` are ignored by the designed build, since the profile and the
+scorer take over those jobs. The random build ignores the new fields, so existing recipes are
+unchanged.
+
+Rules for `Recipes.all`:
+
+- Designed recipes are listed in `--list`, marked as designed, and can be named with
+  `--recipe`.
+- When `--recipe` is not given, the default rotation covers only random recipes until
+  Connie approves the designed ones, so the default does not change.
+- `GeneratorInfo.recipe` names the designed recipe, so the catalog records which build a
+  puzzle came from. `GeneratorInfo` keeps its current fields.
+
+First designed recipes:
+
+| Recipe | Rules | Clues |
+| --- | --- | --- |
+| `designed-knight-long-thermo` | Anti-knight, long thermometers (6–9 cells, up to 4 bends) | 4..7 thermometers |
+| `designed-fog-thermo` | Fog of war with thermometers, starting window | 4..10 thermometers |
+
+More follow in the same way, because the builder is general. The designed fog recipes use
+`fog = true` plus the window.
+
+## Budgets and failure
+
+Each seed has a budget:
+
+| Budget | Default |
+| --- | --- |
+| Wishes | 40 |
+| Grid searches | 150 |
+| Trial solves per step | 60 candidates and 6 wishes |
+| Wall time (backstop) | 120 seconds |
+
+The counted budgets normally end a seed, so results do not depend on machine speed. The wall
+clock is a backstop only. If it trips, the seed is skipped and logged as a timeout.
+
+When a seed exhausts a budget, or the builder or scorer cannot produce a passing puzzle, the
+generator moves to the next seed and logs the reason (budget spent, no break-in candidate, check
+that failed). `--attempts` keeps its meaning and default of 40 seeds per puzzle. The exit code
+is unchanged: 0 when every requested puzzle was made, 4 when a recipe ran out of seeds, and 1
+for bad options.
+
+If larger budgets are ever needed, the generator can run on Connie's homelab. Her sysadmin
+agent deploys it there. That is an option and not a requirement of this design.
+
+## Catalog and publishing
+
+Designed puzzles go through the same gate as every generated puzzle:
+
+- They keep `source: "generated"` and the same author and rating. A generated puzzle is
+  never labelled hand-made.
+- Each must pass `check-unique.sh` before promotion. The traced solver finishing is not a
+  substitute.
+- `promote.py` and `publish.sh` are reused as they are, and `publish.sh` never runs with
+  `--delete`.
+- `add-generated.sh` is specific to `knight-long-thermo` (it filters on at least four
+  thermometers and at least six givens). It gains a `--recipe` option, with the current
+  recipe as its default. The given-count filter applies only to `knight-long-thermo`, because
+  designed puzzles aim for few or no givens.
+
+## Testing
+
+Tests are in `generator/src/test` and `engine/src/test`.
+
+**Engine (phase 1)**
+
+- Delayed trigger fires only when its cells are correct and uncovered.
+- A cascade: one reveal fires a delayed trigger whose reveal fires the next.
+- Removing a digit retracts its reveals, delayed ones included.
+- Golden test: old and new `visibleFog` agree on every fog puzzle in the catalog (lights-only
+  and trigger-based) over the empty board, givens only, partial states and the full solution.
+- JSON round trip omits the flag when false; `contentHash` for existing puzzles is unchanged.
+
+**Traced solver and scorer (phase 2)**
+
+- Rounds from the traced solver equal `Grade.rounds` for every current recipe, plain and fog.
+- Split and combined clue specs give identical results.
+- Source attribution on small hand-built puzzles with known answers.
+- Each scorer check, with a passing and a failing puzzle: break-in too wide or too late, a
+  two-beat stall, a 25-digit flood, a four-beat run in one box, no aha step, rounds outside the
+  band.
+- The aha test on a puzzle where two sources are both needed and on one where one source would
+  have been enough.
+- Pruning removes a decorative clue and a decorative given and keeps the rest.
+- Fog: the traced solver agrees with `visibleFog` for lights, triggers and delayed givens.
+
+**Builder and witness (phase 3)**
+
+- A grid found for a wish satisfies every placed clue, given and the wished shape.
+- Swapping the witness leaves the solve log of the placed clues unchanged.
+- The same recipe and seed give the same puzzle, and different seeds give different ones.
+- Budget exhaustion returns a reason and the next seed is used.
+- Every finished designed puzzle is unique under the engine's `Solver`, has givens that match
+  the solution, and has its first clue in the fog window for fog recipes.
+
+**Recipes (phase 4)**
+
+- `everyRecipeMakesAUniqueEasyPuzzle` also covers the designed recipes.
+- Default rotation excludes designed recipes.
+
+### Calibration
+
+The scorer's thresholds are tuned before any generated puzzle is judged. The calibration run
+scores the hand-made puzzles in `/workspace/sudoku-catalog/site/index.json` (those with no
+`source` of `generated`). The catalog has 303. The run uses the 108 rated easy or very easy
+(difficulty 1 or 2), of which 106 are 9×9 and 4 have fog. Puzzles with no stored solution get
+one from the engine's `Solver`. Puzzles the traced solver cannot finish, because they need
+techniques it does not have, are reported and left out. The report lists how many pass each
+check.
+
+The expectation is that good hand-made puzzles mostly pass. Each check that fails for a large
+share of them is examined puzzle by puzzle, and the threshold is moved only when the puzzles
+are actually fine. A threshold stays when the failures are real flaws. The tuned values replace
+the starting defaults in this document, in the profile, and in the tests. The weights in the
+builder score are tuned the same way, by running generated puzzles through the scorer and
+adjusting until most seeds pass.
+
+## Rollout
+
+1. Land phases 1 to 3. Nothing generated changes.
+2. Land the designed recipes (phase 4) and generate a small sample batch, for example 3 of
+   `designed-knight-long-thermo` and 3 of `designed-fog-thermo`, into a staging folder. Each
+   passes `check-unique.sh`. Send Connie their titles to play. They are not added to the live
+   catalog until she says so.
+3. After she approves the designed recipes, the daily routine switches to them. Generated fog
+   puzzles return to the routine only after she approves the designed fog recipes. Until then fog
+   stays out.
+4. She reviews the non-thermo designed types later, as with the random build.

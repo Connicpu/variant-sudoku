@@ -20,6 +20,8 @@ data class ScoreReport(
     val totalLateness: Double,
     /** Score bonus for aha steps (see [DifficultyProfile.ahaBonus]). */
     val ahaBonus: Double = 0.0,
+    /** Total technique cost the solve used (see [DifficultyProfile.techniqueCost]). */
+    val budgetUsed: Double = 0.0,
 ) {
     val passed: Boolean get() = checks.all { it.passed }
 }
@@ -31,11 +33,11 @@ data class PruneResult(val puzzle: Puzzle, val removed: List<String>)
  * with a solution, generated or hand-made.
  */
 object Scorer {
-    val NAMES = listOf("solved", "used", "break-in", "flow", "hogging", "aha", "band", "given lateness")
+    val NAMES = listOf("solved", "used", "break-in", "flow", "hogging", "aha", "band", "given lateness", "budget")
     private val ADDRESS = Regex("r\\d+c\\d+")
 
     fun score(loaded: LoadedPuzzle, profile: DifficultyProfile = Difficulty.Easy, deadline: Long = Long.MAX_VALUE): ScoreReport {
-        val full = TracedSolver.Options(deadline = deadline, houseTechniques = profile.houseTechniques, clueTechniques = profile.clueTechniques)
+        val full = profile.solverOptions(deadline)
         val quick = full.copy(aha = false)
         val puzzle = loaded.puzzle
         val grid = loaded.grid
@@ -44,7 +46,7 @@ object Scorer {
         val log = TracedSolver.solveParts(puzzle, parts, givens, full)
         if (!log.solved) {
             val stuck = CheckResult(1, NAMES[0], false, reason = "not solved", detail = "stuck after ${log.beats.size} beats")
-            return ScoreReport(log, listOf(stuck) + (2..8).map { CheckResult(it, NAMES[it - 1], false, evaluated = false) }, emptyList(), emptyList(), 0.0)
+            return ScoreReport(log, listOf(stuck) + (2..NAMES.size).map { CheckResult(it, NAMES[it - 1], false, evaluated = false) }, emptyList(), emptyList(), 0.0)
         }
         val limit = maxOf(profile.band(log.fog).last, log.rounds)
         fun decorative(other: SolveLog) = other.solved && other.rounds <= limit
@@ -77,14 +79,29 @@ object Scorer {
             if (unused.isEmpty()) CheckResult(2, NAMES[1], true)
             else CheckResult(2, NAMES[1], false, reason = if (unused.any { ADDRESS.matches(it) }) "used: unused given" else "used: unused clue", detail = unused.joinToString(", ")),
         ) + evaluate(log, grid, clueCells, uses, profile)
-        return ScoreReport(log, checks, uses, unused, uses.sumOf { it.lateness ?: 0.0 }, minOf(log.aha.size, profile.ahaBonusCap) * profile.ahaBonus)
+        val used = budgetUsed(log, profile)
+        val budget = if (used <= profile.budget) CheckResult(9, NAMES[8], true, detail = "%.1f of %.1f".format(used, profile.budget))
+        else CheckResult(9, NAMES[8], false, reason = "budget: over", detail = "%.1f of %.1f".format(used, profile.budget))
+        return ScoreReport(log, checks + budget, uses, unused, uses.sumOf { it.lateness ?: 0.0 }, minOf(log.aha.size, profile.ahaBonusCap) * profile.ahaBonus, used)
+    }
+
+    /**
+     * Technique cost of a solve. One use is one technique applied by one source in one round
+     * (a pointing that clears three cells is one use); each refuted guess is its own use.
+     */
+    fun budgetUsed(log: SolveLog, profile: DifficultyProfile): Double {
+        val steps = log.beats.flatMap { it.steps }.filter { it.kind == StepKind.Elimination }
+        val contradiction = setOf(Technique.ONE_STEP_CONTRADICTION, Technique.TWO_STEP_CONTRADICTION)
+        val single = steps.filter { it.technique in contradiction }.sumOf { profile.techniqueCost[it.technique] ?: 0.0 }
+        val grouped = steps.filter { it.technique !in contradiction }.map { Triple(it.round, it.technique, it.sources) }.distinct().sumOf { profile.techniqueCost[it.second] ?: 0.0 }
+        return single + grouped
     }
 
     /** A report for a puzzle the solver does not finish: check 1 fails, 2-8 are not evaluated. */
     fun unsolved(log: SolveLog, detail: String): ScoreReport =
-        ScoreReport(log, listOf(CheckResult(1, NAMES[0], false, reason = "not solved", detail = detail)) + (2..8).map { CheckResult(it, NAMES[it - 1], false, evaluated = false) }, emptyList(), emptyList(), 0.0)
+        ScoreReport(log, listOf(CheckResult(1, NAMES[0], false, reason = "not solved", detail = detail)) + (2..NAMES.size).map { CheckResult(it, NAMES[it - 1], false, evaluated = false) }, emptyList(), emptyList(), 0.0)
 
-    /** Checks 3 to 8, which read only the log. */
+    /** Checks 3 to 8, which read only the log (check 9, the budget, is added by [score]). */
     fun evaluate(log: SolveLog, grid: Grid, clueCells: List<Set<Int>>, givens: List<GivenUse>, profile: DifficultyProfile): List<CheckResult> {
         val n = grid.cellCount
         val boxOf = { cell: Int -> grid.regionKey(cell) }
@@ -171,7 +188,7 @@ object Scorer {
      * the band. Returns the puzzle with split constraints and the removed item ids.
      */
     fun prune(puzzle: Puzzle, profile: DifficultyProfile = Difficulty.Easy): PruneResult {
-        val NO_AHA = TracedSolver.Options(aha = false, houseTechniques = profile.houseTechniques, clueTechniques = profile.clueTechniques)
+        val NO_AHA = profile.solverOptions().copy(aha = false)
         val grid = puzzle.load().grid
         var parts = SpecSplitter.split(puzzle.constraints)
         val givens = IntArray(grid.cellCount) { EMPTY }

@@ -69,7 +69,7 @@ object StallProbe {
         for (cell in order) for (d in grid.codec.digitsIn(stall.candidates[cell])) {
             if (++trials > maxTrials) return best
             val start = stall.values.toIntArray().also { it[cell] = d }
-            val log = TracedSolver.solveParts(bare, parts, start, options.copy(aha = false))
+            val log = TracedSolver.solveParts(bare, parts, start, options.copy(aha = false, contradictionDepth = 0))
             if (!log.solved && log.stall == null && (best == null || log.rounds < best.rounds)) best = Trial(cell, d, log.rounds)
             if (best != null && best.rounds <= 1) return best
         }

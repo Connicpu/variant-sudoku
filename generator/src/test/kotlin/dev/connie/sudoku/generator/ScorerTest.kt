@@ -24,10 +24,12 @@ class ScorerTest {
     private fun check(number: Int, l: SolveLog, givens: List<GivenUse> = emptyList()) = Scorer.evaluate(l, grid, emptyList(), givens, profile).single { it.number == number }
 
     @Test
-    fun breakInIsThreeToSixDigitsEarlyInAtMostTwoBoxes() {
+    fun breakInIsOneToSixDigitsEarlyInAtMostTwoBoxes() {
         assertTrue(check(3, log(listOf(0, 1, 2), listOf(40), listOf(80), listOf(30))).passed)
         assertTrue(check(3, log(listOf(0, 1, 4), listOf(40), listOf(80), listOf(30))).passed)
-        assertEquals("break-in: too few digits", check(3, log(listOf(0, 1), listOf(40), listOf(80), listOf(30))).reason)
+        assertTrue(check(3, log(listOf(0), listOf(40, 41), listOf(80), listOf(30))).passed, "one digit is enough at Easy")
+        val strict = Scorer.evaluate(log(listOf(0, 1), listOf(40), listOf(80), listOf(30)), grid, emptyList(), emptyList(), profile.copy(breakInMin = 3)).single { it.number == 3 }
+        assertEquals("break-in: too few digits", strict.reason)
         assertEquals("break-in: late", check(3, log(emptyList(), emptyList(), listOf(0, 1, 2), listOf(3))).reason)
         assertEquals("break-in: spread out", check(3, log(listOf(0, 40, 80), listOf(41), listOf(30), listOf(31))).reason)
         assertEquals("break-in: too many digits", check(3, log((0..6).map { it * 9 }, listOf(40), listOf(41), listOf(42))).reason)
@@ -80,7 +82,7 @@ class ScorerTest {
     fun scoringAGeneratedPuzzleGivesEightChecksAndADesignRecord() {
         val generated = Generator(Recipes.all.first(), 100).generate("score-test", "Score test")!!
         val report = Scorer.score(generated.puzzle.load())
-        assertEquals((1..8).toList(), report.checks.map { it.number })
+        assertEquals((1..9).toList(), report.checks.map { it.number })
         assertTrue(report.checks.first().passed)
         assertEquals(generated.puzzle.givens.size, report.givens.size)
         val text = DesignReport.write("score-test", generated.puzzle.load().grid, report)

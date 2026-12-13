@@ -29,6 +29,7 @@ object TracedSolver {
     const val ROUND_CAP = Grader.ROUND_CAP
     private const val AHA_SOURCE_CAP = 8
     private const val ELIMINATION_AHA_CAP = 6
+    const val TWO_STEP_MAX_CANDIDATES = 3
 
     enum class Mode { GraderCompatible, Full }
 
@@ -40,6 +41,8 @@ object TracedSolver {
         val mode: Mode = Mode.Full,
         val houseTechniques: Set<String> = Technique.EASY_HOUSE,
         val clueTechniques: Set<String> = Technique.EASY_CLUE,
+        /** Contradiction depth in full mode: 0 off, 1 one-step, 2 also two-step. */
+        val contradictionDepth: Int = 0,
     )
 
     class OutOfTime : RuntimeException("solver time budget used up")
@@ -58,7 +61,7 @@ object TracedSolver {
     }
 
     private class Runner(val source: Source, val technique: String, val run: (SolveState) -> Unit)
-    private class Pending(val round: Int, val cell: Int, val digit: Int, val snapshot: Snapshot)
+    private class Pending(val round: Int, val cell: Int, val digit: Int, val snapshot: Snapshot, val afterContradiction: Boolean = false)
     private class Snapshot(val values: IntArray, val candidates: LongArray, val runners: List<Runner>)
     private class PassResult(val state: SolveState?, val rounds: Int, val pending: Map<Int, Pending>)
     private class Pass(val loaded: LoadedPuzzle, val runners: List<Runner>)
@@ -234,7 +237,8 @@ object TracedSolver {
         fun commit(p: Pending, beat: Int) {
             val sources = cellSources[p.cell].toSet()
             beatSteps += Step(p.round, StepKind.Placement, p.cell, listOf(p.digit), sources, Technique.NAKED_SINGLE, cellTechniques[p.cell].toSet())
-            if (!options.aha) return
+            // A round that refuted a guess cannot be replayed by the necessity test, so it has no aha.
+            if (!options.aha || p.afterContradiction) return
             val candidates = sources.filter { it != Source.House }
             if (candidates.size < 2 || candidates.size > AHA_SOURCE_CAP) return
             val necessary = candidates.filter { !placedWithout(p.snapshot, p.cell, it) }
@@ -265,6 +269,123 @@ object TracedSolver {
         }
 
         var lastState: SolveState? = null
+
+        val depthLimit = if (full) options.contradictionDepth else 0
+        val seesRunner: ((SolveState) -> Unit)? = houseLogic?.let { h -> if (Technique.SEES in options.houseTechniques) h.runner(Technique.SEES) else null }
+
+        /** Plain sees after a tentative placement: the houses, then each whole-grid rule. Returns the rule that breaks, if any. */
+        fun seesAfter(s: SolveState, globals: List<Runner>): Source? {
+            if (seesRunner != null) for (c in 0 until n) {
+                val v = s.values[c]
+                if (v == EMPTY) continue
+                for (q in peers[c]) if (q != c && s.allows(q, v)) s.remove(q, v)
+            }
+            if (s.contradiction()) return Source.House
+            for (g in globals) {
+                g.run(s)
+                if (s.contradiction()) return g.source
+            }
+            return null
+        }
+
+        /** True when a full house has lost every place for a digit it needs ([required] holds each house's digits). */
+        fun houseBroken(s: SolveState, required: LongArray): Boolean {
+            for ((h, house) in houseLists.withIndex()) {
+                val need = required[h]
+                if (java.lang.Long.bitCount(need) != house.second.size) continue
+                var have = 0L
+                for (c in house.second) have = have or (if (s.values[c] != EMPTY) grid.codec.bit(s.values[c]) else s.candidates[c])
+                if (have and need != need) return true
+            }
+            return false
+        }
+
+        /** Cells each clue source covers; a source not listed (a whole-grid rule, a derived cage) may act anywhere. */
+        val sourceCells: Map<Source, IntArray> = parts.indices.filter { parts[it].source is Source.Clue }
+            .groupBy({ parts[it].source }, { partCells[it] }).mapValues { (_, l) -> l.flatten().distinct().toIntArray() }
+
+        /** Cells where [s] differs from [base]. */
+        fun changedFrom(s: SolveState, base: SolveState) = BooleanArray(n) { s.candidates[it] != base.candidates[it] || s.values[it] != base.values[it] }
+
+        /** True when [r] can act on [s]: [base] is a fixpoint, so a clue whose cells did not change finds nothing new. */
+        fun canAct(r: Runner, changed: BooleanArray): Boolean = sourceCells[r.source]?.any { changed[it] } ?: true
+
+        /** The first single clue that finds no fill in [s], each judged on its own copy. */
+        fun clueBreaks(s: SolveState, clues: List<Runner>, changed: BooleanArray): Source? {
+            for (r in clues) {
+                if (!canAct(r, changed)) continue
+                val t = SolveState(grid, s.values.copyOf(), s.candidates.copyOf())
+                r.run(t)
+                if (t.contradiction()) return r.source
+            }
+            return null
+        }
+
+        /**
+         * Tries [digit] in [cell]. Depth 1: sees, then one clue alone, a house or a cell breaks.
+         * Depth 2: one round of the other techniques and its singles may come first. Returns the
+         * source that breaks, or null when the guess survives.
+         */
+        fun refute(pass: Pass, base: SolveState, required: LongArray, globals: List<Runner>, clues: List<Runner>, cell: Int, digit: Int, depth: Int): Source? {
+            val s = SolveState(grid, base.values.copyOf(), base.candidates.copyOf())
+            s.values[cell] = digit
+            s.candidates[cell] = grid.codec.bit(digit)
+            seesAfter(s, globals)?.let { return it }
+            if (houseBroken(s, required)) return Source.House
+            if (depth >= 2) {
+                var changed = changedFrom(s, base)
+                for (r in pass.runners) {
+                    if (!canAct(r, changed)) continue
+                    val before = s.candidates.copyOf()
+                    r.run(s)
+                    if (s.contradiction()) return r.source
+                    if (!before.contentEquals(s.candidates)) changed = changedFrom(s, base)
+                }
+                for (i in 0 until n) {
+                    if (s.values[i] != EMPTY) continue
+                    val m = s.candidates[i]
+                    if (m != 0L && (m and (m - 1)) == 0L) s.values[i] = grid.codec.digitAt(m.countTrailingZeroBits())
+                }
+                seesAfter(s, globals)?.let { return it }
+                if (houseBroken(s, required)) return Source.House
+            }
+            return clueBreaks(s, clues, changedFrom(s, base))
+        }
+
+        /**
+         * Runs only in a round where nothing else made progress: removes every candidate whose
+         * placement is refuted at the shallowest depth that refutes any. Returns true when it removed one.
+         */
+        fun contradictions(pass: Pass, state: SolveState, round: Int): Boolean {
+            val globals = pass.runners.filter { it.source is Source.Global }
+            val clues = pass.runners.filter { r -> r.source is Source.Clue && r.technique != Technique.INNIES && r.technique != Technique.CLUE_POINTING }
+            val required = LongArray(houseLists.size) { h -> houseLists[h].second.fold(0L) { acc, c -> acc or (if (state.values[c] != EMPTY) grid.codec.bit(state.values[c]) else state.candidates[c]) } }
+            val base = SolveState(grid, state.values.copyOf(), state.candidates.copyOf())
+            for (depth in 1..depthLimit) {
+                val found = mutableListOf<Triple<Int, Int, Source>>()
+                for (cell in 0 until n) {
+                    if (base.values[cell] != EMPTY) continue
+                    // Two-step guesses are tried where a person would try one: cells with at most three candidates.
+                    if (depth >= 2 && java.lang.Long.bitCount(base.candidates[cell]) > TWO_STEP_MAX_CANDIDATES) continue
+                    for (d in grid.codec.digitsIn(base.candidates[cell])) {
+                        if (System.nanoTime() > options.deadline) throw OutOfTime()
+                        refute(pass, base, required, globals, clues, cell, d, depth)?.let { found += Triple(cell, d, it) }
+                    }
+                }
+                if (found.isEmpty()) continue
+                val technique = Technique.contradiction(depth)
+                for ((cell, d, source) in found) {
+                    state.remove(cell, d)
+                    state.changed = true
+                    if (!logged.add(cell.toLong() * 64 + grid.codec.bit(d).countTrailingZeroBits())) continue
+                    cellSources[cell] += source
+                    cellTechniques[cell] += technique
+                    beatSteps += Step(round, StepKind.Elimination, cell, listOf(d), setOf(source), technique, depth = depth)
+                }
+                return true
+            }
+            return false
+        }
 
         /**
          * Pairwise test for an elimination: the candidate sources are the eliminating rule and
@@ -325,6 +446,12 @@ object TracedSolver {
                         return PassResult(null, local, pending)
                     }
                 }
+                // Last in the order: a refuted guess, only when nothing cheaper moved this round.
+                val refuted = depthLimit > 0 && state.candidates.contentEquals(snapshot.candidates) && state.values.any { it == EMPTY } && contradictions(pass, state, round)
+                if (refuted && state.contradiction()) {
+                    endRound(emptyList())
+                    return PassResult(null, local, pending)
+                }
                 val fresh = mutableListOf<Pending>()
                 for (index in state.values.indices) {
                     if (state.values[index] != EMPTY) continue
@@ -332,7 +459,7 @@ object TracedSolver {
                     if (mask == 0L || (mask and (mask - 1)) != 0L) continue
                     state.values[index] = grid.codec.digitAt(mask.countTrailingZeroBits())
                     state.changed = true
-                    val p = Pending(round, index, state.values[index], snapshot)
+                    val p = Pending(round, index, state.values[index], snapshot, refuted)
                     pending[index] = p
                     fresh += p
                 }

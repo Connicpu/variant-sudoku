@@ -14,7 +14,7 @@ import java.io.File
  */
 object Calibration {
     /** Time budget per puzzle; a puzzle that needs longer is reported as not scored. */
-    const val BUDGET_MS = 10_000L
+    const val BUDGET_MS = 20_000L
 
 
     data class Row(val id: String, val title: String, val difficulty: Int?, val size: String, val fog: Boolean, val report: ScoreReport?, val error: String?, val splitMatches: Boolean?, val millis: Long, val probes: List<String> = emptyList())
@@ -36,7 +36,7 @@ object Calibration {
                     // unsolved for the scorer whatever its solution, so no search is needed.
                     val bare = puzzle.copy(fog = null, solution = List(puzzle.rows * puzzle.cols) { 0 })
                     val loadedBare = bare.load()
-                    val logic = TracedSolver.solve(loadedBare, TracedSolver.Options(aha = false, deadline = deadline, houseTechniques = profile.houseTechniques, clueTechniques = profile.clueTechniques))
+                    val logic = TracedSolver.solve(loadedBare, profile.solverOptions(deadline).copy(aha = false))
                     if (logic.board.any { it == EMPTY } || loadedBare.validate(logic.board.toIntArray()).isNotEmpty()) {
                         val report = Scorer.unsolved(logic, "no stored solution; logic stalls even with fog off")
                         val probes = logic.stall?.let { stall -> probes(bare, loadedBare.grid, stall, profile, deadline) } ?: emptyList()
@@ -46,7 +46,7 @@ object Calibration {
                 }
                 val loaded = puzzle.load()
                 val report = Scorer.score(loaded, profile, deadline)
-                val combined = TracedSolver.solve(loaded, TracedSolver.Options(split = false, aha = false, deadline = deadline, houseTechniques = profile.houseTechniques, clueTechniques = profile.clueTechniques))
+                val combined = TracedSolver.solve(loaded, profile.solverOptions(deadline).copy(split = false, aha = false))
                 val matches = combined.solved == report.log.solved && combined.rounds == report.log.rounds && combined.board == report.log.board
                 File(outDir, "design/${entry.id}.design.json").writeText(DesignReport.write(entry.id, loaded.grid, report))
                 val probes = report.log.stall?.let { stall -> probes(puzzle, loaded.grid, stall, profile, deadline) } ?: emptyList()
@@ -75,7 +75,7 @@ object Calibration {
         val rows = (0 until grid.rows).map { grid.row(it) }
         val cols = (0 until grid.cols).map { grid.column(it) }
         val found = StallProbe.probe(grid, rows to cols, grid.boxes ?: grid.regions, stall).toMutableList()
-        val options = TracedSolver.Options(deadline = deadline, houseTechniques = profile.houseTechniques, clueTechniques = profile.clueTechniques)
+        val options = profile.solverOptions(deadline)
         val parts = SpecSplitter.split(puzzle.constraints)
         val trial = runCatching { StallProbe.contradiction(puzzle, parts, stall, options) }.getOrNull()
         if (trial != null) found += StallProbe.CONTRADICTION + " (r" + (trial.cell / grid.cols + 1) + "c" + (trial.cell % grid.cols + 1) + "≠" + trial.digit + ", " + trial.rounds + " rounds)"
@@ -95,7 +95,7 @@ object Calibration {
         put("puzzles", rows.size); put("errors", rows.count { it.error != null }); put("scored", scored.size); put("solved", solved.size)
         put("allChecksPass", scored.count { it.report!!.passed })
         putJsonObject("checks") {
-            for (i in 1..8) putJsonObject(Scorer.NAMES[i - 1]) {
+            for (i in 1..Scorer.NAMES.size) putJsonObject(Scorer.NAMES[i - 1]) {
                 val pool = if (i == 1) scored else solved
                 put("pass", pool.count { r -> r.report!!.checks[i - 1].passed }); put("of", pool.size)
             }
@@ -130,7 +130,7 @@ object Calibration {
             appendLine()
             appendLine("| # | Check | Pass rate |")
             appendLine("|---|---|---|")
-            for (i in 1..8) {
+            for (i in 1..Scorer.NAMES.size) {
                 val pool = if (i == 1) scored else solved
                 appendLine("| $i | ${Scorer.NAMES[i - 1]} | ${rate(pool.count { it.report!!.checks[i - 1].passed }, pool.size)} |")
             }

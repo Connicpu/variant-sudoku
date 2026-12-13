@@ -18,6 +18,11 @@ object Technique {
     const val PARTIAL_ARROW = "partial-arrow"
     const val CLUE_POINTING = "clue-pointing"
     const val INNIES = "innies"
+    const val ONE_STEP_CONTRADICTION = "one-step-contradiction"
+    const val TWO_STEP_CONTRADICTION = "two-step-contradiction"
+
+    /** The technique name a contradiction of [depth] rounds is logged under. */
+    fun contradiction(depth: Int) = if (depth <= 1) ONE_STEP_CONTRADICTION else TWO_STEP_CONTRADICTION
 
     /** House techniques in the order the full solver runs them each round. */
     val HOUSE_ORDER = listOf(SEES, NAKED_PAIR, HIDDEN_SINGLE, HIDDEN_PAIR, POINTING, CLAIMING)

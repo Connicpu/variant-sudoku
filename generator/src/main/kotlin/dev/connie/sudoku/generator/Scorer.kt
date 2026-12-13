@@ -30,12 +30,11 @@ data class PruneResult(val puzzle: Puzzle, val removed: List<String>)
  */
 object Scorer {
     val NAMES = listOf("solved", "used", "break-in", "flow", "hogging", "aha", "band", "given lateness")
-    private val NO_AHA = TracedSolver.Options(aha = false)
     private val ADDRESS = Regex("r\\d+c\\d+")
 
     fun score(loaded: LoadedPuzzle, profile: DifficultyProfile = Difficulty.Easy, deadline: Long = Long.MAX_VALUE): ScoreReport {
-        val full = TracedSolver.Options(deadline = deadline)
-        val quick = TracedSolver.Options(aha = false, deadline = deadline)
+        val full = TracedSolver.Options(deadline = deadline, houseTechniques = profile.houseTechniques)
+        val quick = full.copy(aha = false)
         val puzzle = loaded.puzzle
         val grid = loaded.grid
         val parts = SpecSplitter.split(puzzle.constraints)
@@ -78,6 +77,10 @@ object Scorer {
         ) + evaluate(log, grid, clueCells, uses, profile)
         return ScoreReport(log, checks, uses, unused, uses.sumOf { it.lateness ?: 0.0 })
     }
+
+    /** A report for a puzzle the solver does not finish: check 1 fails, 2-8 are not evaluated. */
+    fun unsolved(log: SolveLog, detail: String): ScoreReport =
+        ScoreReport(log, listOf(CheckResult(1, NAMES[0], false, reason = "not solved", detail = detail)) + (2..8).map { CheckResult(it, NAMES[it - 1], false, evaluated = false) }, emptyList(), emptyList(), 0.0)
 
     /** Checks 3 to 8, which read only the log. */
     fun evaluate(log: SolveLog, grid: Grid, clueCells: List<Set<Int>>, givens: List<GivenUse>, profile: DifficultyProfile): List<CheckResult> {
@@ -165,6 +168,7 @@ object Scorer {
      * the band. Returns the puzzle with split constraints and the removed item ids.
      */
     fun prune(puzzle: Puzzle, profile: DifficultyProfile = Difficulty.Easy): PruneResult {
+        val NO_AHA = TracedSolver.Options(aha = false, houseTechniques = profile.houseTechniques)
         val grid = puzzle.load().grid
         var parts = SpecSplitter.split(puzzle.constraints)
         val givens = IntArray(grid.cellCount) { EMPTY }

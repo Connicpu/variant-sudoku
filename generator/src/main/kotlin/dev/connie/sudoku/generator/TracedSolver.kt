@@ -3,25 +3,40 @@ package dev.connie.sudoku.generator
 import dev.connie.sudoku.engine.LoadedPuzzle
 import dev.connie.sudoku.engine.load
 import dev.connie.sudoku.grid.SolveState
+import dev.connie.sudoku.model.ConstraintSpec
 import dev.connie.sudoku.model.EMPTY
 import dev.connie.sudoku.model.Puzzle
+import dev.connie.sudoku.rules.ConstraintRegistry
 import dev.connie.sudoku.state.visibleFog
 
 /**
- * The grader's logic with a log: the same rounds (every rule's elimination, then naked
- * singles), run per clue item so each step names its sources. Without fog a beat is one
- * round. With fog it mirrors the app through [visibleFog]: givens and placed digits are
- * the board, the solver knows only visible digits, uses only fully visible clue items,
- * places only in visible cells (in cell order, so a placement can uncover
- * the next one within a pass), and a beat is one reveal pass. Lights, triggers and
- * reveal-gated triggers all come from [visibleFog], so hand-made fog puzzles work.
+ * Logic-only solving with a log. Each round runs every rule's elimination, then places
+ * naked singles; rules run per clue item so each step names its sources and technique.
+ * Without fog a beat is one round. With fog it mirrors the app through [visibleFog]:
+ * givens and placed digits are the board, the solver knows only visible digits, places
+ * only in visible cells (in cell order, so a placement can uncover the next one within a
+ * pass), and a beat is one reveal pass.
+ *
+ * Two modes. [Mode.GraderCompatible] is the grader's logic exactly: the engine's house
+ * elimination (placed digits, naked pairs, hidden singles) and only fully visible clue
+ * items. [Mode.Full] runs house logic split by technique (the profile's set: sees, naked
+ * pairs, hidden singles, hidden pairs, pointing, claiming) and, under fog, the visible part
+ * of partly covered clues ([PartialView]).
  */
 object TracedSolver {
     const val ROUND_CAP = Grader.ROUND_CAP
     private const val AHA_SOURCE_CAP = 8
 
+    enum class Mode { GraderCompatible, Full }
+
     /** [deadline] is a System.nanoTime() value; past it the solver throws [OutOfTime]. */
-    data class Options(val split: Boolean = true, val aha: Boolean = true, val deadline: Long = Long.MAX_VALUE)
+    data class Options(
+        val split: Boolean = true,
+        val aha: Boolean = true,
+        val deadline: Long = Long.MAX_VALUE,
+        val mode: Mode = Mode.Full,
+        val houseTechniques: Set<String> = Technique.EASY_HOUSE,
+    )
 
     class OutOfTime : RuntimeException("solver time budget used up")
 
@@ -38,34 +53,71 @@ object TracedSolver {
         return Trace(puzzle, parts, givens, solution, options).run()
     }
 
+    private class Runner(val source: Source, val technique: String, val run: (SolveState) -> Unit)
     private class Pending(val round: Int, val cell: Int, val digit: Int, val snapshot: Snapshot)
-    private class Snapshot(val values: IntArray, val candidates: LongArray, val loaded: LoadedPuzzle, val sources: List<Source>)
+    private class Snapshot(val values: IntArray, val candidates: LongArray, val runners: List<Runner>)
     private class PassResult(val state: SolveState?, val rounds: Int, val pending: Map<Int, Pending>)
+    private class Pass(val loaded: LoadedPuzzle, val runners: List<Runner>)
 
     private class Trace(val puzzle: Puzzle, val parts: List<SplitSpec>, givens: IntArray, val solution: IntArray, val options: Options) {
         val grid = puzzle.load().grid
         val n = grid.cellCount
+        val full = options.mode == Mode.Full
         val board = givens.copyOf()
         val partCells = parts.map { p -> p.cells.map { grid.indexOf(it) } }
         val logged = HashSet<Long>()
         val cellSources = Array(n) { LinkedHashSet<Source>() }
+        val cellTechniques = Array(n) { LinkedHashSet<String>() }
         val beats = mutableListOf<Beat>()
         val aha = mutableListOf<AhaStep>()
         val firstVisible = HashMap<Int, Int>()
         var rounds = 0
         var beatSteps = mutableListOf<Step>()
+        val houseLogic: HouseLogic? = if (!full) null else {
+            val types = parts.filter { it.source == Source.House }.map { ConstraintRegistry.typeName(it.spec) }.toSet()
+            val lines = (if ("rows" in types) (0 until grid.rows).map { grid.row(it) } else emptyList()) +
+                (if ("columns" in types) (0 until grid.cols).map { grid.column(it) } else emptyList())
+            val boxes = (if ("boxes" in types) grid.boxes.orEmpty() else emptyList()) + (if ("regions" in types) grid.regions else emptyList())
+            HouseLogic(grid, lines, boxes)
+        }
 
-        /** Constraint groups for a pass: one per item when split (Kropki/XV marks of one spec always merged), items of one spec merged back when not. */
-        fun groups(subset: List<Int>): List<List<Int>> =
-            subset.fold(mutableListOf<MutableList<Int>>()) { acc, i ->
-                val last = acc.lastOrNull()
-                val merge = !options.split || parts[i].together
-                if (merge && last != null && parts[i].parent >= 0 && parts[last.first()].parent == parts[i].parent) last += i else acc += mutableListOf(i)
-                acc
+        /**
+         * Builds one pass from the usable items. Whole items of one spec merge back when
+         * solving unsplit (and Kropki/XV marks always merge); partial views run on their own.
+         */
+        fun build(uses: List<Pair<Int, PartialView.Use>>): Pass {
+            val specs = mutableListOf<ConstraintSpec>()
+            val sources = mutableListOf<Source>()
+            var lastWhole = -1
+            val arrows = mutableListOf<Runner>()
+            for ((i, use) in uses) {
+                val part = parts[i]
+                if (use.whole) {
+                    val merge = (!options.split || part.together) && part.parent >= 0 && lastWhole >= 0 && parts[lastWhole].parent == part.parent && sources.last() == part.source
+                    if (merge) specs[specs.lastIndex] = SpecSplitter.merge(listOf(specs.last(), part.spec)) else { specs += part.spec; sources += part.source }
+                    lastWhole = i
+                } else {
+                    lastWhole = -1
+                    for (spec in use.specs) { specs += spec; sources += part.source }
+                    for ((bulb, shaft) in use.arrows) arrows += Runner(part.source, Technique.PARTIAL_ARROW, PartialArrow(grid, bulb, shaft)::eliminate)
+                }
             }
-
-        fun load(groups: List<List<Int>>): LoadedPuzzle =
-            puzzle.copy(constraints = groups.map { g -> SpecSplitter.merge(g.map { parts[it].spec }) }, givens = emptyMap(), entered = emptyMap(), fog = null, solution = null).load()
+            val loaded = puzzle.copy(constraints = specs, givens = emptyMap(), entered = emptyMap(), fog = null, solution = null).load()
+            val runners = mutableListOf<Runner>()
+            var housesAdded = false
+            for ((k, c) in loaded.constraints.withIndex()) {
+                if (sources[k] == Source.House) {
+                    if (!full) { runners += Runner(Source.House, Technique.HOUSE, c::eliminate); continue }
+                    if (!housesAdded) {
+                        for (t in Technique.HOUSE_ORDER) if (t in options.houseTechniques) runners += Runner(Source.House, t, houseLogic!!.runner(t))
+                        housesAdded = true
+                    }
+                    continue
+                }
+                runners += Runner(sources[k], c.type, c::eliminate)
+            }
+            return Pass(loaded, runners + arrows)
+        }
 
         fun run(): SolveLog = if (puzzle.fog == null) plain() else fog()
 
@@ -73,8 +125,7 @@ object TracedSolver {
 
         fun plain(): SolveLog {
             for (i in 0 until n) firstVisible[i] = 1
-            val all = groups(parts.indices.toList())
-            val result = pass(load(all), all.map { parts[it.first()].source }, board, stopWhenStuck = false, perRoundBeats = true)
+            val result = pass(build(parts.indices.map { it to PartialView.Use(whole = true) }), board, stopWhenStuck = false, perRoundBeats = true)
             rounds = result.rounds
             val state = result.state
             val solved = state != null && state.values.contentEquals(solution)
@@ -84,16 +135,25 @@ object TracedSolver {
 
         fun fog(): SolveLog {
             var beat = 0
+            val outsideCovered = puzzle.fog?.outsideCovered.orEmpty().isNotEmpty()
             while (board.any { it == EMPTY }) {
                 beat++
                 val visible = visibleFog(puzzle, grid, board.toList())
                 val visibleSet = (0 until n).filter { visible[it] }.toSet()
                 for (cell in visibleSet) firstVisible.putIfAbsent(cell, beat)
                 val known = IntArray(n) { if (visible[it]) board[it] else EMPTY }
-                val subset = groups(parts.indices.filter { i -> partCells[i].all { visible[it] } })
+                val seen = { address: String -> visible[grid.indexOf(address)] }
+                val uses = parts.indices.mapNotNull { i ->
+                    val use = when {
+                        partCells[i].all { visible[it] } -> PartialView.Use(whole = true)
+                        full -> PartialView.use(parts[i], grid, seen, outsideCovered)
+                        else -> null
+                    }
+                    if (use == null || use.empty) null else i to use
+                }
                 val start = rounds
                 beatSteps = mutableListOf()
-                val result = pass(load(subset), subset.map { parts[it.first()].source }, known, stopWhenStuck = true, perRoundBeats = false)
+                val result = pass(build(uses), known, stopWhenStuck = true, perRoundBeats = false)
                 rounds += result.rounds
                 val state = result.state
                 if (state == null || rounds > ROUND_CAP) {
@@ -128,7 +188,7 @@ object TracedSolver {
 
         fun commit(p: Pending, beat: Int) {
             val sources = cellSources[p.cell].toSet()
-            beatSteps += Step(p.round, StepKind.Placement, p.cell, listOf(p.digit), sources)
+            beatSteps += Step(p.round, StepKind.Placement, p.cell, listOf(p.digit), sources, Technique.NAKED_SINGLE, cellTechniques[p.cell].toSet())
             if (!options.aha) return
             val candidates = sources.filter { it != Source.House }
             if (candidates.size < 2 || candidates.size > AHA_SOURCE_CAP) return
@@ -139,10 +199,9 @@ object TracedSolver {
         /** Replays the placing round from its start without [source]; true when [cell] still comes out single. */
         fun placedWithout(s: Snapshot, cell: Int, source: Source): Boolean {
             val state = SolveState(grid, s.values.copyOf(), s.candidates.copyOf())
-            for ((i, c) in s.loaded.constraints.withIndex()) {
-                if (s.sources[i] == source) continue
-                state.constraintId = c.id
-                c.eliminate(state)
+            for (r in s.runners) {
+                if (r.source == source) continue
+                r.run(state)
                 if (state.contradiction()) return false
             }
             val mask = state.candidates[cell]
@@ -150,7 +209,7 @@ object TracedSolver {
         }
 
         /** One run to a fixpoint, as Grader.run, logging each first elimination and each placement. */
-        fun pass(loaded: LoadedPuzzle, sources: List<Source>, start: IntArray, stopWhenStuck: Boolean, perRoundBeats: Boolean): PassResult {
+        fun pass(pass: Pass, start: IntArray, stopWhenStuck: Boolean, perRoundBeats: Boolean): PassResult {
             val state = SolveState.initial(grid, start)
             val pending = HashMap<Int, Pending>()
             var local = 0
@@ -163,12 +222,11 @@ object TracedSolver {
                 local++
                 if (System.nanoTime() > options.deadline) throw OutOfTime()
                 val round = rounds + local
-                val snapshot = Snapshot(state.values.copyOf(), state.candidates.copyOf(), loaded, sources)
+                val snapshot = Snapshot(state.values.copyOf(), state.candidates.copyOf(), pass.runners)
                 state.changed = false
-                for ((i, constraint) in loaded.constraints.withIndex()) {
+                for (runner in pass.runners) {
                     val before = state.candidates.copyOf()
-                    state.constraintId = constraint.id
-                    constraint.eliminate(state)
+                    runner.run(state)
                     for (cell in 0 until n) {
                         val gone = before[cell] and state.candidates[cell].inv()
                         if (gone == 0L) continue
@@ -180,8 +238,9 @@ object TracedSolver {
                             if (logged.add(cell.toLong() * 64 + bit)) digits += grid.codec.digitAt(bit)
                         }
                         if (digits.isEmpty()) continue
-                        cellSources[cell] += sources[i]
-                        beatSteps += Step(round, StepKind.Elimination, cell, digits, setOf(sources[i]))
+                        cellSources[cell] += runner.source
+                        cellTechniques[cell] += runner.technique
+                        beatSteps += Step(round, StepKind.Elimination, cell, digits, setOf(runner.source), runner.technique)
                     }
                     if (state.contradiction()) {
                         endRound(emptyList())
@@ -200,7 +259,7 @@ object TracedSolver {
                     fresh += p
                 }
                 endRound(fresh)
-                if (state.values.none { it == EMPTY }) return PassResult(if (loaded.validate(state.values).isEmpty()) state else null, local, pending)
+                if (state.values.none { it == EMPTY }) return PassResult(if (pass.loaded.validate(state.values).isEmpty()) state else null, local, pending)
                 if (!state.changed) break
             }
             return PassResult(if (stopWhenStuck) state else null, local, pending)

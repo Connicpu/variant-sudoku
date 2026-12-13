@@ -3,7 +3,7 @@ package dev.connie.sudoku.generator
 import dev.connie.sudoku.catalog.CatalogIndex
 import dev.connie.sudoku.engine.load
 import dev.connie.sudoku.io.PuzzleJson
-import dev.connie.sudoku.solver.Solver
+import dev.connie.sudoku.model.EMPTY
 import kotlinx.serialization.json.*
 import java.io.File
 
@@ -15,6 +15,7 @@ import java.io.File
 object Calibration {
     /** Time budget per puzzle; a puzzle that needs longer is reported as not scored. */
     const val BUDGET_MS = 10_000L
+
 
     data class Row(val id: String, val title: String, val difficulty: Int?, val size: String, val fog: Boolean, val report: ScoreReport?, val error: String?, val splitMatches: Boolean?, val millis: Long)
 
@@ -30,13 +31,21 @@ object Calibration {
                 var puzzle = PuzzleJson.decode(File(puzzlesDir, entry.id + ".json").readText())
                 val size = "${puzzle.rows}x${puzzle.cols}"
                 if (puzzle.solution == null) {
-                    val search = Solver(puzzle.load(), limit = 2, nodeLimit = 20_000).solve()
-                    check(search.unique) { "no unique solution found" }
-                    puzzle = puzzle.copy(solution = search.solutions.single())
+                    // Logic first: a grid the full solver completes (fog off) is the unique
+                    // solution. If logic stalls even with every cell visible, the puzzle is
+                    // unsolved for the scorer whatever its solution, so no search is needed.
+                    val bare = puzzle.copy(fog = null, solution = List(puzzle.rows * puzzle.cols) { 0 })
+                    val loadedBare = bare.load()
+                    val logic = TracedSolver.solve(loadedBare, TracedSolver.Options(aha = false, deadline = deadline, houseTechniques = profile.houseTechniques))
+                    if (logic.board.any { it == EMPTY } || loadedBare.validate(logic.board.toIntArray()).isNotEmpty()) {
+                        val report = Scorer.unsolved(logic, "no stored solution; logic stalls even with fog off")
+                        return@submit Row(entry.id, entry.title, entry.difficulty, size, puzzle.fog != null, report, null, null, System.currentTimeMillis() - began)
+                    }
+                    puzzle = puzzle.copy(solution = logic.board)
                 }
                 val loaded = puzzle.load()
                 val report = Scorer.score(loaded, profile, deadline)
-                val combined = TracedSolver.solve(loaded, TracedSolver.Options(split = false, aha = false, deadline = deadline))
+                val combined = TracedSolver.solve(loaded, TracedSolver.Options(split = false, aha = false, deadline = deadline, houseTechniques = profile.houseTechniques))
                 val matches = combined.solved == report.log.solved && combined.rounds == report.log.rounds && combined.board == report.log.board
                 File(outDir, "design/${entry.id}.design.json").writeText(DesignReport.write(entry.id, loaded.grid, report))
                 Row(entry.id, entry.title, entry.difficulty, size, puzzle.fog != null, report, null, matches, System.currentTimeMillis() - began)

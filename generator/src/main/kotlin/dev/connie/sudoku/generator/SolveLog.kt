@@ -10,8 +10,18 @@ sealed interface Source {
 
 enum class StepKind { Placement, Elimination }
 
-/** One logged deduction. Eliminations carry every digit one source removed from [cell] in [round]. */
-data class Step(val round: Int, val kind: StepKind, val cell: Int, val digits: List<Int>, val sources: Set<Source>)
+/** One logged deduction. Eliminations carry every digit one source and technique removed from [cell] in [round]. */
+data class Step(
+    val round: Int,
+    val kind: StepKind,
+    val cell: Int,
+    val digits: List<Int>,
+    val sources: Set<Source>,
+    /** The technique of this step: a house technique, a clue's constraint type, or naked-single for a placement. */
+    val technique: String = "",
+    /** For a placement, every technique that removed a candidate from the cell. */
+    val via: Set<String> = emptySet(),
+)
 
 /**
  * A beat is the unit the scorer counts: one round for a plain puzzle, one reveal pass

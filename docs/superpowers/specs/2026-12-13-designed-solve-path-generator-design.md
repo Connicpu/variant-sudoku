@@ -195,10 +195,36 @@ since delayed givens rely on that.
 
 ## Traced solver (phase 2)
 
-`TracedSolver` is today's solve loop with a log. It makes the same deductions as `Grader`
-and never guesses. `Grader.grade` becomes a wrapper that runs it and returns the existing
-`Grade(solved, rounds)`, so grades, round counts and recipe limits are unchanged. A test
-confirms that rounds from the traced solver equal `Grade.rounds` for every current recipe.
+`TracedSolver` is a logic-only solve loop with a log; it never guesses. It has two modes:
+
+- **Grader-compatible** makes exactly `Grader`'s deductions (the engine's house elimination:
+  placed digits, naked pairs and hidden singles; every clue's engine elimination; only fully
+  visible clues under fog). A test holds its rounds and solved flag equal to `Grade` for every
+  current recipe. `Grader` itself is unchanged and still grades random recipes, and a second
+  test pins every recipe's generated puzzle and grade byte for byte.
+- **Full** is what the scorer uses. It runs the house techniques of the difficulty profile
+  (see Techniques) and, under fog, the visible part of partly covered clues (see Fog mode).
+
+### Techniques
+
+Full mode replaces the engine's combined house elimination with one step per technique, run in
+this order each round over rows, columns and boxes (or regions):
+
+| Technique | Deduction |
+| --- | --- |
+| `sees` | A placed digit leaves the other cells of its houses |
+| `naked-pair` | Two cells of a house with the same two candidates claim them |
+| `hidden-single` | A digit with one spot in a full house goes there |
+| `hidden-pair` | Two digits with the same two spots in a house: those cells keep only them |
+| `pointing` | A digit's spots in a box all in one row or column: the rest of that line loses it |
+| `claiming` | A digit's spots in a row or column all in one box: the rest of the box loses it |
+
+Clue logic is the engine's per clue, including cage and arrow sum combinations (a cage keeps
+only digits that appear in some combination reaching its total; an arrow keeps only bulb values
+and shaft digits that some shaft total can match). Every step records its technique: a house
+technique, the clue's constraint type, `partial-arrow`, or `naked-single` for placements, which
+also list every technique that removed a candidate from the cell. `Difficulty.Easy` allows all
+six house techniques; a profile with fewer makes the solver skip the others.
 
 ### Input
 
@@ -225,7 +251,7 @@ source:
 
 | Source | Meaning |
 | --- | --- |
-| `House` | Row, column or box logic (hidden singles, naked pairs, digits already placed) |
+| `House` | Row, column or box logic (the technique is recorded on the step) |
 | `Global(rule)` | A whole-grid rule such as anti-knight |
 | `Clue(id)` | One clue item: `<spec id>#<k>` for item k of a split spec, or the spec id for a spec kept whole (its `id`, or `<type>-<index>`) |
 
@@ -276,8 +302,30 @@ calling it (it is public in the engine), so the log can never disagree with the 
   visibility is recomputed after each, so a placement can uncover a cell whose digit the same
   beat already deduced (the grader does the same). That is what makes triggers and delayed triggers behave as in
   the app.
-- Only clues whose cells are all visible are given to the solver. This is the hard rule:
-  a clue counts only once every one of its cells is uncovered.
+- The app draws clues clipped to uncovered cells, so a player sees the parts of a clue inside
+  uncovered cells and nothing under fog. Grader-compatible mode uses a clue only once all its
+  cells are uncovered. Full mode also uses the visible part of a partly covered clue, with only
+  deductions that hold however the covered part continues; covered digits are never known:
+  - **Thermometer:** the visible run that starts at the bulb is itself a thermometer. A visible
+    run without the bulb shows no direction, so it only says its cells differ (strict thermos;
+    slow thermos give nothing).
+  - **Whispers and parity lines:** each visible run of two or more cells keeps the rule, which
+    is about neighbours on the line. **Entropic** lines: visible runs of three or more.
+  - **Nabner:** the visible cells keep the rule (it holds for every pair on the line).
+    **Renban:** the visible cells differ.
+  - **Between lines:** with both end circles visible, the visible middle cells lie between them.
+  - **Killer cage:** the total is printed in the cage's first cell in reading order. With that
+    cell visible, the visible cells sum to at most the total (less than it for a `<` cage) and,
+    for killer cages, differ. Without it they only differ.
+  - **Arrow:** with a one-cell bulb visible, the visible shaft cells sum to at most the bulb
+    (`PartialArrow`): the bulb is at least their least total, and each visible shaft cell at most
+    the bulb's largest digit less the others' least.
+  - **Kropki dots and XV marks** sit on the edge between two cells; the app shows a mark
+    (clipped) when either of its two cells is uncovered, and a mark's visibility depends only on
+    those two cells.
+  - **Little killers** and other outside clues are visible unless the puzzle lists them in
+    `outsideCovered`.
+  - Palindromes, zippers, region-sum lines and the other types are used only when fully visible.
 - Digits are placed only in visible cells.
 
 ### Aha detection

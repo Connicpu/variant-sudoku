@@ -26,14 +26,15 @@ class TracedSolverTest {
     )
 
     @Test
-    fun combinedSolverMatchesGraderAndSplitMatchesCombinedForEveryRecipe() {
+    fun graderCompatibleModeMatchesGraderAndSplitMatchesCombinedForEveryRecipe() {
         for (recipe in Recipes.all) {
             val generated = make(recipe.name, 100)
             val loaded = generated.puzzle.load()
-            val combined = TracedSolver.solve(loaded, TracedSolver.Options(split = false))
+            val compat = TracedSolver.Options(mode = TracedSolver.Mode.GraderCompatible)
+            val combined = TracedSolver.solve(loaded, compat.copy(split = false))
             assertEquals(generated.grade.rounds, combined.rounds, recipe.name + " rounds vs Grader")
             assertEquals(generated.grade.solved, combined.solved, recipe.name + " solved vs Grader")
-            val split = TracedSolver.solve(loaded)
+            val split = TracedSolver.solve(loaded, compat)
             assertEquals(combined.rounds, split.rounds, recipe.name + " split rounds")
             assertEquals(combined.solved, split.solved, recipe.name)
             assertEquals(combined.board, split.board, recipe.name)
@@ -52,6 +53,31 @@ class TracedSolverTest {
             if (!log.fog) assertEquals(log.rounds, log.beats.size, recipe.name)
             assertTrue(log.aha.all { a -> a.sources.size >= 2 && Source.House !in a.sources }, recipe.name)
         }
+    }
+
+    @Test
+    fun fullModeSolvesEveryRecipeWithNoMoreRoundsAndSplitMatchesCombined() {
+        for (recipe in Recipes.all) {
+            val generated = make(recipe.name, 100)
+            val loaded = generated.puzzle.load()
+            val full = TracedSolver.solve(loaded)
+            assertTrue(full.solved, recipe.name)
+            if (!full.fog) assertTrue(full.rounds <= generated.grade.rounds, recipe.name + " full " + full.rounds + " vs grader " + generated.grade.rounds)
+            val combined = TracedSolver.solve(loaded, TracedSolver.Options(split = false))
+            assertEquals(full.rounds, combined.rounds, recipe.name)
+            assertEquals(full.placementsByBeat(), combined.placementsByBeat(), recipe.name)
+            val steps = full.beats.flatMap { it.steps }
+            assertTrue(steps.filter { it.sources == setOf(Source.House) && it.kind == StepKind.Elimination }.all { it.technique in Technique.EASY_HOUSE }, recipe.name)
+            assertTrue(steps.filter { it.kind == StepKind.Placement }.all { it.technique == Technique.NAKED_SINGLE && it.via.isNotEmpty() }, recipe.name)
+        }
+    }
+
+    @Test
+    fun aProfileWithoutATechniqueNeverLogsIt() {
+        val loaded = make("thermo", 100).puzzle.load()
+        val log = TracedSolver.solve(loaded, TracedSolver.Options(houseTechniques = setOf(Technique.SEES, Technique.HIDDEN_SINGLE)))
+        val used = log.beats.flatMap { it.steps }.map { it.technique }.toSet()
+        assertTrue(Technique.POINTING !in used && Technique.HIDDEN_PAIR !in used && Technique.NAKED_PAIR !in used)
     }
 
     @Test

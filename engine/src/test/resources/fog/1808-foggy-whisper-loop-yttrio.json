@@ -1,0 +1,315 @@
+{
+    "id": "1808-foggy-whisper-loop-yttrio",
+    "title": "Foggy Whisper Loop",
+    "author": "Yttrio",
+    "rules": "Normal Sudoku rules apply. Digits in a cage must not repeat and must sum to the small clue in the top left corner of the cage. Digits separated by a white dot are consecutive. Not all dots are given. Draw a one-cell-wide loop of orthogonally connected cells. The loop may not touch itself, not even diagonally. The loop must enter every cell of every cage. The loop acts as a German Whispers line (i.e., adjacent digits on the loop must have a difference of at least 5). Additionally the grid is partially covered in fog. Placing correct digits will clear the fog from surrounding cells, possibly revealing more clues.",
+    "rows": 9,
+    "cols": 9,
+    "digits": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+    ],
+    "boxRows": 3,
+    "boxCols": 3,
+    "solution": [
+        3,
+        8,
+        2,
+        5,
+        6,
+        4,
+        7,
+        9,
+        1,
+        9,
+        6,
+        7,
+        1,
+        8,
+        3,
+        2,
+        5,
+        4,
+        1,
+        5,
+        4,
+        2,
+        7,
+        9,
+        3,
+        6,
+        8,
+        6,
+        1,
+        5,
+        7,
+        4,
+        2,
+        8,
+        3,
+        9,
+        7,
+        9,
+        3,
+        6,
+        1,
+        8,
+        5,
+        4,
+        2,
+        2,
+        4,
+        8,
+        3,
+        9,
+        5,
+        6,
+        1,
+        7,
+        5,
+        3,
+        1,
+        9,
+        2,
+        7,
+        4,
+        8,
+        6,
+        4,
+        7,
+        6,
+        8,
+        3,
+        1,
+        9,
+        2,
+        5,
+        8,
+        2,
+        9,
+        4,
+        5,
+        6,
+        1,
+        7,
+        3
+    ],
+    "features": [
+        {
+            "type": "edge",
+            "id": "edge-0",
+            "cells": [
+                "r6c9",
+                "r7c9"
+            ],
+            "kind": "kropki-white",
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "edge",
+            "id": "edge-1",
+            "cells": [
+                "r4c8",
+                "r5c8"
+            ],
+            "kind": "kropki-white",
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "edge",
+            "id": "edge-2",
+            "cells": [
+                "r3c9",
+                "r4c9"
+            ],
+            "kind": "kropki-white",
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "edge",
+            "id": "edge-3",
+            "cells": [
+                "r3c2",
+                "r3c3"
+            ],
+            "kind": "kropki-white",
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "edge",
+            "id": "edge-4",
+            "cells": [
+                "r9c5",
+                "r9c6"
+            ],
+            "kind": "kropki-white",
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "edge",
+            "id": "edge-5",
+            "cells": [
+                "r7c1",
+                "r8c1"
+            ],
+            "kind": "kropki-white",
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "cage",
+            "id": "cage-6",
+            "cells": [
+                "r1c1",
+                "r1c2",
+                "r1c3"
+            ],
+            "total": 13
+        },
+        {
+            "type": "cage",
+            "id": "cage-7",
+            "cells": [
+                "r8c8",
+                "r9c6",
+                "r9c7",
+                "r9c8"
+            ],
+            "total": 16
+        },
+        {
+            "type": "cage",
+            "id": "cage-8",
+            "cells": [
+                "r6c4",
+                "r7c4",
+                "r7c5",
+                "r7c6"
+            ],
+            "total": 21
+        },
+        {
+            "type": "cage",
+            "id": "cage-9",
+            "cells": [
+                "r3c6",
+                "r4c6",
+                "r4c7",
+                "r4c8"
+            ],
+            "total": 22
+        },
+        {
+            "type": "cage",
+            "id": "cage-10",
+            "cells": [
+                "r4c1",
+                "r4c2",
+                "r5c2",
+                "r5c3"
+            ],
+            "total": 19
+        }
+    ],
+    "constraints": [
+        {
+            "type": "rows"
+        },
+        {
+            "type": "columns"
+        },
+        {
+            "type": "boxes"
+        },
+        {
+            "type": "kropki",
+            "white": [
+                [
+                    "r6c9",
+                    "r7c9"
+                ],
+                [
+                    "r4c8",
+                    "r5c8"
+                ],
+                [
+                    "r3c9",
+                    "r4c9"
+                ],
+                [
+                    "r3c2",
+                    "r3c3"
+                ],
+                [
+                    "r9c5",
+                    "r9c6"
+                ],
+                [
+                    "r7c1",
+                    "r8c1"
+                ]
+            ]
+        },
+        {
+            "type": "killer",
+            "cages": [
+                {
+                    "cells": [
+                        "r1c1",
+                        "r1c2",
+                        "r1c3"
+                    ],
+                    "sum": 13
+                },
+                {
+                    "cells": [
+                        "r8c8",
+                        "r9c6",
+                        "r9c7",
+                        "r9c8"
+                    ],
+                    "sum": 16
+                },
+                {
+                    "cells": [
+                        "r6c4",
+                        "r7c4",
+                        "r7c5",
+                        "r7c6"
+                    ],
+                    "sum": 21
+                },
+                {
+                    "cells": [
+                        "r3c6",
+                        "r4c6",
+                        "r4c7",
+                        "r4c8"
+                    ],
+                    "sum": 22
+                },
+                {
+                    "cells": [
+                        "r4c1",
+                        "r4c2",
+                        "r5c2",
+                        "r5c3"
+                    ],
+                    "sum": 19
+                }
+            ]
+        }
+    ],
+    "fog": {
+        "lights": [
+            "r1c1",
+            "r8c8"
+        ]
+    }
+}

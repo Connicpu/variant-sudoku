@@ -1,0 +1,360 @@
+{
+  "id": "1537-lavender-in-the-fog-gdc",
+  "title": "Lavender in the Fog",
+  "author": "Gdc",
+  "rules": "The grid is partially covered in fog. Placing correct digits reveals clues in the surrounding 3 by 3 area.\nDigits an equal distance from the center of a lavender 'Zipper Line' sum to the digit in the middle of that line.\nAll Zipper Lines are 5 cells long, only move orthogonally and can't share cells with other Zipper Lines\nDigits separated by a white dot are consecutive. Digits separated by a black dot are in a 1:2 ratio. Not all dots are given.",
+  "rows": 9,
+  "cols": 9,
+  "digits": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "boxRows": 3,
+  "boxCols": 3,
+  "solution": [
+    6,
+    9,
+    7,
+    1,
+    3,
+    4,
+    8,
+    5,
+    2,
+    1,
+    2,
+    3,
+    9,
+    8,
+    5,
+    4,
+    7,
+    6,
+    4,
+    8,
+    5,
+    2,
+    7,
+    6,
+    3,
+    9,
+    1,
+    5,
+    3,
+    2,
+    6,
+    1,
+    9,
+    7,
+    8,
+    4,
+    9,
+    4,
+    1,
+    7,
+    2,
+    8,
+    6,
+    3,
+    5,
+    8,
+    7,
+    6,
+    5,
+    4,
+    3,
+    2,
+    1,
+    9,
+    2,
+    6,
+    8,
+    3,
+    9,
+    1,
+    5,
+    4,
+    7,
+    7,
+    1,
+    4,
+    8,
+    5,
+    2,
+    9,
+    6,
+    3,
+    3,
+    5,
+    9,
+    4,
+    6,
+    7,
+    1,
+    2,
+    8
+  ],
+  "features": [
+    {
+      "type": "edge",
+      "id": "edge-0",
+      "cells": [
+        "r5c6",
+        "r4c6"
+      ],
+      "kind": "kropki-white"
+    },
+    {
+      "type": "edge",
+      "id": "edge-1",
+      "cells": [
+        "r4c9",
+        "r5c9"
+      ],
+      "kind": "kropki-white"
+    },
+    {
+      "type": "edge",
+      "id": "edge-2",
+      "cells": [
+        "r4c2",
+        "r5c2"
+      ],
+      "kind": "kropki-white"
+    },
+    {
+      "type": "edge",
+      "id": "edge-3",
+      "cells": [
+        "r2c9",
+        "r2c8"
+      ],
+      "kind": "kropki-white"
+    },
+    {
+      "type": "edge",
+      "id": "edge-4",
+      "cells": [
+        "r5c5",
+        "r6c5"
+      ],
+      "kind": "kropki-black"
+    },
+    {
+      "type": "line",
+      "id": "line-5",
+      "cells": [
+        "r4c4",
+        "r4c5",
+        "r4c6",
+        "r5c6",
+        "r6c6"
+      ],
+      "color": "#CDB1EC",
+      "style": "zipper"
+    },
+    {
+      "type": "line",
+      "id": "line-6",
+      "cells": [
+        "r6c5",
+        "r5c5",
+        "r5c4",
+        "r6c4",
+        "r7c4"
+      ],
+      "color": "#CDB1EC",
+      "style": "zipper"
+    },
+    {
+      "type": "line",
+      "id": "line-7",
+      "cells": [
+        "r8c2",
+        "r9c2",
+        "r9c3",
+        "r9c4",
+        "r8c4"
+      ],
+      "color": "#CDB1EC",
+      "style": "zipper"
+    },
+    {
+      "type": "line",
+      "id": "line-8",
+      "cells": [
+        "r8c5",
+        "r9c5",
+        "r9c6",
+        "r9c7",
+        "r9c8"
+      ],
+      "color": "#CDB1EC",
+      "style": "zipper"
+    },
+    {
+      "type": "line",
+      "id": "line-9",
+      "cells": [
+        "r8c8",
+        "r8c9",
+        "r7c9",
+        "r7c8",
+        "r6c8"
+      ],
+      "color": "#CDB1EC",
+      "style": "zipper"
+    },
+    {
+      "type": "line",
+      "id": "line-10",
+      "cells": [
+        "r3c2",
+        "r2c2",
+        "r1c2",
+        "r1c3",
+        "r1c4"
+      ],
+      "color": "#CDB1EC",
+      "style": "zipper"
+    },
+    {
+      "type": "line",
+      "id": "line-11",
+      "cells": [
+        "r2c9",
+        "r3c9",
+        "r3c8",
+        "r4c8",
+        "r5c8"
+      ],
+      "color": "#CDB1EC",
+      "style": "zipper"
+    },
+    {
+      "type": "line",
+      "id": "line-12",
+      "cells": [
+        "r1c6",
+        "r1c5",
+        "r2c5",
+        "r2c6",
+        "r2c7"
+      ],
+      "color": "#CDB1EC",
+      "style": "zipper"
+    }
+  ],
+  "constraints": [
+    {
+      "type": "rows"
+    },
+    {
+      "type": "columns"
+    },
+    {
+      "type": "boxes"
+    },
+    {
+      "type": "kropki",
+      "white": [
+        [
+          "r5c6",
+          "r4c6"
+        ],
+        [
+          "r4c9",
+          "r5c9"
+        ],
+        [
+          "r4c2",
+          "r5c2"
+        ],
+        [
+          "r2c9",
+          "r2c8"
+        ]
+      ],
+      "black": [
+        [
+          "r5c5",
+          "r6c5"
+        ]
+      ]
+    },
+    {
+      "type": "zipper",
+      "lines": [
+        [
+          "r4c4",
+          "r4c5",
+          "r4c6",
+          "r5c6",
+          "r6c6"
+        ],
+        [
+          "r6c5",
+          "r5c5",
+          "r5c4",
+          "r6c4",
+          "r7c4"
+        ],
+        [
+          "r8c2",
+          "r9c2",
+          "r9c3",
+          "r9c4",
+          "r8c4"
+        ],
+        [
+          "r8c5",
+          "r9c5",
+          "r9c6",
+          "r9c7",
+          "r9c8"
+        ],
+        [
+          "r8c8",
+          "r8c9",
+          "r7c9",
+          "r7c8",
+          "r6c8"
+        ],
+        [
+          "r3c2",
+          "r2c2",
+          "r1c2",
+          "r1c3",
+          "r1c4"
+        ],
+        [
+          "r2c9",
+          "r3c9",
+          "r3c8",
+          "r4c8",
+          "r5c8"
+        ],
+        [
+          "r1c6",
+          "r1c5",
+          "r2c5",
+          "r2c6",
+          "r2c7"
+        ]
+      ]
+    }
+  ],
+  "fog": {
+    "lights": [
+      "r5c6",
+      "r4c5"
+    ]
+  }
+}

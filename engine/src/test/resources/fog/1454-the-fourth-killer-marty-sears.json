@@ -1,0 +1,463 @@
+{
+  "id": "1454-the-fourth-killer-marty-sears",
+  "title": "The Fourth Killer",
+  "author": "Marty Sears",
+  "rules": "• Normal sudoku rules apply.\n• Four yellow killer cages are hiding in the fog. Enter correct digits to clear the nearby fog. No guessing is necessary (or allowed!)\n• Digits in a killer cage sum to the small number in the top left corner of that cage. \n• Digits CAN repeat within a cage. In fact, a digit in a cage indicates exactly how many times that digit appears in that cage. Eg: a 5 in a cage means that there are five 5s in that cage.\n• Grey lines are bulbless thermometers. Digits along a grey line must be arranged in ascending order, from one end to the other.\n• White dots connect two consecutive digits. Not all possible white dots are shown.",
+  "rows": 9,
+  "cols": 9,
+  "digits": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "boxRows": 3,
+  "boxCols": 3,
+  "solution": [
+    3,
+    1,
+    5,
+    6,
+    9,
+    8,
+    2,
+    7,
+    4,
+    9,
+    6,
+    8,
+    7,
+    4,
+    2,
+    1,
+    3,
+    5,
+    7,
+    2,
+    4,
+    5,
+    3,
+    1,
+    9,
+    8,
+    6,
+    5,
+    8,
+    3,
+    4,
+    2,
+    7,
+    6,
+    9,
+    1,
+    6,
+    4,
+    2,
+    3,
+    1,
+    9,
+    7,
+    5,
+    8,
+    1,
+    7,
+    9,
+    8,
+    5,
+    6,
+    4,
+    2,
+    3,
+    4,
+    5,
+    7,
+    2,
+    6,
+    3,
+    8,
+    1,
+    9,
+    8,
+    9,
+    6,
+    1,
+    7,
+    5,
+    3,
+    4,
+    2,
+    2,
+    3,
+    1,
+    9,
+    8,
+    4,
+    5,
+    6,
+    7
+  ],
+  "features": [
+    {
+      "type": "shape",
+      "id": "shape-0",
+      "kind": "rectangle",
+      "cells": [
+        "r1c1",
+        "r1c2",
+        "r1c3",
+        "r1c4",
+        "r1c5",
+        "r1c6",
+        "r1c7",
+        "r1c8",
+        "r1c9",
+        "r2c1",
+        "r2c2",
+        "r2c3",
+        "r2c4",
+        "r2c5",
+        "r2c6",
+        "r2c7",
+        "r2c8",
+        "r2c9",
+        "r3c1",
+        "r3c2",
+        "r3c3",
+        "r3c4",
+        "r3c5",
+        "r3c6",
+        "r3c7",
+        "r3c8",
+        "r3c9",
+        "r4c1",
+        "r4c2",
+        "r4c3",
+        "r4c4",
+        "r4c5",
+        "r4c6",
+        "r4c7",
+        "r4c8",
+        "r4c9",
+        "r5c1",
+        "r5c2",
+        "r5c3",
+        "r5c4",
+        "r5c5",
+        "r5c6",
+        "r5c7",
+        "r5c8",
+        "r5c9",
+        "r6c1",
+        "r6c2",
+        "r6c3",
+        "r6c4",
+        "r6c5",
+        "r6c6",
+        "r6c7",
+        "r6c8",
+        "r6c9",
+        "r7c1",
+        "r7c2",
+        "r7c3",
+        "r7c4",
+        "r7c5",
+        "r7c6",
+        "r7c7",
+        "r7c8",
+        "r7c9",
+        "r8c1",
+        "r8c2",
+        "r8c3",
+        "r8c4",
+        "r8c5",
+        "r8c6",
+        "r8c7",
+        "r8c8",
+        "r8c9",
+        "r9c1",
+        "r9c2",
+        "r9c3",
+        "r9c4",
+        "r9c5",
+        "r9c6",
+        "r9c7",
+        "r9c8",
+        "r9c9"
+      ],
+      "fill": "#00FFFFFF"
+    },
+    {
+      "type": "cell-shade",
+      "id": "shade-1",
+      "cells": [
+        "r1c7",
+        "r2c5",
+        "r2c6",
+        "r2c7",
+        "r3c1",
+        "r3c3",
+        "r3c5",
+        "r4c1",
+        "r4c3",
+        "r4c4",
+        "r4c5",
+        "r4c6",
+        "r4c7",
+        "r4c9",
+        "r5c1",
+        "r5c2",
+        "r5c3",
+        "r5c4",
+        "r5c7",
+        "r6c1",
+        "r6c2",
+        "r6c5",
+        "r6c6",
+        "r6c7",
+        "r6c8",
+        "r7c1",
+        "r7c2",
+        "r7c3",
+        "r7c4",
+        "r7c5",
+        "r8c3",
+        "r8c5",
+        "r8c6",
+        "r8c8",
+        "r9c6",
+        "r9c7",
+        "r9c8",
+        "r9c9"
+      ],
+      "fill": "#FFFFA3"
+    },
+    {
+      "type": "edge",
+      "id": "edge-33",
+      "cells": [
+        "r3c4",
+        "r4c4"
+      ],
+      "kind": "kropki-white",
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "edge",
+      "id": "edge-34",
+      "cells": [
+        "r9c8",
+        "r9c9"
+      ],
+      "kind": "kropki-white",
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "line-35",
+      "cells": [
+        "r3c8",
+        "r3c9",
+        "r4c9"
+      ],
+      "style": "thermometer",
+      "color": "#C9C9C9"
+    },
+    {
+      "type": "line",
+      "id": "line-36",
+      "cells": [
+        "r7c5",
+        "r8c5",
+        "r9c5",
+        "r9c4"
+      ],
+      "style": "thermometer",
+      "color": "#C9C9C9"
+    },
+    {
+      "type": "cage",
+      "id": "cage-37",
+      "cells": [
+        "r2c5",
+        "r3c3",
+        "r3c5",
+        "r4c3",
+        "r4c4",
+        "r4c5",
+        "r5c2",
+        "r5c3",
+        "r5c4"
+      ],
+      "total": 29
+    },
+    {
+      "type": "cage",
+      "id": "cage-38",
+      "cells": [
+        "r1c7",
+        "r2c6",
+        "r2c7"
+      ],
+      "total": 5
+    },
+    {
+      "type": "cage",
+      "id": "cage-39",
+      "cells": [
+        "r3c1",
+        "r4c1",
+        "r4c6",
+        "r4c7",
+        "r5c1",
+        "r5c7",
+        "r6c1",
+        "r6c2",
+        "r6c5",
+        "r6c6",
+        "r6c7",
+        "r6c8",
+        "r7c1",
+        "r7c2",
+        "r7c3",
+        "r7c4",
+        "r7c5",
+        "r8c3",
+        "r8c5",
+        "r8c6",
+        "r8c8",
+        "r9c6",
+        "r9c7",
+        "r9c8",
+        "r9c9"
+      ],
+      "total": 131
+    },
+    {
+      "type": "cage",
+      "id": "cage-40",
+      "cells": [
+        "r4c9"
+      ],
+      "total": 1
+    }
+  ],
+  "constraints": [
+    {
+      "type": "rows"
+    },
+    {
+      "type": "columns"
+    },
+    {
+      "type": "boxes"
+    },
+    {
+      "type": "kropki",
+      "white": [
+        [
+          "r3c4",
+          "r4c4"
+        ],
+        [
+          "r9c8",
+          "r9c9"
+        ]
+      ]
+    },
+    {
+      "type": "thermometer",
+      "lines": [
+        [
+          "r4c9",
+          "r3c9",
+          "r3c8"
+        ],
+        [
+          "r7c5",
+          "r8c5",
+          "r9c5",
+          "r9c4"
+        ]
+      ]
+    },
+    {
+      "type": "killer",
+      "cages": [
+        {
+          "cells": [
+            "r2c5",
+            "r3c3",
+            "r3c5",
+            "r4c3",
+            "r4c4",
+            "r4c5",
+            "r5c2",
+            "r5c3",
+            "r5c4"
+          ],
+          "sum": 29
+        },
+        {
+          "cells": [
+            "r1c7",
+            "r2c6",
+            "r2c7"
+          ],
+          "sum": 5
+        },
+        {
+          "cells": [
+            "r3c1",
+            "r4c1",
+            "r4c6",
+            "r4c7",
+            "r5c1",
+            "r5c7",
+            "r6c1",
+            "r6c2",
+            "r6c5",
+            "r6c6",
+            "r6c7",
+            "r6c8",
+            "r7c1",
+            "r7c2",
+            "r7c3",
+            "r7c4",
+            "r7c5",
+            "r8c3",
+            "r8c5",
+            "r8c6",
+            "r8c8",
+            "r9c6",
+            "r9c7",
+            "r9c8",
+            "r9c9"
+          ],
+          "sum": 131
+        },
+        {
+          "cells": [
+            "r4c9"
+          ],
+          "sum": 1
+        }
+      ],
+      "unique": false
+    }
+  ],
+  "fog": {
+    "lights": [
+      "r1c5",
+      "r2c6",
+      "r3c7",
+      "r4c8",
+      "r5c9",
+      "r2c1"
+    ]
+  }
+}

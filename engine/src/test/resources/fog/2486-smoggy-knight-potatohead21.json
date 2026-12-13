@@ -1,0 +1,396 @@
+{
+  "id": "2486-smoggy-knight-potatohead21",
+  "title": "Smoggy Knight",
+  "author": "PotatoHead21",
+  "rules": "Normal sudoku rules apply. The grid is covered with fog. Placing a correct digit will clear the fog from the surrounding cells. Cells separated by a knight's move (in chess) cannot contain the same digit. Cells separated by an X contain digits summing to 10. In cages digits must sum to the small clue in the top left corner of the cage. Digits cannot repeat within a cage. A cell with a grey circle must contain an odd digit. A cell with a grey square must contain an even digit.  Cells separated by a white dot contain consecutive digits. Cells separated by a black dot contain digits in an 1:2 ratio (ie one digit will be double the other). The ring of 16 cells on the outside of the central 3x3 box (ie touching it either orthogonally or diagonally) – sometimes called the “Phistomefel Ring” – contains digits summing to 109.",
+  "rows": 9,
+  "cols": 9,
+  "digits": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "boxRows": 3,
+  "boxCols": 3,
+  "solution": [
+    9,
+    2,
+    6,
+    1,
+    5,
+    4,
+    3,
+    8,
+    7,
+    7,
+    8,
+    1,
+    3,
+    2,
+    6,
+    4,
+    5,
+    9,
+    5,
+    4,
+    3,
+    7,
+    8,
+    9,
+    6,
+    2,
+    1,
+    6,
+    3,
+    4,
+    5,
+    7,
+    8,
+    9,
+    1,
+    2,
+    2,
+    7,
+    9,
+    6,
+    1,
+    3,
+    8,
+    4,
+    5,
+    1,
+    5,
+    8,
+    9,
+    4,
+    2,
+    7,
+    6,
+    3,
+    4,
+    1,
+    2,
+    8,
+    9,
+    7,
+    5,
+    3,
+    6,
+    8,
+    6,
+    7,
+    2,
+    3,
+    5,
+    1,
+    9,
+    4,
+    3,
+    9,
+    5,
+    4,
+    6,
+    1,
+    2,
+    7,
+    8
+  ],
+  "features": [
+    {
+      "type": "shape",
+      "id": "shape-0",
+      "kind": "circle",
+      "cells": [
+        "r5c2"
+      ],
+      "fill": "#CFCFCF",
+      "stroke": "#CFCFCF"
+    },
+    {
+      "type": "shape",
+      "id": "shape-1",
+      "kind": "square",
+      "cells": [
+        "r3c7"
+      ],
+      "fill": "#CFCFCF",
+      "stroke": "#CFCFCF"
+    },
+    {
+      "type": "shape",
+      "id": "shape-2",
+      "kind": "square",
+      "cells": [
+        "r9c9"
+      ],
+      "fill": "#CFCFCF",
+      "stroke": "#CFCFCF"
+    },
+    {
+      "type": "edge",
+      "id": "edge-3",
+      "cells": [
+        "r5c8",
+        "r5c9"
+      ],
+      "kind": "kropki-white",
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "edge",
+      "id": "edge-4",
+      "cells": [
+        "r1c7",
+        "r2c7"
+      ],
+      "kind": "kropki-white",
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "edge",
+      "id": "edge-5",
+      "cells": [
+        "r3c8",
+        "r3c9"
+      ],
+      "kind": "kropki-white",
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "edge",
+      "id": "edge-6",
+      "cells": [
+        "r9c3",
+        "r9c4"
+      ],
+      "kind": "kropki-white",
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "edge",
+      "id": "edge-7",
+      "cells": [
+        "r5c7",
+        "r5c8"
+      ],
+      "kind": "kropki-black",
+      "color": "#000000"
+    },
+    {
+      "type": "edge",
+      "id": "edge-8",
+      "cells": [
+        "r8c7",
+        "r9c7"
+      ],
+      "kind": "kropki-black",
+      "color": "#000000"
+    },
+    {
+      "type": "edge",
+      "id": "edge-9",
+      "cells": [
+        "r2c9",
+        "r3c9"
+      ],
+      "kind": "xv-x",
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "cage",
+      "id": "cage-10",
+      "cells": [
+        "r5c5",
+        "r5c6",
+        "r5c7",
+        "r6c5",
+        "r6c6",
+        "r7c5"
+      ],
+      "total": 27
+    },
+    {
+      "type": "cage",
+      "id": "cage-11",
+      "cells": [
+        "r4c4",
+        "r5c4"
+      ],
+      "total": 11
+    },
+    {
+      "type": "cage",
+      "id": "cage-12",
+      "cells": [
+        "r8c8",
+        "r8c9",
+        "r9c8",
+        "r9c9"
+      ],
+      "total": 28
+    },
+    {
+      "type": "cage",
+      "id": "cage-13",
+      "cells": [
+        "r1c8",
+        "r1c9",
+        "r2c8",
+        "r2c9"
+      ],
+      "total": 29
+    },
+    {
+      "type": "cage",
+      "id": "cage-14",
+      "cells": [
+        "r1c1",
+        "r1c2",
+        "r2c1",
+        "r2c2"
+      ],
+      "total": 26
+    },
+    {
+      "type": "cage",
+      "id": "cage-15",
+      "cells": [
+        "r8c1",
+        "r8c2",
+        "r9c1",
+        "r9c2"
+      ],
+      "total": 26
+    }
+  ],
+  "constraints": [
+    {
+      "type": "rows"
+    },
+    {
+      "type": "columns"
+    },
+    {
+      "type": "boxes"
+    },
+    {
+      "type": "kropki",
+      "white": [
+        [
+          "r5c8",
+          "r5c9"
+        ],
+        [
+          "r1c7",
+          "r2c7"
+        ],
+        [
+          "r3c8",
+          "r3c9"
+        ],
+        [
+          "r9c3",
+          "r9c4"
+        ]
+      ],
+      "black": [
+        [
+          "r5c7",
+          "r5c8"
+        ],
+        [
+          "r8c7",
+          "r9c7"
+        ]
+      ]
+    },
+    {
+      "type": "xv",
+      "x": [
+        [
+          "r2c9",
+          "r3c9"
+        ]
+      ]
+    },
+    {
+      "type": "parity",
+      "even": [
+        "r3c7",
+        "r9c9"
+      ],
+      "odd": [
+        "r5c2"
+      ]
+    },
+    {
+      "type": "killer",
+      "cages": [
+        {
+          "cells": [
+            "r5c5",
+            "r5c6",
+            "r5c7",
+            "r6c5",
+            "r6c6",
+            "r7c5"
+          ],
+          "sum": 27
+        },
+        {
+          "cells": [
+            "r4c4",
+            "r5c4"
+          ],
+          "sum": 11
+        },
+        {
+          "cells": [
+            "r8c8",
+            "r8c9",
+            "r9c8",
+            "r9c9"
+          ],
+          "sum": 28
+        },
+        {
+          "cells": [
+            "r1c8",
+            "r1c9",
+            "r2c8",
+            "r2c9"
+          ],
+          "sum": 29
+        },
+        {
+          "cells": [
+            "r1c1",
+            "r1c2",
+            "r2c1",
+            "r2c2"
+          ],
+          "sum": 26
+        },
+        {
+          "cells": [
+            "r8c1",
+            "r8c2",
+            "r9c1",
+            "r9c2"
+          ],
+          "sum": 26
+        }
+      ]
+    },
+    {
+      "type": "anti-knight"
+    }
+  ],
+  "fog": {}
+}

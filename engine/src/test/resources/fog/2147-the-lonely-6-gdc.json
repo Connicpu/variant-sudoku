@@ -1,0 +1,306 @@
+{
+  "id": "2147-the-lonely-6-gdc",
+  "title": "The Lonely 6",
+  "author": "Gdc",
+  "rules": "Irregular 6x6 Sudoku rules apply. Place the digits 1-6 once each in every row, column and region.\nThe grid is mostly covered in fog. Placing correct digits reveals clues in the surrounding 3x3 area.\nDigits along an arrow sum to the digit in that arrows circle.\nArrows may only move orthogonally and don't share cells with other arrows.",
+  "rows": 6,
+  "cols": 6,
+  "digits": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "regions": [
+    [
+      "r2c1",
+      "r3c1",
+      "r4c1",
+      "r5c1",
+      "r6c1",
+      "r6c2"
+    ],
+    [
+      "r1c1",
+      "r1c2",
+      "r2c2",
+      "r3c2",
+      "r3c3",
+      "r4c2"
+    ],
+    [
+      "r1c3",
+      "r1c4",
+      "r2c3",
+      "r2c4",
+      "r2c5",
+      "r3c4"
+    ],
+    [
+      "r4c3",
+      "r5c2",
+      "r5c3",
+      "r6c3",
+      "r6c4",
+      "r6c5"
+    ],
+    [
+      "r1c5",
+      "r1c6",
+      "r2c6",
+      "r3c5",
+      "r3c6",
+      "r4c5"
+    ],
+    [
+      "r4c4",
+      "r4c6",
+      "r5c4",
+      "r5c5",
+      "r5c6",
+      "r6c6"
+    ]
+  ],
+  "givens": {
+    "r6c2": 6,
+    "r6c4": 1
+  },
+  "solution": [
+    6,
+    5,
+    2,
+    3,
+    1,
+    4,
+    3,
+    4,
+    1,
+    5,
+    6,
+    2,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    4,
+    1,
+    6,
+    2,
+    3,
+    5,
+    2,
+    3,
+    5,
+    6,
+    4,
+    1,
+    5,
+    6,
+    4,
+    1,
+    2,
+    3
+  ],
+  "features": [
+    {
+      "type": "shape",
+      "id": "shape-0",
+      "kind": "circle",
+      "cells": [
+        "r1c2"
+      ],
+      "fill": "#FFFFFF",
+      "stroke": "#ff767676"
+    },
+    {
+      "type": "shape",
+      "id": "shape-1",
+      "kind": "circle",
+      "cells": [
+        "r2c2"
+      ],
+      "fill": "#FFFFFF",
+      "stroke": "#ff767676"
+    },
+    {
+      "type": "shape",
+      "id": "shape-2",
+      "kind": "circle",
+      "cells": [
+        "r2c1"
+      ],
+      "fill": "#FFFFFF",
+      "stroke": "#ff767676"
+    },
+    {
+      "type": "shape",
+      "id": "shape-3",
+      "kind": "circle",
+      "cells": [
+        "r2c5"
+      ],
+      "fill": "#FFFFFF",
+      "stroke": "#ff767676"
+    },
+    {
+      "type": "shape",
+      "id": "shape-4",
+      "kind": "circle",
+      "cells": [
+        "r4c3"
+      ],
+      "fill": "#FFFFFF",
+      "stroke": "#ff767676"
+    },
+    {
+      "type": "arrow",
+      "id": "arrow-5",
+      "bulb": [
+        "r1c2"
+      ],
+      "lines": [
+        [
+          "r1c3",
+          "r1c4"
+        ]
+      ],
+      "color": "#ff7c7c7c"
+    },
+    {
+      "type": "arrow",
+      "id": "arrow-6",
+      "bulb": [
+        "r2c2"
+      ],
+      "lines": [
+        [
+          "r2c3",
+          "r3c3"
+        ]
+      ],
+      "color": "#ff7c7c7c"
+    },
+    {
+      "type": "arrow",
+      "id": "arrow-7",
+      "bulb": [
+        "r2c1"
+      ],
+      "lines": [
+        [
+          "r3c1",
+          "r3c2"
+        ]
+      ],
+      "color": "#ff7c7c7c"
+    },
+    {
+      "type": "arrow",
+      "id": "arrow-8",
+      "bulb": [
+        "r2c5"
+      ],
+      "lines": [
+        [
+          "r2c6",
+          "r1c6"
+        ]
+      ],
+      "color": "#ff7c7c7c"
+    },
+    {
+      "type": "arrow",
+      "id": "arrow-9",
+      "bulb": [
+        "r4c3"
+      ],
+      "lines": [
+        [
+          "r4c4",
+          "r3c4"
+        ]
+      ],
+      "color": "#ff7c7c7c"
+    }
+  ],
+  "constraints": [
+    {
+      "type": "rows"
+    },
+    {
+      "type": "columns"
+    },
+    {
+      "type": "regions"
+    },
+    {
+      "type": "arrow",
+      "arrows": [
+        {
+          "bulb": [
+            "r1c2"
+          ],
+          "lines": [
+            [
+              "r1c3",
+              "r1c4"
+            ]
+          ]
+        },
+        {
+          "bulb": [
+            "r2c2"
+          ],
+          "lines": [
+            [
+              "r2c3",
+              "r3c3"
+            ]
+          ]
+        },
+        {
+          "bulb": [
+            "r2c1"
+          ],
+          "lines": [
+            [
+              "r3c1",
+              "r3c2"
+            ]
+          ]
+        },
+        {
+          "bulb": [
+            "r2c5"
+          ],
+          "lines": [
+            [
+              "r2c6",
+              "r1c6"
+            ]
+          ]
+        },
+        {
+          "bulb": [
+            "r4c3"
+          ],
+          "lines": [
+            [
+              "r4c4",
+              "r3c4"
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "fog": {
+    "lights": [
+      "r6c2"
+    ]
+  }
+}

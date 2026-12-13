@@ -1,0 +1,653 @@
+{
+  "id": "2209-lost-toy-again-sandranala",
+  "title": "Lost Toy (again)",
+  "author": "SandraNala",
+  "rules": "Nala lost her Toy in the fog (again). Can you help her find it? \n\nNormal Sudoku rules apply. \nArrow: Digits along an arrow must sum to digit in the circle. Elements of the same color are connected. \nFog of war: The grid is partially covered in fog. Placing correct digits will clear the fog from surrounding cells, possibly revealing more clues.\n\nNala will be thrilled about your help!",
+  "rows": 9,
+  "cols": 9,
+  "digits": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "boxRows": 3,
+  "boxCols": 3,
+  "solution": [
+    7,
+    4,
+    9,
+    1,
+    6,
+    8,
+    5,
+    2,
+    3,
+    8,
+    3,
+    5,
+    2,
+    7,
+    4,
+    1,
+    6,
+    9,
+    6,
+    1,
+    2,
+    9,
+    3,
+    5,
+    4,
+    7,
+    8,
+    5,
+    9,
+    1,
+    3,
+    2,
+    7,
+    8,
+    4,
+    6,
+    4,
+    7,
+    6,
+    8,
+    5,
+    1,
+    3,
+    9,
+    2,
+    3,
+    2,
+    8,
+    4,
+    9,
+    6,
+    7,
+    1,
+    5,
+    2,
+    8,
+    3,
+    7,
+    4,
+    9,
+    6,
+    5,
+    1,
+    9,
+    6,
+    4,
+    5,
+    1,
+    3,
+    2,
+    8,
+    7,
+    1,
+    5,
+    7,
+    6,
+    8,
+    2,
+    9,
+    3,
+    4
+  ],
+  "features": [
+    {
+      "type": "shape",
+      "id": "shape-0",
+      "kind": "circle",
+      "cells": [
+        "r9c9"
+      ],
+      "fill": "#69a59d",
+      "stroke": "#bb6d7b"
+    },
+    {
+      "type": "shape",
+      "id": "shape-1",
+      "kind": "circle",
+      "cells": [
+        "r8c1"
+      ],
+      "fill": "#4bdd57",
+      "stroke": "#00ad00"
+    },
+    {
+      "type": "shape",
+      "id": "shape-2",
+      "kind": "circle",
+      "cells": [
+        "r1c3"
+      ],
+      "fill": "#e35353",
+      "stroke": "#e90000"
+    },
+    {
+      "type": "shape",
+      "id": "shape-3",
+      "kind": "circle",
+      "cells": [
+        "r3c4"
+      ],
+      "fill": "#ebe323",
+      "stroke": "#edd900"
+    },
+    {
+      "type": "shape",
+      "id": "shape-4",
+      "kind": "circle",
+      "cells": [
+        "r1c6"
+      ],
+      "fill": "#f155c5",
+      "stroke": "#eb03dd"
+    },
+    {
+      "type": "shape",
+      "id": "shape-5",
+      "kind": "circle",
+      "cells": [
+        "r2c9"
+      ],
+      "fill": "#d9d5d5",
+      "stroke": "#555555"
+    },
+    {
+      "type": "shape",
+      "id": "shape-6",
+      "kind": "circle",
+      "cells": [
+        "r4c9"
+      ],
+      "fill": "#e99b45",
+      "stroke": "#df4d00"
+    },
+    {
+      "type": "shape",
+      "id": "shape-7",
+      "kind": "circle",
+      "cells": [
+        "r4c2"
+      ],
+      "fill": "#73adf3",
+      "stroke": "#000bf5"
+    },
+    {
+      "type": "shape",
+      "id": "shape-8",
+      "kind": "circle",
+      "cells": [
+        "r8c8"
+      ],
+      "fill": "#9f6939",
+      "stroke": "#310000"
+    },
+    {
+      "type": "shape",
+      "id": "shape-9",
+      "kind": "circle",
+      "cells": [
+        "r3c9"
+      ],
+      "fill": "#51ffe5",
+      "stroke": "#00ffc1"
+    },
+    {
+      "type": "shape",
+      "id": "shape-10",
+      "kind": "circle",
+      "cells": [
+        "r7c4"
+      ],
+      "fill": "#d2aaf7",
+      "stroke": "#690ef6"
+    },
+    {
+      "type": "shape",
+      "id": "shape-11",
+      "kind": "circle",
+      "cells": [
+        "r6c7"
+      ],
+      "fill": "#b5ed23",
+      "stroke": "#59cf00"
+    },
+    {
+      "type": "shape",
+      "id": "shape-12",
+      "kind": "circle",
+      "cells": [
+        "r6c5"
+      ],
+      "fill": "#f3cbcb",
+      "stroke": "#e37575"
+    },
+    {
+      "type": "arrow",
+      "id": "arrow-13",
+      "bulb": [
+        "r8c1"
+      ],
+      "lines": [
+        [
+          "r7c1",
+          "r6c1",
+          "r5c1"
+        ]
+      ],
+      "color": "#ff25d633"
+    },
+    {
+      "type": "arrow",
+      "id": "arrow-14",
+      "bulb": [
+        "r1c3"
+      ],
+      "lines": [
+        [
+          "r1c4",
+          "r2c4",
+          "r3c3",
+          "r3c2",
+          "r2c2"
+        ]
+      ],
+      "color": "#fff47a7a"
+    },
+    {
+      "type": "arrow",
+      "id": "arrow-15",
+      "bulb": [
+        "r3c4"
+      ],
+      "lines": [
+        [
+          "r2c3",
+          "r1c2"
+        ]
+      ],
+      "color": "#fff6ec0d"
+    },
+    {
+      "type": "arrow",
+      "id": "arrow-16",
+      "bulb": [
+        "r1c6"
+      ],
+      "lines": [
+        [
+          "r2c6",
+          "r3c7"
+        ]
+      ],
+      "color": "#fff581ee"
+    },
+    {
+      "type": "arrow",
+      "id": "arrow-17",
+      "bulb": [
+        "r1c6"
+      ],
+      "lines": [
+        [
+          "r1c7",
+          "r1c8",
+          "r2c7"
+        ]
+      ],
+      "color": "#fff581ee"
+    },
+    {
+      "type": "arrow",
+      "id": "arrow-18",
+      "bulb": [
+        "r2c9"
+      ],
+      "lines": [
+        [
+          "r2c8",
+          "r1c9"
+        ]
+      ],
+      "color": "#aaaaaa"
+    },
+    {
+      "type": "arrow",
+      "id": "arrow-19",
+      "bulb": [
+        "r4c9"
+      ],
+      "lines": [
+        [
+          "r5c9",
+          "r6c8",
+          "r5c7"
+        ]
+      ],
+      "color": "#ffefa658"
+    },
+    {
+      "type": "arrow",
+      "id": "arrow-20",
+      "bulb": [
+        "r4c2"
+      ],
+      "lines": [
+        [
+          "r4c3",
+          "r4c4",
+          "r4c5",
+          "r3c5"
+        ]
+      ],
+      "color": "#ff2585fa"
+    },
+    {
+      "type": "arrow",
+      "id": "arrow-21",
+      "bulb": [
+        "r8c8"
+      ],
+      "lines": [
+        [
+          "r7c9",
+          "r8c9"
+        ]
+      ],
+      "color": "#ff986433"
+    },
+    {
+      "type": "arrow",
+      "id": "arrow-22",
+      "bulb": [
+        "r8c8"
+      ],
+      "lines": [
+        [
+          "r7c7",
+          "r8c7"
+        ]
+      ],
+      "color": "#ff986433"
+    },
+    {
+      "type": "arrow",
+      "id": "arrow-23",
+      "bulb": [
+        "r3c9"
+      ],
+      "lines": [
+        [
+          "r4c8",
+          "r3c7"
+        ]
+      ],
+      "color": "#ff20ffe0"
+    },
+    {
+      "type": "arrow",
+      "id": "arrow-24",
+      "bulb": [
+        "r7c4"
+      ],
+      "lines": [
+        [
+          "r8c3",
+          "r7c3"
+        ]
+      ],
+      "color": "#a48a13f8"
+    },
+    {
+      "type": "arrow",
+      "id": "arrow-25",
+      "bulb": [
+        "r7c4"
+      ],
+      "lines": [
+        [
+          "r8c5",
+          "r9c4"
+        ]
+      ],
+      "color": "#a48a13f8"
+    },
+    {
+      "type": "arrow",
+      "id": "arrow-26",
+      "bulb": [
+        "r6c7"
+      ],
+      "lines": [
+        [
+          "r5c6",
+          "r6c6"
+        ]
+      ],
+      "color": "#fface70c"
+    },
+    {
+      "type": "arrow",
+      "id": "arrow-27",
+      "bulb": [
+        "r6c5"
+      ],
+      "lines": [
+        [
+          "r5c5",
+          "r6c4"
+        ]
+      ],
+      "color": "#fff1baba"
+    }
+  ],
+  "constraints": [
+    {
+      "type": "rows"
+    },
+    {
+      "type": "columns"
+    },
+    {
+      "type": "boxes"
+    },
+    {
+      "type": "arrow",
+      "arrows": [
+        {
+          "bulb": [
+            "r8c1"
+          ],
+          "lines": [
+            [
+              "r7c1",
+              "r6c1",
+              "r5c1"
+            ]
+          ]
+        },
+        {
+          "bulb": [
+            "r1c3"
+          ],
+          "lines": [
+            [
+              "r1c4",
+              "r2c4",
+              "r3c3",
+              "r3c2",
+              "r2c2"
+            ]
+          ]
+        },
+        {
+          "bulb": [
+            "r3c4"
+          ],
+          "lines": [
+            [
+              "r2c3",
+              "r1c2"
+            ]
+          ]
+        },
+        {
+          "bulb": [
+            "r1c6"
+          ],
+          "lines": [
+            [
+              "r2c6",
+              "r3c7"
+            ]
+          ]
+        },
+        {
+          "bulb": [
+            "r1c6"
+          ],
+          "lines": [
+            [
+              "r1c7",
+              "r1c8",
+              "r2c7"
+            ]
+          ]
+        },
+        {
+          "bulb": [
+            "r2c9"
+          ],
+          "lines": [
+            [
+              "r2c8",
+              "r1c9"
+            ]
+          ]
+        },
+        {
+          "bulb": [
+            "r4c9"
+          ],
+          "lines": [
+            [
+              "r5c9",
+              "r6c8",
+              "r5c7"
+            ]
+          ]
+        },
+        {
+          "bulb": [
+            "r4c2"
+          ],
+          "lines": [
+            [
+              "r4c3",
+              "r4c4",
+              "r4c5",
+              "r3c5"
+            ]
+          ]
+        },
+        {
+          "bulb": [
+            "r8c8"
+          ],
+          "lines": [
+            [
+              "r7c9",
+              "r8c9"
+            ]
+          ]
+        },
+        {
+          "bulb": [
+            "r8c8"
+          ],
+          "lines": [
+            [
+              "r7c7",
+              "r8c7"
+            ]
+          ]
+        },
+        {
+          "bulb": [
+            "r3c9"
+          ],
+          "lines": [
+            [
+              "r4c8",
+              "r3c7"
+            ]
+          ]
+        },
+        {
+          "bulb": [
+            "r7c4"
+          ],
+          "lines": [
+            [
+              "r8c3",
+              "r7c3"
+            ]
+          ]
+        },
+        {
+          "bulb": [
+            "r7c4"
+          ],
+          "lines": [
+            [
+              "r8c5",
+              "r9c4"
+            ]
+          ]
+        },
+        {
+          "bulb": [
+            "r6c7"
+          ],
+          "lines": [
+            [
+              "r5c6",
+              "r6c6"
+            ]
+          ]
+        },
+        {
+          "bulb": [
+            "r6c5"
+          ],
+          "lines": [
+            [
+              "r5c5",
+              "r6c4"
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "fog": {
+    "lights": [
+      "r1c1",
+      "r1c2",
+      "r1c3",
+      "r2c1",
+      "r2c2",
+      "r2c3"
+    ]
+  }
+}

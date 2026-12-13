@@ -1,0 +1,86 @@
+{
+ "id": "1495-raw-fog-of-war-thepedallingpianist",
+ "title": "Raw Fog of War",
+ "author": "ThePedallingPianist",
+ "rules": "Normal sudoku rules apply.  ie place the digits 1-4, once each, in every row, column and 2x2 box. Some of the grid is covered by fog. Entering a correct digit will clear the fog from the surrounding cells. There is no need to guess. Digits along a grey line form a palindrome ie the digits along the line must read the same forwards and backwards. Palindromes move orthogonally and NOT diagonally. A digit on a palindrome shows how many times that digit appears on that palindrome.",
+ "rows": 4,
+ "cols": 4,
+ "digits": [
+  1,
+  2,
+  3,
+  4
+ ],
+ "boxRows": 2,
+ "boxCols": 2,
+ "solution": [
+  2,
+  3,
+  1,
+  4,
+  4,
+  1,
+  2,
+  3,
+  3,
+  2,
+  4,
+  1,
+  1,
+  4,
+  3,
+  2
+ ],
+ "features": [
+  {
+   "type": "line",
+   "id": "line-0",
+   "cells": [
+    "r1c4",
+    "r2c4",
+    "r2c3",
+    "r3c3",
+    "r4c3",
+    "r4c2",
+    "r3c2",
+    "r3c1",
+    "r2c1"
+   ],
+   "style": "palindrome",
+   "color": "#CFCFCF"
+  }
+ ],
+ "constraints": [
+  {
+   "type": "rows"
+  },
+  {
+   "type": "columns"
+  },
+  {
+   "type": "boxes"
+  },
+  {
+   "type": "palindrome",
+   "lines": [
+    [
+     "r1c4",
+     "r2c4",
+     "r2c3",
+     "r3c3",
+     "r4c3",
+     "r4c2",
+     "r3c2",
+     "r3c1",
+     "r2c1"
+    ]
+   ],
+   "counting": true
+  }
+ ],
+ "fog": {
+  "lights": [
+   "r3c3"
+  ]
+ }
+}

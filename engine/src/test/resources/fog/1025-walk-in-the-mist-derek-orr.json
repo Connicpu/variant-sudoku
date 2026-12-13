@@ -1,0 +1,532 @@
+{
+    "id": "1025-walk-in-the-mist-derek-orr",
+    "title": "Walk in the Mist",
+    "author": "Derek Orr",
+    "rules": "Normal sudoku rules apply. Fog is covering the grid. Your task is to remove the fog by placing correct digits in the grid (no guessing is required). Digits along a grey arrow must sum to the digit in that arrow's circle. Along blue thermometers, digits must increase from the bulb end. Cells separated by a white dot must contain consecutive digits. Cells separated by a black dot contain digits in a ratio of 1:2 (one digit is double the other). Not all dots are necessarily given.",
+    "rows": 9,
+    "cols": 9,
+    "digits": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+    ],
+    "boxRows": 3,
+    "boxCols": 3,
+    "solution": [
+        6,
+        7,
+        2,
+        1,
+        8,
+        5,
+        4,
+        9,
+        3,
+        9,
+        1,
+        4,
+        2,
+        3,
+        6,
+        7,
+        8,
+        5,
+        8,
+        3,
+        5,
+        9,
+        4,
+        7,
+        6,
+        2,
+        1,
+        7,
+        2,
+        3,
+        5,
+        1,
+        4,
+        8,
+        6,
+        9,
+        5,
+        9,
+        1,
+        6,
+        7,
+        8,
+        3,
+        4,
+        2,
+        4,
+        8,
+        6,
+        3,
+        2,
+        9,
+        5,
+        1,
+        7,
+        3,
+        4,
+        8,
+        7,
+        9,
+        2,
+        1,
+        5,
+        6,
+        1,
+        5,
+        9,
+        4,
+        6,
+        3,
+        2,
+        7,
+        8,
+        2,
+        6,
+        7,
+        8,
+        5,
+        1,
+        9,
+        3,
+        4
+    ],
+    "features": [
+        {
+            "type": "shape",
+            "id": "shape-0",
+            "kind": "circle",
+            "cells": [
+                "r1c4"
+            ],
+            "fill": "#34BBE6",
+            "stroke": "#34BBE6"
+        },
+        {
+            "type": "shape",
+            "id": "shape-1",
+            "kind": "circle",
+            "cells": [
+                "r4c4"
+            ],
+            "fill": "#34BBE6",
+            "stroke": "#34BBE6"
+        },
+        {
+            "type": "shape",
+            "id": "shape-2",
+            "kind": "circle",
+            "cells": [
+                "r9c8"
+            ],
+            "fill": "#34BBE6",
+            "stroke": "#34BBE6"
+        },
+        {
+            "type": "shape",
+            "id": "shape-3",
+            "kind": "circle",
+            "cells": [
+                "r3c1"
+            ],
+            "fill": "#FFFFFF",
+            "stroke": "#CFCFCF"
+        },
+        {
+            "type": "shape",
+            "id": "shape-4",
+            "kind": "circle",
+            "cells": [
+                "r2c1"
+            ],
+            "fill": "#FFFFFF",
+            "stroke": "#CFCFCF"
+        },
+        {
+            "type": "shape",
+            "id": "shape-5",
+            "kind": "circle",
+            "cells": [
+                "r1c5"
+            ],
+            "fill": "#FFFFFF",
+            "stroke": "#CFCFCF"
+        },
+        {
+            "type": "shape",
+            "id": "shape-6",
+            "kind": "circle",
+            "cells": [
+                "r5c1"
+            ],
+            "fill": "#FFFFFF",
+            "stroke": "#CFCFCF"
+        },
+        {
+            "type": "shape",
+            "id": "shape-7",
+            "kind": "circle",
+            "cells": [
+                "r7c6"
+            ],
+            "fill": "#FFFFFF",
+            "stroke": "#CFCFCF"
+        },
+        {
+            "type": "edge",
+            "id": "edge-8",
+            "cells": [
+                "r3c1",
+                "r4c1"
+            ],
+            "kind": "kropki-white",
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "edge",
+            "id": "edge-9",
+            "cells": [
+                "r1c6",
+                "r2c6"
+            ],
+            "kind": "kropki-white",
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "edge",
+            "id": "edge-10",
+            "cells": [
+                "r2c7",
+                "r2c8"
+            ],
+            "kind": "kropki-white",
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "edge",
+            "id": "edge-11",
+            "cells": [
+                "r7c3",
+                "r8c3"
+            ],
+            "kind": "kropki-white",
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "edge",
+            "id": "edge-12",
+            "cells": [
+                "r6c9",
+                "r7c9"
+            ],
+            "kind": "kropki-white",
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "edge",
+            "id": "edge-13",
+            "cells": [
+                "r8c8",
+                "r8c9"
+            ],
+            "kind": "kropki-white",
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "edge",
+            "id": "edge-14",
+            "cells": [
+                "r7c2",
+                "r7c3"
+            ],
+            "kind": "kropki-black",
+            "color": "#000000"
+        },
+        {
+            "type": "edge",
+            "id": "edge-15",
+            "cells": [
+                "r8c5",
+                "r8c6"
+            ],
+            "kind": "kropki-black",
+            "color": "#000000"
+        },
+        {
+            "type": "edge",
+            "id": "edge-16",
+            "cells": [
+                "r8c9",
+                "r9c9"
+            ],
+            "kind": "kropki-black",
+            "color": "#000000"
+        },
+        {
+            "type": "line",
+            "id": "line-17",
+            "cells": [
+                "r1c4",
+                "r1c3"
+            ],
+            "style": "thermometer",
+            "color": "#34BBE6"
+        },
+        {
+            "type": "line",
+            "id": "line-18",
+            "cells": [
+                "r4c4",
+                "r5c4",
+                "r5c5",
+                "r5c6",
+                "r6c6"
+            ],
+            "style": "thermometer",
+            "color": "#34BBE6"
+        },
+        {
+            "type": "line",
+            "id": "line-19",
+            "cells": [
+                "r9c8",
+                "r9c9"
+            ],
+            "style": "thermometer",
+            "color": "#34BBE6"
+        },
+        {
+            "type": "arrow",
+            "id": "arrow-20",
+            "bulb": [
+                "r3c1"
+            ],
+            "lines": [
+                [
+                    "r3c2",
+                    "r3c3"
+                ]
+            ],
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "arrow",
+            "id": "arrow-21",
+            "bulb": [
+                "r2c1"
+            ],
+            "lines": [
+                [
+                    "r2c2",
+                    "r1c3",
+                    "r2c3",
+                    "r2c4"
+                ]
+            ],
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "arrow",
+            "id": "arrow-22",
+            "bulb": [
+                "r1c5"
+            ],
+            "lines": [
+                [
+                    "r2c5",
+                    "r3c5",
+                    "r4c5"
+                ]
+            ],
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "arrow",
+            "id": "arrow-23",
+            "bulb": [
+                "r5c1"
+            ],
+            "lines": [
+                [
+                    "r4c2",
+                    "r4c3"
+                ]
+            ],
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "arrow",
+            "id": "arrow-24",
+            "bulb": [
+                "r7c6"
+            ],
+            "lines": [
+                [
+                    "r7c7",
+                    "r6c8"
+                ]
+            ],
+            "color": "#CFCFCF"
+        }
+    ],
+    "constraints": [
+        {
+            "type": "rows"
+        },
+        {
+            "type": "columns"
+        },
+        {
+            "type": "boxes"
+        },
+        {
+            "type": "kropki",
+            "white": [
+                [
+                    "r3c1",
+                    "r4c1"
+                ],
+                [
+                    "r1c6",
+                    "r2c6"
+                ],
+                [
+                    "r2c7",
+                    "r2c8"
+                ],
+                [
+                    "r7c3",
+                    "r8c3"
+                ],
+                [
+                    "r6c9",
+                    "r7c9"
+                ],
+                [
+                    "r8c8",
+                    "r8c9"
+                ]
+            ],
+            "black": [
+                [
+                    "r7c2",
+                    "r7c3"
+                ],
+                [
+                    "r8c5",
+                    "r8c6"
+                ],
+                [
+                    "r8c9",
+                    "r9c9"
+                ]
+            ]
+        },
+        {
+            "type": "thermometer",
+            "lines": [
+                [
+                    "r1c4",
+                    "r1c3"
+                ],
+                [
+                    "r4c4",
+                    "r5c4",
+                    "r5c5",
+                    "r5c6",
+                    "r6c6"
+                ],
+                [
+                    "r9c8",
+                    "r9c9"
+                ]
+            ]
+        },
+        {
+            "type": "arrow",
+            "arrows": [
+                {
+                    "bulb": [
+                        "r3c1"
+                    ],
+                    "lines": [
+                        [
+                            "r3c2",
+                            "r3c3"
+                        ]
+                    ]
+                },
+                {
+                    "bulb": [
+                        "r2c1"
+                    ],
+                    "lines": [
+                        [
+                            "r2c2",
+                            "r1c3",
+                            "r2c3",
+                            "r2c4"
+                        ]
+                    ]
+                },
+                {
+                    "bulb": [
+                        "r1c5"
+                    ],
+                    "lines": [
+                        [
+                            "r2c5",
+                            "r3c5",
+                            "r4c5"
+                        ]
+                    ]
+                },
+                {
+                    "bulb": [
+                        "r5c1"
+                    ],
+                    "lines": [
+                        [
+                            "r4c2",
+                            "r4c3"
+                        ]
+                    ]
+                },
+                {
+                    "bulb": [
+                        "r7c6"
+                    ],
+                    "lines": [
+                        [
+                            "r7c7",
+                            "r6c8"
+                        ]
+                    ]
+                }
+            ]
+        }
+    ],
+    "fog": {
+        "lights": [
+            "r1c1",
+            "r2c1",
+            "r3c1",
+            "r1c2",
+            "r2c2",
+            "r3c2",
+            "r1c3",
+            "r2c3",
+            "r3c3"
+        ]
+    }
+}

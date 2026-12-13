@@ -1,0 +1,978 @@
+{
+  "id": "1832-brain-fog-scojo",
+  "title": "Brain Fog",
+  "author": "Scojo",
+  "rules": "Normal sudoku rules apply: Place the digits 1-9 once each in every row, column, and 3x3 box.\n\nFog of War: Most of the grid is obscured by fog. Placing a correct digit will remove the fog surrounding that cell.\n\nCipher: Each letter from A-J uniquely represents one of the digits 0-9. A two letter clue represents a two digit number which does not begin with 0.\n\nX-Sum: A clue outside the grid represents the sum of the digits in the first X cells seen from that clue, where X is the first cell seen.\n\nKiller: Digits in a cage do not repeat and sum to the total, which is given in the leftmost cell of the highest row of the cage.\n\nCells outside the sudoku grid can be notated, but do not need to be filled as part of the solution.",
+  "rows": 11,
+  "cols": 14,
+  "digits": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "regions": [
+    [
+      "r2c2",
+      "r2c3",
+      "r2c4",
+      "r3c2",
+      "r3c3",
+      "r3c4",
+      "r4c2",
+      "r4c3",
+      "r4c4"
+    ],
+    [
+      "r2c5",
+      "r2c6",
+      "r2c7",
+      "r3c5",
+      "r3c6",
+      "r3c7",
+      "r4c5",
+      "r4c6",
+      "r4c7"
+    ],
+    [
+      "r2c8",
+      "r2c9",
+      "r2c10",
+      "r3c8",
+      "r3c9",
+      "r3c10",
+      "r4c8",
+      "r4c9",
+      "r4c10"
+    ],
+    [
+      "r5c2",
+      "r5c3",
+      "r5c4",
+      "r6c2",
+      "r6c3",
+      "r6c4",
+      "r7c2",
+      "r7c3",
+      "r7c4"
+    ],
+    [
+      "r5c5",
+      "r5c6",
+      "r5c7",
+      "r6c5",
+      "r6c6",
+      "r6c7",
+      "r7c5",
+      "r7c6",
+      "r7c7"
+    ],
+    [
+      "r5c8",
+      "r5c9",
+      "r5c10",
+      "r6c8",
+      "r6c9",
+      "r6c10",
+      "r7c8",
+      "r7c9",
+      "r7c10"
+    ],
+    [
+      "r8c2",
+      "r8c3",
+      "r8c4",
+      "r9c2",
+      "r9c3",
+      "r9c4",
+      "r10c2",
+      "r10c3",
+      "r10c4"
+    ],
+    [
+      "r8c5",
+      "r8c6",
+      "r8c7",
+      "r9c5",
+      "r9c6",
+      "r9c7",
+      "r10c5",
+      "r10c6",
+      "r10c7"
+    ],
+    [
+      "r8c8",
+      "r8c9",
+      "r8c10",
+      "r9c8",
+      "r9c9",
+      "r9c10",
+      "r10c8",
+      "r10c9",
+      "r10c10"
+    ]
+  ],
+  "solution": [
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    7,
+    2,
+    8,
+    5,
+    6,
+    4,
+    1,
+    3,
+    9,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    1,
+    5,
+    3,
+    8,
+    7,
+    9,
+    6,
+    4,
+    2,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    4,
+    9,
+    6,
+    2,
+    1,
+    3,
+    7,
+    8,
+    5,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    6,
+    8,
+    5,
+    1,
+    4,
+    2,
+    3,
+    9,
+    7,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    3,
+    4,
+    2,
+    6,
+    9,
+    7,
+    8,
+    5,
+    1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    9,
+    1,
+    7,
+    3,
+    8,
+    5,
+    2,
+    6,
+    4,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    8,
+    7,
+    4,
+    9,
+    3,
+    1,
+    5,
+    2,
+    6,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    2,
+    6,
+    9,
+    7,
+    5,
+    8,
+    4,
+    1,
+    3,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    5,
+    3,
+    1,
+    4,
+    2,
+    6,
+    9,
+    7,
+    8,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1
+  ],
+  "features": [
+    {
+      "type": "cell-shade",
+      "id": "shade-1",
+      "cells": [
+        "r2c13",
+        "r2c14",
+        "r3c13",
+        "r3c14",
+        "r4c13",
+        "r4c14",
+        "r5c13",
+        "r5c14",
+        "r6c13",
+        "r6c14",
+        "r7c13",
+        "r7c14",
+        "r8c13",
+        "r8c14",
+        "r9c13",
+        "r9c14",
+        "r10c13",
+        "r10c14",
+        "r11c13",
+        "r11c14"
+      ],
+      "fill": "#FFFFFF"
+    },
+    {
+      "type": "label",
+      "id": "label-20",
+      "text": "A",
+      "cell": "r2c13",
+      "color": "#ffffff"
+    },
+    {
+      "type": "label",
+      "id": "label-21",
+      "text": "IF",
+      "cell": "r1c6",
+      "color": "#ffffff"
+    },
+    {
+      "type": "label",
+      "id": "label-22",
+      "text": "E",
+      "cell": "r3c1",
+      "color": "#ffffff"
+    },
+    {
+      "type": "label",
+      "id": "label-23",
+      "text": "G",
+      "cell": "r3c11",
+      "color": "#ffffff"
+    },
+    {
+      "type": "label",
+      "id": "label-24",
+      "text": "H",
+      "cell": "r6c1",
+      "color": "#ffffff"
+    },
+    {
+      "type": "label",
+      "id": "label-25",
+      "text": "E",
+      "cell": "r6c11",
+      "color": "#ffffff"
+    },
+    {
+      "type": "label",
+      "id": "label-26",
+      "text": "A",
+      "cell": "r9c1",
+      "color": "#ffffff"
+    },
+    {
+      "type": "label",
+      "id": "label-27",
+      "text": "A",
+      "cell": "r9c11",
+      "color": "#ffffff"
+    },
+    {
+      "type": "label",
+      "id": "label-28",
+      "text": "C",
+      "cell": "r11c6",
+      "color": "#ffffff"
+    },
+    {
+      "type": "label",
+      "id": "label-29",
+      "text": "B",
+      "cell": "r3c13",
+      "color": "#ffffff"
+    },
+    {
+      "type": "label",
+      "id": "label-30",
+      "text": "C",
+      "cell": "r4c13",
+      "color": "#ffffff"
+    },
+    {
+      "type": "label",
+      "id": "label-31",
+      "text": "D",
+      "cell": "r5c13",
+      "color": "#ffffff"
+    },
+    {
+      "type": "label",
+      "id": "label-32",
+      "text": "E",
+      "cell": "r6c13",
+      "color": "#ffffff"
+    },
+    {
+      "type": "label",
+      "id": "label-33",
+      "text": "F",
+      "cell": "r7c13",
+      "color": "#ffffff"
+    },
+    {
+      "type": "label",
+      "id": "label-34",
+      "text": "G",
+      "cell": "r8c13",
+      "color": "#ffffff"
+    },
+    {
+      "type": "label",
+      "id": "label-35",
+      "text": "H",
+      "cell": "r9c13",
+      "color": "#ffffff"
+    },
+    {
+      "type": "label",
+      "id": "label-36",
+      "text": "I",
+      "cell": "r10c13",
+      "color": "#ffffff"
+    },
+    {
+      "type": "label",
+      "id": "label-37",
+      "text": "J",
+      "cell": "r11c13",
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-38",
+      "cells": [
+        "r1c14",
+        "r2c14"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-39",
+      "cells": [
+        "r1c14",
+        "r1c13",
+        "r2c13",
+        "r2c12",
+        "r3c12",
+        "r4c12",
+        "r5c12",
+        "r6c12",
+        "r7c12",
+        "r8c12",
+        "r9c12",
+        "r10c12",
+        "r11c12"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-40",
+      "cells": [
+        "r1c13",
+        "r1c12",
+        "r2c12",
+        "r2c11",
+        "r1c11",
+        "r1c12"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-41",
+      "cells": [
+        "r3c13",
+        "r3c12",
+        "r3c11"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-42",
+      "cells": [
+        "r4c13",
+        "r4c12",
+        "r4c11"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-43",
+      "cells": [
+        "r5c13",
+        "r5c12",
+        "r5c11"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-44",
+      "cells": [
+        "r6c13",
+        "r6c12",
+        "r6c11"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-45",
+      "cells": [
+        "r7c13",
+        "r7c12",
+        "r7c11"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-46",
+      "cells": [
+        "r8c13",
+        "r8c12",
+        "r8c11"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-47",
+      "cells": [
+        "r9c13",
+        "r9c12",
+        "r9c11"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-48",
+      "cells": [
+        "r10c13",
+        "r10c12",
+        "r10c11"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-49",
+      "cells": [
+        "r11c1",
+        "r11c2"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-50",
+      "cells": [
+        "r11c13",
+        "r11c12",
+        "r11c11"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-51",
+      "cells": [
+        "r1c11",
+        "r1c10",
+        "r2c10"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-52",
+      "cells": [
+        "r11c1",
+        "r10c1",
+        "r10c2"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-53",
+      "cells": [
+        "r1c10",
+        "r1c9",
+        "r2c9"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-54",
+      "cells": [
+        "r10c1",
+        "r9c1",
+        "r9c2"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-55",
+      "cells": [
+        "r1c9",
+        "r1c8",
+        "r2c8"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-56",
+      "cells": [
+        "r9c1",
+        "r8c1",
+        "r8c2"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-57",
+      "cells": [
+        "r1c8",
+        "r1c7",
+        "r2c7"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-58",
+      "cells": [
+        "r8c1",
+        "r7c1",
+        "r7c2"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-59",
+      "cells": [
+        "r1c7",
+        "r1c6",
+        "r2c6"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-60",
+      "cells": [
+        "r7c1",
+        "r6c1",
+        "r6c2"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-61",
+      "cells": [
+        "r1c6",
+        "r1c5",
+        "r2c5"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-62",
+      "cells": [
+        "r6c1",
+        "r5c1",
+        "r5c2"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-63",
+      "cells": [
+        "r1c5",
+        "r1c4",
+        "r2c4"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-64",
+      "cells": [
+        "r5c1",
+        "r4c1",
+        "r4c2"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-65",
+      "cells": [
+        "r1c4",
+        "r1c3",
+        "r2c3"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-66",
+      "cells": [
+        "r4c1",
+        "r3c1",
+        "r2c1",
+        "r2c2",
+        "r1c2",
+        "r1c3"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-67",
+      "cells": [
+        "r1c2",
+        "r1c1",
+        "r2c1"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "line",
+      "id": "line-68",
+      "cells": [
+        "r3c1",
+        "r3c2"
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "type": "label",
+      "id": "label-69",
+      "text": "A",
+      "cell": "r3c3"
+    },
+    {
+      "type": "cage",
+      "id": "cage-70",
+      "cells": [
+        "r3c3",
+        "r3c4"
+      ]
+    },
+    {
+      "type": "label",
+      "id": "label-71",
+      "text": "EF",
+      "cell": "r3c5"
+    },
+    {
+      "type": "cage",
+      "id": "cage-72",
+      "cells": [
+        "r3c5",
+        "r4c5",
+        "r4c6",
+        "r5c6"
+      ]
+    },
+    {
+      "type": "label",
+      "id": "label-73",
+      "text": "G",
+      "cell": "r5c4"
+    },
+    {
+      "type": "cage",
+      "id": "cage-74",
+      "cells": [
+        "r5c4",
+        "r5c5"
+      ]
+    },
+    {
+      "type": "label",
+      "id": "label-75",
+      "text": "ED",
+      "cell": "r4c7"
+    },
+    {
+      "type": "cage",
+      "id": "cage-76",
+      "cells": [
+        "r4c7",
+        "r4c8"
+      ]
+    },
+    {
+      "type": "label",
+      "id": "label-77",
+      "text": "EJ",
+      "cell": "r5c7"
+    },
+    {
+      "type": "cage",
+      "id": "cage-78",
+      "cells": [
+        "r5c7",
+        "r5c8",
+        "r5c9"
+      ]
+    },
+    {
+      "type": "label",
+      "id": "label-79",
+      "text": "BD",
+      "cell": "r6c6"
+    },
+    {
+      "type": "cage",
+      "id": "cage-80",
+      "cells": [
+        "r6c6",
+        "r7c6",
+        "r8c6"
+      ]
+    },
+    {
+      "type": "label",
+      "id": "label-81",
+      "text": "C",
+      "cell": "r7c7"
+    },
+    {
+      "type": "cage",
+      "id": "cage-82",
+      "cells": [
+        "r7c7",
+        "r7c8"
+      ]
+    },
+    {
+      "type": "label",
+      "id": "label-83",
+      "text": "EC",
+      "cell": "r8c7"
+    },
+    {
+      "type": "cage",
+      "id": "cage-84",
+      "cells": [
+        "r8c7",
+        "r8c8",
+        "r8c9",
+        "r8c10",
+        "r9c10"
+      ]
+    },
+    {
+      "type": "label",
+      "id": "label-85",
+      "text": "J",
+      "cell": "r8c4"
+    },
+    {
+      "type": "cage",
+      "id": "cage-86",
+      "cells": [
+        "r8c4"
+      ]
+    }
+  ],
+  "constraints": [
+    {
+      "type": "rows"
+    },
+    {
+      "type": "columns"
+    },
+    {
+      "type": "regions"
+    }
+  ],
+  "notes": [
+    "Regions cover 81 of 154 cells. Rows and columns still apply to the whole grid."
+  ],
+  "fog": {
+    "lights": [
+      "r6c6",
+      "r1c1",
+      "r1c2",
+      "r1c3",
+      "r1c4",
+      "r1c5",
+      "r1c6",
+      "r1c7",
+      "r1c8",
+      "r1c9",
+      "r1c10",
+      "r1c11",
+      "r1c12",
+      "r1c13",
+      "r1c14",
+      "r2c1",
+      "r2c11",
+      "r2c12",
+      "r2c13",
+      "r2c14",
+      "r3c1",
+      "r3c11",
+      "r3c12",
+      "r3c13",
+      "r3c14",
+      "r4c1",
+      "r4c11",
+      "r4c12",
+      "r4c13",
+      "r4c14",
+      "r5c1",
+      "r5c11",
+      "r5c12",
+      "r5c13",
+      "r5c14",
+      "r6c1",
+      "r6c11",
+      "r6c12",
+      "r6c13",
+      "r6c14",
+      "r7c1",
+      "r7c11",
+      "r7c12",
+      "r7c13",
+      "r7c14",
+      "r8c1",
+      "r8c11",
+      "r8c12",
+      "r8c13",
+      "r8c14",
+      "r9c1",
+      "r9c11",
+      "r9c12",
+      "r9c13",
+      "r9c14",
+      "r10c1",
+      "r10c11",
+      "r10c12",
+      "r10c13",
+      "r10c14",
+      "r11c1",
+      "r11c2",
+      "r11c3",
+      "r11c4",
+      "r11c5",
+      "r11c6",
+      "r11c7",
+      "r11c8",
+      "r11c9",
+      "r11c10",
+      "r11c11",
+      "r11c12",
+      "r11c13",
+      "r11c14"
+    ]
+  }
+}

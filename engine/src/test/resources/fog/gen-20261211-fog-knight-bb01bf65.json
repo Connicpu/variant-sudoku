@@ -1,0 +1,275 @@
+{
+    "id": "gen-20261211-fog-knight-bb01bf65",
+    "title": "Silver Night Ride",
+    "author": "Philline (generated)",
+    "rules": "Normal sudoku rules apply. Cells a knight's move apart cannot contain the same digit. Along each thermometer, digits strictly increase from the bulb end. The grid is covered in fog. Placing a correct digit clears the fog from that cell and the cells around it.",
+    "rows": 9,
+    "cols": 9,
+    "digits": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+    ],
+    "boxRows": 3,
+    "boxCols": 3,
+    "givens": {
+        "r1c5": 1,
+        "r3c1": 2,
+        "r3c5": 4,
+        "r3c9": 7,
+        "r4c7": 1,
+        "r6c5": 3,
+        "r7c4": 1,
+        "r7c6": 3,
+        "r8c3": 2,
+        "r8c4": 8,
+        "r8c7": 7
+    },
+    "solution": [
+        4,
+        7,
+        6,
+        9,
+        1,
+        2,
+        3,
+        5,
+        8,
+        3,
+        1,
+        8,
+        5,
+        7,
+        6,
+        2,
+        4,
+        9,
+        2,
+        9,
+        5,
+        3,
+        4,
+        8,
+        6,
+        1,
+        7,
+        6,
+        2,
+        3,
+        4,
+        8,
+        9,
+        1,
+        7,
+        5,
+        5,
+        8,
+        7,
+        6,
+        2,
+        1,
+        9,
+        3,
+        4,
+        9,
+        4,
+        1,
+        7,
+        3,
+        5,
+        8,
+        2,
+        6,
+        7,
+        6,
+        4,
+        1,
+        9,
+        3,
+        5,
+        8,
+        2,
+        1,
+        5,
+        2,
+        8,
+        6,
+        4,
+        7,
+        9,
+        3,
+        8,
+        3,
+        9,
+        2,
+        5,
+        7,
+        4,
+        6,
+        1
+    ],
+    "features": [
+        {
+            "type": "line",
+            "id": "thermo-0",
+            "cells": [
+                "r9c5",
+                "r8c5",
+                "r7c5"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-1",
+            "cells": [
+                "r3c4",
+                "r3c3",
+                "r3c2"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-2",
+            "cells": [
+                "r3c8",
+                "r3c7",
+                "r3c6"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-3",
+            "cells": [
+                "r7c6",
+                "r7c7",
+                "r7c8"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-4",
+            "cells": [
+                "r7c4",
+                "r7c3",
+                "r7c2"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-5",
+            "cells": [
+                "r4c4",
+                "r4c5",
+                "r4c6"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-6",
+            "cells": [
+                "r4c7",
+                "r5c8",
+                "r6c9"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-7",
+            "cells": [
+                "r4c3",
+                "r5c2",
+                "r6c1"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        }
+    ],
+    "constraints": [
+        {
+            "type": "rows"
+        },
+        {
+            "type": "columns"
+        },
+        {
+            "type": "boxes"
+        },
+        {
+            "type": "anti-knight"
+        },
+        {
+            "type": "thermometer",
+            "lines": [
+                [
+                    "r9c5",
+                    "r8c5",
+                    "r7c5"
+                ],
+                [
+                    "r3c4",
+                    "r3c3",
+                    "r3c2"
+                ],
+                [
+                    "r3c8",
+                    "r3c7",
+                    "r3c6"
+                ],
+                [
+                    "r7c6",
+                    "r7c7",
+                    "r7c8"
+                ],
+                [
+                    "r7c4",
+                    "r7c3",
+                    "r7c2"
+                ],
+                [
+                    "r4c4",
+                    "r4c5",
+                    "r4c6"
+                ],
+                [
+                    "r4c7",
+                    "r5c8",
+                    "r6c9"
+                ],
+                [
+                    "r4c3",
+                    "r5c2",
+                    "r6c1"
+                ]
+            ]
+        }
+    ],
+    "fog": {},
+    "source": "generated",
+    "generator": {
+        "tool": "variant-sudoku generator 1",
+        "recipe": "fog-knight",
+        "seed": 7432421221,
+        "grade": "easy",
+        "rounds": 21
+    }
+}

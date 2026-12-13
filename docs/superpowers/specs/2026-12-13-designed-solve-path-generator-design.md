@@ -32,9 +32,24 @@ The random build (`Generator.generate`) works in four steps:
 
 `Grader` never guesses. A round runs every engine constraint's `eliminate` (house hidden
 singles and naked pairs, thermometer, arrow, cage, dot, X/V and chess-move eliminations) and
-then places naked singles. A plain puzzle passes when the rounds fill the grid. For fog, the
-grader plays as the app does: no cell starts lit, a correct digit (a given counts) clears its
-cell and the eight around it, only drawn clues whose cells are all uncovered are used, and
+then places naked singles. A plain puzzle passes when the rounds fill the grid.
+
+The app's fog rules are those of `visibleFog` in `state/PlayState.kt`:
+
+- Cells listed in `Fog.lights` start clear, and every other cell starts covered. The importers
+  fill `lights` from f-puzzles and SudokuPad `foglight`. An f-puzzles `fogofwar` list names the
+  covered cells instead, and the importer turns it into the lights that are its complement.
+- With no triggers, every cell holding its correct digit, givens included, clears itself and its
+  king neighbourhood (the 3×3 around it).
+- When the puzzle has `triggereffect` triggers, they replace the 3×3 rule. Each trigger reveals
+  only its listed `reveal` cells, once every cell in its `cells` holds its correct digit.
+- A covered cell shows nothing, givens included.
+
+For fog, the current `Grader` models only the subset the random generator emits: `Design.puzzle`
+writes `Fog(lights = emptyList())` with no triggers, so no cell starts lit and a correct digit
+(a given counts) clears its cell and the eight around it. The grader never reads `Fog.lights` or
+`Fog.triggers`, so it does not reproduce hand-made fog puzzles that start with lit cells or use
+triggers. Within that model, only drawn clues whose cells are all uncovered are used, and
 digits are placed only in uncovered cells. Each reveal pass restarts from the digits known so
 far, and the round count accumulates across passes.
 
@@ -186,8 +201,8 @@ confirms that rounds from the traced solver equal `Grade.rounds` for every curre
 
 ### Input
 
-The solver takes a `LoadedPuzzle` (from `puzzle.load()`), the givens, and a fog description,
-not a `Design`. `Design` is specific to generated puzzles, and calibration runs the same solver
+The solver takes a `LoadedPuzzle` (from `puzzle.load()`), the givens, and the puzzle's `Fog`
+(its lights and triggers), not a `Design`. `Design` is specific to generated puzzles, and calibration runs the same solver
 on hand-made catalog puzzles.
 
 For a **generated** puzzle, the solving copy puts each clue in its own constraint spec instead of
@@ -246,9 +261,10 @@ makes it public for the generator to call:
 
 - Visibility starts from `Fog.lights`. A digit is **known** to the player only when its cell is
   visible. A given under fog is unknown until its cell is uncovered. Today's `Grader` treats
-  every given as known from the start. That matches the app for every existing fog puzzle,
-  because each given there clears its own cell at the start. The two differ only for hidden
-  givens, which are new.
+  every given as known from the start, which is right for the generated fog puzzles it grades,
+  since their givens clear their own cells at the start. It is not right in general: a trigger
+  puzzle can keep a given covered, and hand-made puzzles such as "Given but Hidden" do. The
+  traced solver follows the app here.
 - When a visible cell is placed or a given is uncovered, the values go through `visibleFog`
   and visibility is recomputed. That is what makes triggers and delayed triggers behave as in
   the app.
@@ -630,7 +646,9 @@ Tests are in `generator/src/test` and `engine/src/test`.
 - The aha test on a puzzle where two sources are both needed and on one where one source would
   have been enough.
 - Pruning removes a decorative clue and a decorative given and keeps the rest.
-- Fog: the traced solver agrees with `visibleFog` for lights, triggers and delayed givens.
+- Fog: the traced solver agrees with `visibleFog` for lights, triggers and delayed givens, on
+  generated puzzles and on the hand-made fog puzzles in the catalog, including trigger puzzles.
+- Fog: a given that starts covered is not known to the traced solver until its cell is uncovered.
 
 **Builder and witness (phase 3)**
 
@@ -651,7 +669,13 @@ Tests are in `generator/src/test` and `engine/src/test`.
 The scorer's thresholds are tuned before any generated puzzle is judged. The calibration run
 scores the hand-made puzzles in `/workspace/sudoku-catalog/site/index.json` (those with no
 `source` of `generated`). The catalog has 303. The run uses the 108 rated easy or very easy
-(difficulty 1 or 2), of which 106 are 9×9 and 4 have fog. Puzzles with no stored solution get
+(difficulty 1 or 2), of which 106 are 9×9 and 4 have fog. The traced solver takes each puzzle's
+own `Fog`, with its lights and triggers, and computes visibility with the engine's `visibleFog`,
+so hand-made fog puzzles are graded as the app plays them, not with the current `Grader`'s
+no-lights, no-triggers model. The 4 easy hand-made fog puzzles all start with lit cells and have
+no triggers. The catalog has 29 hand-made fog puzzles in all, 4 of them with triggers; the other
+25 are also scored and reported separately, to give the fog thresholds more puzzles to compare
+against. Puzzles with no stored solution get
 one from the engine's `Solver`. Puzzles the traced solver cannot finish, because they need
 techniques it does not have, are reported and left out. The report lists how many pass each
 check.

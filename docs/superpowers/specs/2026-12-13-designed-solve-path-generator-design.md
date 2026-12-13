@@ -65,8 +65,8 @@ In scope: the traced solver, the clue proposer, the witness grid, the builder, t
 designed recipes, and one small engine change for fog (delayed givens).
 
 Out of scope: difficulty levels above easy, any change to the random build, changes to the
-catalog's publishing steps, and changes to how the app plays non-fog puzzles. Symmetric layouts
-are not part of the designed build (see Clue proposer).
+catalog's publishing steps, and changes to how the app plays non-fog puzzles. Symmetry in designed builds is only
+a soft scoring preference (see Builder), never a requirement.
 
 ## Delivery in phases
 
@@ -334,10 +334,9 @@ Given the witness, the proposer lists candidate clues of the kinds the recipe al
   In fog they must lie entirely in currently uncovered cells.
 - The list is capped at 60 candidates per step. If more qualify, the cap is filled by shape
   smoothness and number of undetermined cells, with seeded ties.
-- **No symmetry.** The random build places clues in symmetric sets. A designed puzzle is built
-  one clue at a time because each clue is there for a reason, so symmetry is not enforced. The
-  non-symmetry parts of `aestheticScore` still apply: smooth lines, spread across the boxes,
-  and a clean grid.
+- The shape parts of `aestheticScore` apply to candidates: smooth lines, spread across the
+  boxes, and a clean grid. Its symmetry part does not; symmetry in the designed build is a soft
+  scoring preference in the builder (see below). The random build keeps its symmetric sets.
 
 ## Builder (phase 3)
 
@@ -345,8 +344,11 @@ Given the witness, the proposer lists candidate clues of the kinds the recipe al
 
 ### The loop
 
-1. **Setup.** Draw the witness with the grid search using only the whole-grid rules. For fog,
-   draw the starting window (below).
+1. **Setup.** Draw the witness with the grid search using only the whole-grid rules. Draw the
+   symmetry preference with a generator seeded from the recipe seed: 180° rotation (`Rot180`)
+   with probability 30%, left-right mirror (`MirrorH`) 15%, top-bottom mirror (`MirrorV`) 15%,
+   90° turn (`Rot90`) 10%, or no symmetry 30%. The recipe may pin the choice with `symmetry`.
+   For fog, draw the starting window (below).
 2. **Break-in.** Choose the first clue with the break-in rule below.
 3. **Run.** Run the traced solver on everything placed so far, until it solves or is stuck.
 4. **Stuck.** Gather candidates from the proposer and wishes. Trial-solve each one: place it,
@@ -372,8 +374,29 @@ calibrated (see Testing).
 | Reveal (fog only) | Newly uncovered cells divided by 9, capped at 1. | 2 |
 | Shape | The clue's `shapeSmoothness` / 100. | 1 |
 | Length (recipes with `preferLongThermos`) | Thermometer length divided by 9. | 1 |
+| Symmetry | 1 if the candidate or wish is the image, under the chosen symmetry, of a clue of the same kind already placed; 0 otherwise. Always 0 when no symmetry was chosen. | 0.5 |
 
 A trial with `n = 0` is discarded. Ties are broken by a draw from `Random(seed * 31 + step)`.
+
+### Symmetry as a soft preference
+
+Symmetry is a preference in the builder's candidate scoring, not a rule. The random build places
+clues in symmetric sets because it has no sense of a solve path; in a designed build a forced
+symmetry can conflict with a good early break-in, so nothing requires it.
+
+- A candidate or wish earns the symmetry term when applying the chosen symmetry to the cells of
+  a clue already placed gives exactly its cells. For a thermometer or an arrow the direction
+  counts too: the image must keep the bulb at the corresponding end. For a dot or X/V clue the
+  kind must match (white or black, X or V), and for a cage the total must match.
+- A wish is scored the same way, by its shape, before the grid search is run.
+- The bonus is small by design. Its starting weight is 0.5 (calibrated), against 3 for progress
+  and 2 for interaction (6 while the aha slot is open), so it decides between candidates that
+  are otherwise close and never outweighs real progress or interaction.
+- It never overrides a hard rule. Candidates discarded by the break-in rule, by the fog rule
+  that a clue counts only once all its cells are uncovered, by `n = 0`, or by the box limit,
+  stay discarded however symmetric they are.
+- The chosen symmetry is recorded in `<id>.design.json` for tuning.
+- The scorer does not check symmetry at all.
 
 ### Steering rules
 
@@ -508,12 +531,15 @@ play, the log shows why.
 val build: Build = Build.Random                  // Random or Designed
 val difficulty: Difficulty = Difficulty.Easy
 val startWindow: StartWindow? = null             // fog only; null means seeded choice
+val symmetry: SymmetryChoice? = null              // designed only; null means seeded choice, including none
+// SymmetryChoice is one of Rot180, MirrorH, MirrorV, Rot90, None
 ```
 
 `Difficulty` is an enum with one entry, `Easy`. Each entry maps to a **profile** in
 `Difficulty.kt` that holds every tunable the builder and scorer use: the round band, the
 progress range (2..8), the break-in limits (2 beats, 6 digits), the flood cap and cleanup
-threshold (20 digits, 60%), the box limits (3 beats, one third), and the candidate weights.
+threshold (20 digits, 60%), the box limits (3 beats, one third), and the candidate weights,
+including the symmetry weight (0.5).
 Adding a level later means adding a profile.
 
 In designed mode the clue ranges already on `Recipe` (`thermos`, `arrows`, `cages`,

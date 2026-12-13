@@ -369,7 +369,7 @@ A refuted guess within one round usually stands for a clue-and-house interaction
 directly (a digit that would leave a thermometer, arrow or cage with no fill), but there is no
 general sound rule for it short of trial, so it stays out of Easy. Hand-made fog puzzles stall
 for the same reason, not because of fog: 28 of the 30 also stall with every clue visible, and
-22 place nothing in their first beat because their opening is a guess of this kind.
+27 place nothing in their first beat because their opening is a guess of this kind.
 
 ## Witness grid and wishes (phase 3)
 

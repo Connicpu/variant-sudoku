@@ -16,10 +16,14 @@ object Technique {
     /** The engine's own row/column/box elimination, used in Grader-compatible mode. */
     const val HOUSE = "house"
     const val PARTIAL_ARROW = "partial-arrow"
+    const val CLUE_POINTING = "clue-pointing"
+    const val INNIES = "innies"
 
     /** House techniques in the order the full solver runs them each round. */
     val HOUSE_ORDER = listOf(SEES, NAKED_PAIR, HIDDEN_SINGLE, HIDDEN_PAIR, POINTING, CLAIMING)
     val EASY_HOUSE: Set<String> = HOUSE_ORDER.toSet()
+    /** Clue-and-house techniques beyond each clue's own engine logic. */
+    val EASY_CLUE: Set<String> = setOf(CLUE_POINTING, INNIES)
 }
 
 /**

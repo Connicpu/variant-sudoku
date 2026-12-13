@@ -18,6 +18,8 @@ data class ScoreReport(
     val givens: List<GivenUse>,
     val unused: List<String>,
     val totalLateness: Double,
+    /** Score bonus for aha steps (see [DifficultyProfile.ahaBonus]). */
+    val ahaBonus: Double = 0.0,
 ) {
     val passed: Boolean get() = checks.all { it.passed }
 }
@@ -33,7 +35,7 @@ object Scorer {
     private val ADDRESS = Regex("r\\d+c\\d+")
 
     fun score(loaded: LoadedPuzzle, profile: DifficultyProfile = Difficulty.Easy, deadline: Long = Long.MAX_VALUE): ScoreReport {
-        val full = TracedSolver.Options(deadline = deadline, houseTechniques = profile.houseTechniques)
+        val full = TracedSolver.Options(deadline = deadline, houseTechniques = profile.houseTechniques, clueTechniques = profile.clueTechniques)
         val quick = full.copy(aha = false)
         val puzzle = loaded.puzzle
         val grid = loaded.grid
@@ -75,7 +77,7 @@ object Scorer {
             if (unused.isEmpty()) CheckResult(2, NAMES[1], true)
             else CheckResult(2, NAMES[1], false, reason = if (unused.any { ADDRESS.matches(it) }) "used: unused given" else "used: unused clue", detail = unused.joinToString(", ")),
         ) + evaluate(log, grid, clueCells, uses, profile)
-        return ScoreReport(log, checks, uses, unused, uses.sumOf { it.lateness ?: 0.0 })
+        return ScoreReport(log, checks, uses, unused, uses.sumOf { it.lateness ?: 0.0 }, minOf(log.aha.size, profile.ahaBonusCap) * profile.ahaBonus)
     }
 
     /** A report for a puzzle the solver does not finish: check 1 fails, 2-8 are not evaluated. */
@@ -93,6 +95,7 @@ object Scorer {
         out += when {
             firstPlacing == null -> CheckResult(3, NAMES[2], false, reason = "break-in: nothing placed")
             firstPlacing.index > profile.breakInBeat -> CheckResult(3, NAMES[2], false, reason = "break-in: late", detail = "first placement in beat ${firstPlacing.index}")
+            firstPlacing.placements.size < profile.breakInMin -> CheckResult(3, NAMES[2], false, reason = "break-in: too few digits", detail = "${firstPlacing.placements.size} digits in beat ${firstPlacing.index}")
             firstPlacing.placements.size > profile.breakInMax -> CheckResult(3, NAMES[2], false, reason = "break-in: too many digits", detail = "${firstPlacing.placements.size} digits in beat ${firstPlacing.index}")
             else -> {
                 val cells = firstPlacing.placements.map { it.cell }.toSet()
@@ -101,7 +104,7 @@ object Scorer {
                 val inView = !log.fog || log.beats.first().visibleAtStart.containsAll(cells)
                 when {
                     !inView -> CheckResult(3, NAMES[2], false, reason = "break-in: outside the start view")
-                    boxes > 1 && !oneClue -> CheckResult(3, NAMES[2], false, reason = "break-in: spread out", detail = "${boxes} boxes")
+                    boxes > profile.breakInBoxes && !oneClue -> CheckResult(3, NAMES[2], false, reason = "break-in: spread out", detail = "${boxes} boxes")
                     else -> CheckResult(3, NAMES[2], true)
                 }
             }
@@ -139,7 +142,7 @@ object Scorer {
         out += hog ?: CheckResult(5, NAMES[4], true)
 
         // 6 aha
-        out += if (log.aha.size >= profile.minAha) CheckResult(6, NAMES[5], true) else CheckResult(6, NAMES[5], false, reason = "aha: none")
+        out += if (log.aha.size >= profile.minAha) CheckResult(6, NAMES[5], true, detail = "${log.aha.size} aha steps") else CheckResult(6, NAMES[5], false, reason = "aha: none")
 
         // 7 band
         val band = profile.band(log.fog)
@@ -168,7 +171,7 @@ object Scorer {
      * the band. Returns the puzzle with split constraints and the removed item ids.
      */
     fun prune(puzzle: Puzzle, profile: DifficultyProfile = Difficulty.Easy): PruneResult {
-        val NO_AHA = TracedSolver.Options(aha = false, houseTechniques = profile.houseTechniques)
+        val NO_AHA = TracedSolver.Options(aha = false, houseTechniques = profile.houseTechniques, clueTechniques = profile.clueTechniques)
         val grid = puzzle.load().grid
         var parts = SpecSplitter.split(puzzle.constraints)
         val givens = IntArray(grid.cellCount) { EMPTY }

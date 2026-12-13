@@ -5,29 +5,37 @@ data class DifficultyProfile(
     val name: String,
     /** The first placing beat must come at or before this beat. */
     val breakInBeat: Int = 2,
-    val breakInMin: Int = 1,
+    val breakInMin: Int = 3,
     val breakInMax: Int = 6,
+    /** The break-in may span this many boxes, or lie along one clue. */
+    val breakInBoxes: Int = 2,
     /** Longest allowed run of consecutive beats that place nothing. */
     val maxStall: Int = 1,
     /** One beat may place at most this share of the cells... */
-    val floodShare: Double = 0.25,
+    val floodShare: Double = 0.30,
     /** ...unless at least this share of the cells is already filled. */
     val cleanupShare: Double = 0.60,
     /** Longest run of consecutive placing beats inside one box. */
     val maxBoxRun: Int = 3,
     /** Largest share of the first half of placements one box may take. */
     val maxBoxShare: Double = 1.0 / 3.0,
-    val minAha: Int = 1,
-    val plainBand: IntRange = 4..8,
+    /** Aha steps required; 0 makes aha a bonus only. Harder profiles can require them. */
+    val minAha: Int = 0,
+    /** Score bonus per aha step, up to [ahaBonusCap] steps. */
+    val ahaBonus: Double = 1.0,
+    val ahaBonusCap: Int = 3,
+    val plainBand: IntRange = 3..7,
     val fogBand: IntRange = 6..24,
     val latenessCeiling: Double = 0.5,
     val givenBaseCost: Double = 4.0,
     val latenessCost: Double = 8.0,
-    val expectedBeatsPlain: Int = 6,
+    val expectedBeatsPlain: Int = 5,
     val expectedBeatsFog: Int = 15,
     val weights: Weights = Weights(),
     /** House techniques the traced solver may use at this level. Clue logic is always on. */
     val houseTechniques: Set<String> = Technique.EASY_HOUSE,
+    /** Clue-and-house techniques (clue pointing, the 45 rule) allowed at this level. */
+    val clueTechniques: Set<String> = Technique.EASY_CLUE,
 ) {
     fun band(fog: Boolean): IntRange = if (fog) fogBand else plainBand
 }

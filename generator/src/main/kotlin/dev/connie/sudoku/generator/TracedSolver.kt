@@ -3,7 +3,9 @@ package dev.connie.sudoku.generator
 import dev.connie.sudoku.engine.LoadedPuzzle
 import dev.connie.sudoku.engine.load
 import dev.connie.sudoku.grid.SolveState
+import dev.connie.sudoku.model.CageSpec
 import dev.connie.sudoku.model.ConstraintSpec
+import dev.connie.sudoku.model.KillerSpec
 import dev.connie.sudoku.model.EMPTY
 import dev.connie.sudoku.model.Puzzle
 import dev.connie.sudoku.rules.ConstraintRegistry
@@ -26,6 +28,7 @@ import dev.connie.sudoku.state.visibleFog
 object TracedSolver {
     const val ROUND_CAP = Grader.ROUND_CAP
     private const val AHA_SOURCE_CAP = 8
+    private const val ELIMINATION_AHA_CAP = 6
 
     enum class Mode { GraderCompatible, Full }
 
@@ -36,6 +39,7 @@ object TracedSolver {
         val deadline: Long = Long.MAX_VALUE,
         val mode: Mode = Mode.Full,
         val houseTechniques: Set<String> = Technique.EASY_HOUSE,
+        val clueTechniques: Set<String> = Technique.EASY_CLUE,
     )
 
     class OutOfTime : RuntimeException("solver time budget used up")
@@ -73,6 +77,20 @@ object TracedSolver {
         val firstVisible = HashMap<Int, Int>()
         var rounds = 0
         var beatSteps = mutableListOf<Step>()
+        var stall: Stall? = null
+        var currentBeat = 0
+        val peers: Array<Set<Int>> = Array(n) { c ->
+            val r = grid.cellOf(c).row
+            val col = grid.cellOf(c).col
+            (grid.row(r) + grid.column(col) + (0 until n).filter { grid.regionOf[c] >= 0 && grid.regionOf[it] == grid.regionOf[c] }).toSet()
+        }
+        val houseLists: List<Pair<String, List<Int>>> = run {
+            val types = parts.filter { it.source == Source.House }.map { ConstraintRegistry.typeName(it.spec) }.toSet()
+            (if ("rows" in types) (0 until grid.rows).map { "row " + (it + 1) to grid.row(it) } else emptyList()) +
+                (if ("columns" in types) (0 until grid.cols).map { "column " + (it + 1) to grid.column(it) } else emptyList()) +
+                (if ("boxes" in types) grid.boxes.orEmpty().mapIndexed { i, b -> "box " + (i + 1) to b } else emptyList()) +
+                (if ("regions" in types) grid.regions.mapIndexed { i, b -> "region " + (i + 1) to b } else emptyList())
+        }
         val houseLogic: HouseLogic? = if (!full) null else {
             val types = parts.filter { it.source == Source.House }.map { ConstraintRegistry.typeName(it.spec) }.toSet()
             val lines = (if ("rows" in types) (0 until grid.rows).map { grid.row(it) } else emptyList()) +
@@ -102,6 +120,17 @@ object TracedSolver {
                     for ((bulb, shaft) in use.arrows) arrows += Runner(part.source, Technique.PARTIAL_ARROW, PartialArrow(grid, bulb, shaft)::eliminate)
                 }
             }
+            val techniqueOf = HashMap<Int, String>()
+            if (full && Technique.INNIES in options.clueTechniques) {
+                // The 45 rule over exact cages whose items are wholly usable this pass.
+                val cages = uses.filter { (i, u) -> u.whole && parts[i].spec is KillerSpec && (parts[i].spec as KillerSpec).unique }
+                    .flatMap { (i, _) -> (parts[i].spec as KillerSpec).cages.map { i to it } }
+                for (d in Innies.derive(grid, houseLists, cages)) {
+                    techniqueOf[specs.size] = Technique.INNIES
+                    specs += KillerSpec(cages = listOf(CageSpec(cells = d.cells, sum = d.sum)), unique = d.unique)
+                    sources += Source.Clue("45:" + d.house)
+                }
+            }
             val loaded = puzzle.copy(constraints = specs, givens = emptyMap(), entered = emptyMap(), fog = null, solution = null).load()
             val runners = mutableListOf<Runner>()
             var housesAdded = false
@@ -114,14 +143,23 @@ object TracedSolver {
                     }
                     continue
                 }
-                runners += Runner(sources[k], c.type, c::eliminate)
+                runners += Runner(sources[k], techniqueOf[k] ?: c.type, c::eliminate)
+            }
+            if (full && Technique.CLUE_POINTING in options.clueTechniques) {
+                val houses = houseLists.map { it.second }
+                for ((k, spec) in specs.withIndex()) for ((cells, sum) in CluePointing.groups(spec, grid))
+                    arrows += Runner(sources[k], Technique.CLUE_POINTING, CluePointing(grid, cells, sum, houses)::eliminate)
             }
             return Pass(loaded, runners + arrows)
         }
 
         fun run(): SolveLog = if (puzzle.fog == null) plain() else fog()
 
-        fun finish(solved: Boolean) = SolveLog(beats.toList(), solved, rounds, board.toList(), aha.toList(), firstVisible.toMap(), puzzle.fog != null)
+        fun finish(solved: Boolean) = SolveLog(beats.toList(), solved, rounds, board.toList(), aha.toList(), firstVisible.toMap(), puzzle.fog != null, if (solved) null else stall)
+
+        fun noteStall(state: SolveState?) {
+            stall = state?.let { Stall(it.values.toList(), it.candidates.toList()) }
+        }
 
         fun plain(): SolveLog {
             for (i in 0 until n) firstVisible[i] = 1
@@ -130,6 +168,8 @@ object TracedSolver {
             val state = result.state
             val solved = state != null && state.values.contentEquals(solution)
             if (state != null) state.values.copyInto(board)
+            val contradiction = state == null && lastState.let { it == null || it.contradiction() || it.values.none { v -> v == EMPTY } }
+            if (!solved && !contradiction) noteStall(lastState)
             return finish(solved)
         }
 
@@ -138,6 +178,7 @@ object TracedSolver {
             val outsideCovered = puzzle.fog?.outsideCovered.orEmpty().isNotEmpty()
             while (board.any { it == EMPTY }) {
                 beat++
+                currentBeat = beat
                 val visible = visibleFog(puzzle, grid, board.toList())
                 val visibleSet = (0 until n).filter { visible[it] }.toSet()
                 for (cell in visibleSet) firstVisible.putIfAbsent(cell, beat)
@@ -158,6 +199,7 @@ object TracedSolver {
                 val state = result.state
                 if (state == null || rounds > ROUND_CAP) {
                     closeBeat(beat, start + 1..rounds, visibleSet)
+                    noteStall(state)
                     return finish(false)
                 }
                 var placed = false
@@ -176,7 +218,10 @@ object TracedSolver {
                     now = visibleFog(puzzle, grid, board.toList())
                 }
                 closeBeat(beat, start + 1..rounds, visibleSet)
-                if (!placed) return finish(false)
+                if (!placed) {
+                    noteStall(state)
+                    return finish(false)
+                }
             }
             return finish(board.contentEquals(solution))
         }
@@ -196,6 +241,17 @@ object TracedSolver {
             if (necessary.size >= 2) aha += AhaStep(beat, p.round, p.cell, necessary.toSet())
         }
 
+        /** Replays a round from its start through runner [upTo] without [source]; true when [digits] are still gone from [cell]. */
+        fun eliminatedWithout(s: Snapshot, upTo: Int, cell: Int, digits: List<Int>, source: Source): Boolean {
+            val state = SolveState(grid, s.values.copyOf(), s.candidates.copyOf())
+            for (r in s.runners.subList(0, upTo + 1)) {
+                if (r.source == source) continue
+                r.run(state)
+                if (state.contradiction()) return false
+            }
+            return digits.none { state.allows(cell, it) }
+        }
+
         /** Replays the placing round from its start without [source]; true when [cell] still comes out single. */
         fun placedWithout(s: Snapshot, cell: Int, source: Source): Boolean {
             val state = SolveState(grid, s.values.copyOf(), s.candidates.copyOf())
@@ -208,11 +264,28 @@ object TracedSolver {
             return mask != 0L && (mask and (mask - 1)) == 0L
         }
 
+        var lastState: SolveState? = null
+
+        /**
+         * Pairwise test for an elimination: the candidate sources are the eliminating rule and
+         * the clue or global rules that changed this cell or its peers earlier in the round.
+         * Two or more that each cannot be left out make an aha.
+         */
+        fun eliminationAha(snapshot: Snapshot, runners: List<Runner>, touched: List<Pair<Int, Set<Int>>>, k: Int, round: Int, cell: Int, digits: List<Int>) {
+            val near = peers[cell] + cell
+            val candidates = (touched.filter { (_, cells) -> cells.any { it in near } }.map { runners[it.first].source } + runners[k].source)
+                .filter { it != Source.House }.distinct()
+            if (candidates.size < 2 || candidates.size > ELIMINATION_AHA_CAP) return
+            val necessary = candidates.filter { !eliminatedWithout(snapshot, k, cell, digits, it) }
+            if (necessary.size >= 2) aha += AhaStep(if (puzzle.fog == null) round else currentBeat, round, cell, necessary.toSet(), StepKind.Elimination)
+        }
+
         /** One run to a fixpoint, as Grader.run, logging each first elimination and each placement. */
         fun pass(pass: Pass, start: IntArray, stopWhenStuck: Boolean, perRoundBeats: Boolean): PassResult {
             val state = SolveState.initial(grid, start)
             val pending = HashMap<Int, Pending>()
             var local = 0
+            lastState = state
             fun endRound(fresh: List<Pending>) {
                 if (!perRoundBeats) return
                 for (p in fresh) commit(p, rounds + local)
@@ -224,9 +297,11 @@ object TracedSolver {
                 val round = rounds + local
                 val snapshot = Snapshot(state.values.copyOf(), state.candidates.copyOf(), pass.runners)
                 state.changed = false
-                for (runner in pass.runners) {
+                val touched = mutableListOf<Pair<Int, Set<Int>>>()
+                for ((k, runner) in pass.runners.withIndex()) {
                     val before = state.candidates.copyOf()
                     runner.run(state)
+                    val changedCells = HashSet<Int>()
                     for (cell in 0 until n) {
                         val gone = before[cell] and state.candidates[cell].inv()
                         if (gone == 0L) continue
@@ -241,7 +316,10 @@ object TracedSolver {
                         cellSources[cell] += runner.source
                         cellTechniques[cell] += runner.technique
                         beatSteps += Step(round, StepKind.Elimination, cell, digits, setOf(runner.source), runner.technique)
+                        changedCells += cell
+                        if (options.aha) eliminationAha(snapshot, pass.runners, touched, k, round, cell, digits)
                     }
+                    if (changedCells.isNotEmpty()) touched += k to changedCells
                     if (state.contradiction()) {
                         endRound(emptyList())
                         return PassResult(null, local, pending)

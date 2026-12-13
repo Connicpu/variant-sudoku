@@ -32,7 +32,7 @@ object DesignReport {
             }
         }
         putJsonArray("aha") {
-            for (a in report.log.aha) addJsonObject { put("beat", a.beat); put("cell", addr(a.cell)); putJsonArray("sources") { a.sources.forEach { add(it.toString()) } } }
+            for (a in report.log.aha) addJsonObject { put("beat", a.beat); put("kind", a.kind.name.lowercase()); put("cell", addr(a.cell)); putJsonArray("sources") { a.sources.forEach { add(it.toString()) } } }
         }
         putJsonArray("givens") {
             for (g in report.givens) addJsonObject {
@@ -44,6 +44,7 @@ object DesignReport {
             for ((t, c) in counts.toSortedMap()) put(t, c)
         }
         put("totalGivenLateness", report.totalLateness)
+        put("ahaBonus", report.ahaBonus)
         putJsonArray("unused") { report.unused.forEach { add(it) } }
     }
 

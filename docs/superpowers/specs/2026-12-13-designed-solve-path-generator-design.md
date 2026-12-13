@@ -219,6 +219,13 @@ this order each round over rows, columns and boxes (or regions):
 | `pointing` | A digit's spots in a box all in one row or column: the rest of that line loses it |
 | `claiming` | A digit's spots in a row or column all in one box: the rest of the box loses it |
 
+Two clue-and-house techniques follow (`ClueLogic.kt`; `Difficulty.Easy.clueTechniques`):
+
+| Technique | Deduction |
+| --- | --- |
+| `clue-pointing` | A group that must all differ (killer cage, renban line, strict thermometer) must contain some digits: every digit of every cage combination still possible, or all its candidates when there are as many as cells. When such a digit's spots in the group lie in one row, column or box, the rest of that house loses it. This covers a cage acting as a naked pair or triple. |
+| `innies` | The 45 rule: exact cages inside a full row, column or box leave up to three remaining cells a known total (a derived cage); cages that cover the house and stick out leave up to two outside cells a known total. Under fog it uses only wholly visible cages. |
+
 Clue logic is the engine's per clue, including cage and arrow sum combinations (a cage keeps
 only digits that appear in some combination reaching its total; an arrow keeps only bulb values
 and shaft digits that some shaft total can match). Every step records its technique: a house
@@ -330,14 +337,39 @@ calling it (it is public in the engine), so the log can never disagree with the 
 
 ### Aha detection
 
-For each placement step, the solver finds the **non-house sources** involved (clues and global
-rules). If there are at least two, it runs the **pairwise necessity test**. From the candidate
-state snapshot taken at the start of that step's round, it replays the round once with source
-A's constraint removed, and once with source B's removed, for each pair. If the cell is placed
-with both present but not when either one is left out, that step is an **aha step** between A
-and B. The snapshot is 81 candidate masks per round, so keeping them is cheap. Without the test,
+Aha steps are placements or eliminations that need two non-house sources (clues or global
+rules) together, found with the **pairwise necessity test** from the candidate snapshot taken
+at the start of the step's round:
+
+- **Placement:** the sources are every non-house source that removed a candidate from the cell.
+  The round is replayed once without each; a source is necessary when the cell is no longer
+  single without it.
+- **Elimination:** the sources are the eliminating rule and the non-house rules that changed
+  this cell or one of its row, column or box peers earlier in the round (up to six). The round
+  is replayed up to the eliminating rule once without each; a source is necessary when the
+  digits are no longer removed without it.
+
+Two or more necessary sources make an aha step between them. The snapshot is 81 candidate masks per round, so keeping them is cheap. Without the test,
 a cell that happens to be reduced by two sources would count as interaction, and in an
 anti-knight puzzle that is nearly every cell.
+
+### Beyond Easy
+
+The Easy set leaves these deductions out on purpose. Calibration lists which of them would make
+progress where a hand-made puzzle stalls (`StallProbe.kt`), with the 2026-12-13 counts over the
+71 stalled easy 9x9 puzzles:
+
+| Deduction | Example at the stall | Stalled easy 9x9 it helps |
+| --- | --- | --- |
+| Naked or hidden triple | Andy Warhol: a hidden triple after 20 digits | 4 naked, 6 hidden |
+| X-wing | Odd/Even: an X-wing after 55 digits | 2 |
+| Refuted guess (bifurcation) | Frozen Picnic: r1c3 = 1 breaks a clue within one round of Easy logic, so r1c3 is not 1 | 65 |
+
+A refuted guess within one round usually stands for a clue-and-house interaction a person sees
+directly (a digit that would leave a thermometer, arrow or cage with no fill), but there is no
+general sound rule for it short of trial, so it stays out of Easy. Hand-made fog puzzles stall
+for the same reason, not because of fog: 28 of the 30 also stall with every clue visible, and
+27 place nothing in their first beat because their opening is a guess of this kind.
 
 ## Witness grid and wishes (phase 3)
 
@@ -505,7 +537,7 @@ lateness   = (first_use_beat − visible_beat) / expected_beats
 
 Beats are numbered from 1. `visible_beat` is 1 for a given visible from the start, and otherwise
 the beat in which the given's cell becomes visible. `expected_beats` is the middle of the
-recipe's round band: 6 for plain recipes (band 4..8) and 15 for fog recipes (band 6..24). The
+recipe's round band: 5 for plain recipes (band 3..7) and 15 for fog recipes (band 6..24). The
 builder does not know the final length of the solve yet, so it uses this expected length. The
 fraction is not capped, so a very late given costs even more.
 
@@ -618,11 +650,11 @@ the final gate and also prunes.
 | --- | --- | --- | --- |
 | 1 | Solves without guessing | The traced solver fills the grid with the stored solution. The catalog's `check-unique.sh` still runs afterward. | |
 | 2 | Every clue and given is used | See Pruning. | |
-| 3 | Clear break-in | The first beat that places a digit is within the first 2 beats, places 1 to 6 digits, and they sit in one box or along one clue. In fog they also sit in the starting window. | 2 beats, 6 digits |
-| 4 | Steady flow | No two consecutive beats place nothing. No beat places more than 20 digits (25% of the grid) unless it starts when 49 or more cells (60%) are already filled, which is the final cleanup. | 20 digits, 60% |
+| 3 | Clear break-in | The first beat that places a digit is within the first 2 beats, places 3 to 6 digits, and they sit in at most 2 boxes or along one clue. In fog they also sit in the starting window. | 2 beats, 3–6 digits, 2 boxes |
+| 4 | Steady flow | No two consecutive beats place nothing. No beat places more than 24 digits (30% of the grid) unless it starts when 49 or more cells (60%) are already filled, which is the final cleanup. | 24 digits, 60% |
 | 5 | No box hogs | No run of more than 3 consecutive beats that place only in one box. No box takes more than one third of the placements in the first half of the solve. | 3 beats, 33% |
-| 6 | An aha step | At least one aha step. | 1 |
-| 7 | Difficulty band | The round count is inside the recipe's band. | Plain 4..8; fog 6..24 |
+| 6 | Aha steps | At least the profile's minimum of aha steps. Easy requires none: each aha step (up to 3) adds a bonus of 1 to the score instead, and harder profiles can require them. | Easy: 0, bonus 1 × up to 3 |
+| 7 | Difficulty band | The round count is inside the recipe's band. | Plain 3..7; fog 6..24 |
 | 8 | Given lateness | No given is first used more than half the solve after it became visible (see Given lateness). | 0.5 |
 
 Notes:
@@ -675,8 +707,9 @@ val symmetry: SymmetryChoice? = null              // designed only; null means s
 
 `Difficulty` is an enum with one entry, `Easy`. Each entry maps to a **profile** in
 `Difficulty.kt` that holds every tunable the builder and scorer use: the round band, the
-progress range (2..8), the break-in limits (2 beats, 6 digits), the flood cap and cleanup
-threshold (20 digits, 60%), the box limits (3 beats, one third), the given costs
+progress range (2..8), the break-in limits (2 beats, 3–6 digits, 2 boxes), the flood cap and
+cleanup threshold (30%, 60%), the aha minimum and bonus (Easy: 0, 1 per step up to 3), the
+house and clue techniques, the box limits (3 beats, one third), the given costs
 (`base_given_cost` 4, `lateness_weight` 8, `expected_beats`), the given lateness ceiling (0.5),
 and the candidate weights, including the symmetry weight (0.5).
 Adding a level later means adding a profile.

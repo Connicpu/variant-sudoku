@@ -24,11 +24,15 @@ class ScorerTest {
     private fun check(number: Int, l: SolveLog, givens: List<GivenUse> = emptyList()) = Scorer.evaluate(l, grid, emptyList(), givens, profile).single { it.number == number }
 
     @Test
-    fun breakInMustBeEarlySmallAndInOneBox() {
-        assertTrue(check(3, log(listOf(0, 1), listOf(40), listOf(80), listOf(30))).passed)
-        assertEquals("break-in: late", check(3, log(emptyList(), emptyList(), listOf(0), listOf(1))).reason)
-        assertEquals("break-in: spread out", check(3, log(listOf(0, 80), listOf(40), listOf(30), listOf(31))).reason)
+    fun breakInIsThreeToSixDigitsEarlyInAtMostTwoBoxes() {
+        assertTrue(check(3, log(listOf(0, 1, 2), listOf(40), listOf(80), listOf(30))).passed)
+        assertTrue(check(3, log(listOf(0, 1, 4), listOf(40), listOf(80), listOf(30))).passed)
+        assertEquals("break-in: too few digits", check(3, log(listOf(0, 1), listOf(40), listOf(80), listOf(30))).reason)
+        assertEquals("break-in: late", check(3, log(emptyList(), emptyList(), listOf(0, 1, 2), listOf(3))).reason)
+        assertEquals("break-in: spread out", check(3, log(listOf(0, 40, 80), listOf(41), listOf(30), listOf(31))).reason)
         assertEquals("break-in: too many digits", check(3, log((0..6).map { it * 9 }, listOf(40), listOf(41), listOf(42))).reason)
+        val alongClue = Scorer.evaluate(log(listOf(0, 40, 80), listOf(41)), grid, listOf(setOf(0, 40, 80)), emptyList(), profile).single { it.number == 3 }
+        assertTrue(alongClue.passed)
     }
 
     @Test
@@ -39,7 +43,7 @@ class ScorerTest {
 
     @Test
     fun floodsAreAllowedOnlyForCleanup() {
-        val big = (40 until 61).toList()
+        val big = (40 until 65).toList()
         assertEquals("flow: flood", check(4, log(listOf(80), big, givens = 20)).reason)
         assertTrue(check(4, log(listOf(80), big, givens = 50)).passed)
     }
@@ -52,12 +56,15 @@ class ScorerTest {
     }
 
     @Test
-    fun bandAndAha() {
-        assertEquals("band: too short", check(7, log(listOf(0), listOf(1), rounds = 3)).reason)
-        assertEquals("band: too long", check(7, log(listOf(0), listOf(1), rounds = 9)).reason)
-        assertTrue(check(7, log(listOf(0), listOf(1), rounds = 6)).passed)
+    fun bandIsThreeToSevenAndAhaIsABonusAtEasy() {
+        assertEquals("band: too short", check(7, log(listOf(0), listOf(1), rounds = 2)).reason)
+        assertEquals("band: too long", check(7, log(listOf(0), listOf(1), rounds = 8)).reason)
+        assertTrue(check(7, log(listOf(0), listOf(1), rounds = 3)).passed)
+        assertTrue(check(7, log(listOf(0), listOf(1), rounds = 7)).passed)
         val noAha = log(listOf(0)).copy(aha = emptyList())
-        assertEquals("aha: none", check(6, noAha).reason)
+        assertTrue(check(6, noAha).passed, "aha is a bonus at Easy")
+        val strict = Scorer.evaluate(noAha, grid, emptyList(), emptyList(), profile.copy(minAha = 1)).single { it.number == 6 }
+        assertEquals("aha: none", strict.reason)
     }
 
     @Test

@@ -238,7 +238,9 @@ exist. It tries each remaining candidate d of each empty cell:
 | `one-step-contradiction` (depth 1) | Placing d removes d from the cell's row, column and box and from its whole-grid rule peers (anti-knight and so on), as plain sees. Then one clue judged on its own (one cage, thermo, arrow, Kropki spec, line) finds no fill, a house has no place left for a digit, or a peer has no candidates. Then d is removed, logged with the clue that broke (or the house) as its source. No follow-up placements, no second clue combined, no further rounds. |
 | `two-step-contradiction` (depth 2) | As depth 1, but one round of the other Easy techniques, then its naked singles and their sees, may run before the break must appear. No nested guess. Tried only in cells with at most three candidates, where a person would try a guess. |
 
-A round removes every candidate refuted at the shallowest depth that refutes any. Depth is a
+A stalled round tries guesses the way a person picks them: depth 1 before depth 2, and within a
+depth cells with fewer candidates first, then by cell index, digits ascending. It removes only
+the first refuted candidate; the next round goes back to the cheaper techniques. Depth is a
 profile setting (`contradictionDepth`, Easy 2) and each step logs its depth. Under fog the
 trial sees only what the beat sees: visible digits, visible clues and the visible parts of
 partial clues. A placement that follows a contradiction in the same round is not tested for an
@@ -261,10 +263,11 @@ must fit the profile's `budget`.
 | one-step contradiction | 4 |
 | two-step contradiction | 10 |
 
-The Easy budget is 15, the easiest quartile of the solved hand-made easy 9x9 puzzles on
-2026-12-13 (budget used: minimum 6, lower quartile 15, median 27). Every hand-made puzzle that
-needed a contradiction used at least 35, so at Easy a contradiction fits only in an otherwise
-light solve: one two-step contradiction (10) leaves 5 for everything else.
+The Easy budget is 16, the easiest quartile of the solved hand-made easy 9x9 puzzles on
+2026-12-13 (budget used over 63 puzzles: minimum 6, lower quartile 16, median 27, upper quartile
+56.5, maximum 276.5). Those that needed a contradiction used a median of 7 refutations (most
+64), and none fit 16, so at Easy a contradiction fits only in an otherwise light solve: one
+two-step contradiction (10) leaves 6 for everything else.
 
 Clue logic is the engine's per clue, including cage and arrow sum combinations (a cage keeps
 only digits that appear in some combination reaching its total; an arrow keeps only bulb values
@@ -397,13 +400,13 @@ anti-knight puzzle that is nearly every cell.
 
 The Easy set leaves these deductions out on purpose. Calibration lists which of them would make
 progress where a hand-made puzzle stalls (`StallProbe.kt`), with the 2026-12-13 counts over the
-41 easy 9x9 puzzles that still stall with contradictions up to depth 2:
+42 easy 9x9 puzzles that still stall with contradictions up to depth 2:
 
 | Deduction | Example at the stall | Stalled easy 9x9 it helps |
 | --- | --- | --- |
-| Naked or hidden triple | Andy Warhol stalled with a hidden triple available before contradictions were Easy | 3 naked, 2 hidden |
+| Naked or hidden triple | Andy Warhol stalled with a hidden triple available before contradictions were Easy | 3 naked, 3 hidden |
 | X-wing | Odd/Even, Tiger | 1 |
-| Longer contradiction chain | A guess that Easy logic refutes only after three or more rounds, or with a nested guess | 35 |
+| Longer contradiction chain | A guess that Easy logic refutes only after three or more rounds, or with a nested guess | 36 |
 
 Longer chains stay beyond Easy. Hand-made fog puzzles mostly stall for the same reason, not
 because of fog: 23 of the 30 also stall with every clue visible. The other 7 solve with fog off
@@ -694,7 +697,7 @@ the final gate and also prunes.
 | 6 | Aha steps | At least the profile's minimum of aha steps. Easy requires none; harder profiles can. The report records an aha bonus (1 per step, up to 3) for ranking candidates; no check reads it. | Easy: 0 |
 | 7 | Difficulty band | The round count is inside the recipe's band. | Plain 3..7; fog 6..24 |
 | 8 | Given lateness | No given is first used more than half the solve after it became visible (see Given lateness). | 0.5 |
-| 9 | Budget | The solve's total technique cost fits the profile budget (see Difficulty budget). The report gives the budget used. | Easy: 15 |
+| 9 | Budget | The solve's total technique cost fits the profile budget (see Difficulty budget). The report gives the budget used. | Easy: 16 |
 
 Notes:
 

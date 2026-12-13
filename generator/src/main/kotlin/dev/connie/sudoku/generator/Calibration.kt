@@ -15,6 +15,8 @@ import java.io.File
 object Calibration {
     /** Time budget per puzzle; a puzzle that needs longer is reported as not scored. */
     const val BUDGET_MS = 20_000L
+    /** Per-puzzle time limit; --puzzle-seconds overrides [BUDGET_MS]. */
+    var budgetMs = BUDGET_MS
 
 
     data class Row(val id: String, val title: String, val difficulty: Int?, val size: String, val fog: Boolean, val report: ScoreReport?, val error: String?, val splitMatches: Boolean?, val millis: Long, val probes: List<String> = emptyList())
@@ -26,7 +28,7 @@ object Calibration {
         val pool = java.util.concurrent.Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors())
         val futures = index.puzzles.filter { it.source != "generated" }.map { entry -> pool.submit<Row> {
             val began = System.currentTimeMillis()
-            val deadline = System.nanoTime() + BUDGET_MS * 1_000_000
+            val deadline = System.nanoTime() + budgetMs * 1_000_000
             val row = try {
                 var puzzle = PuzzleJson.decode(File(puzzlesDir, entry.id + ".json").readText())
                 val size = "${puzzle.rows}x${puzzle.cols}"
@@ -52,7 +54,7 @@ object Calibration {
                 val probes = report.log.stall?.let { stall -> probes(puzzle, loaded.grid, stall, profile, deadline) } ?: emptyList()
                 Row(entry.id, entry.title, entry.difficulty, size, puzzle.fog != null, report, null, matches, System.currentTimeMillis() - began, probes)
             } catch (e: TracedSolver.OutOfTime) {
-                Row(entry.id, entry.title, entry.difficulty, "?", false, null, "over the " + BUDGET_MS / 1000 + " s budget", null, System.currentTimeMillis() - began)
+                Row(entry.id, entry.title, entry.difficulty, "?", false, null, "over the " + budgetMs / 1000 + " s budget", null, System.currentTimeMillis() - began)
             } catch (e: Exception) {
                 Row(entry.id, entry.title, entry.difficulty, "?", false, null, e.message ?: e.toString(), null, System.currentTimeMillis() - began)
             }

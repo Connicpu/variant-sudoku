@@ -353,36 +353,34 @@ object TracedSolver {
         }
 
         /**
-         * Runs only in a round where nothing else made progress: removes every candidate whose
-         * placement is refuted at the shallowest depth that refutes any. Returns true when it removed one.
+         * Runs only in a round where nothing else made progress, as a person would: depth 1 before
+         * depth 2, and within a depth cells with fewer candidates first (then by index, digits
+         * ascending). Removes only the first refuted candidate and returns true; the next round
+         * goes back to the cheaper techniques.
          */
         fun contradictions(pass: Pass, state: SolveState, round: Int): Boolean {
             val globals = pass.runners.filter { it.source is Source.Global }
             val clues = pass.runners.filter { r -> r.source is Source.Clue && r.technique != Technique.INNIES && r.technique != Technique.CLUE_POINTING }
             val required = LongArray(houseLists.size) { h -> houseLists[h].second.fold(0L) { acc, c -> acc or (if (state.values[c] != EMPTY) grid.codec.bit(state.values[c]) else state.candidates[c]) } }
             val base = SolveState(grid, state.values.copyOf(), state.candidates.copyOf())
+            val order = (0 until n).filter { base.values[it] == EMPTY }.sortedWith(compareBy({ java.lang.Long.bitCount(base.candidates[it]) }, { it }))
             for (depth in 1..depthLimit) {
-                val found = mutableListOf<Triple<Int, Int, Source>>()
-                for (cell in 0 until n) {
-                    if (base.values[cell] != EMPTY) continue
-                    // Two-step guesses are tried where a person would try one: cells with at most three candidates.
+                for (cell in order) {
                     if (depth >= 2 && java.lang.Long.bitCount(base.candidates[cell]) > TWO_STEP_MAX_CANDIDATES) continue
                     for (d in grid.codec.digitsIn(base.candidates[cell])) {
                         if (System.nanoTime() > options.deadline) throw OutOfTime()
-                        refute(pass, base, required, globals, clues, cell, d, depth)?.let { found += Triple(cell, d, it) }
+                        val source = refute(pass, base, required, globals, clues, cell, d, depth) ?: continue
+                        val technique = Technique.contradiction(depth)
+                        state.remove(cell, d)
+                        state.changed = true
+                        if (logged.add(cell.toLong() * 64 + grid.codec.bit(d).countTrailingZeroBits())) {
+                            cellSources[cell] += source
+                            cellTechniques[cell] += technique
+                            beatSteps += Step(round, StepKind.Elimination, cell, listOf(d), setOf(source), technique, depth = depth)
+                        }
+                        return true
                     }
                 }
-                if (found.isEmpty()) continue
-                val technique = Technique.contradiction(depth)
-                for ((cell, d, source) in found) {
-                    state.remove(cell, d)
-                    state.changed = true
-                    if (!logged.add(cell.toLong() * 64 + grid.codec.bit(d).countTrailingZeroBits())) continue
-                    cellSources[cell] += source
-                    cellTechniques[cell] += technique
-                    beatSteps += Step(round, StepKind.Elimination, cell, listOf(d), setOf(source), technique, depth = depth)
-                }
-                return true
             }
             return false
         }

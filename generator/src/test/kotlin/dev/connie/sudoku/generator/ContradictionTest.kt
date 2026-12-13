@@ -7,8 +7,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class ContradictionTest {
-    // A 2-cell cage of 3 across r1c1 and r2c4 holds 1 and 2. r1c4 and r2c1 see both cells, so a
-    // 1 or 2 there leaves the cage two equal digits: a one-step contradiction and nothing else.
+    // A 2-cell cage of 3 across r1c1 and r2c4 holds 1 and 2. Cells that see both (r1c3, r1c4,
+    // r2c1, r2c2) cannot hold 1 or 2: a 1 or 2 there leaves the cage two equal digits.
     private val four = Puzzle(
         id = "four", title = "four", rows = 4, cols = 4, digits = listOf(1, 2, 3, 4), boxRows = 2, boxCols = 2,
         solution = "1234341221434321".map { it - '0' },
@@ -20,14 +20,15 @@ class ContradictionTest {
         .beats.flatMap { it.steps }.filter { it.technique == Technique.ONE_STEP_CONTRADICTION || it.technique == Technique.TWO_STEP_CONTRADICTION }
 
     @Test
-    fun aGuessThatBreaksOneClueIsRemovedWithThatClueAsSource() {
+    fun oneRefutationPerStalledRoundNamingTheBrokenClue() {
         val steps = refutations(1)
-        val first = steps.filter { it.round == steps.minOf { s -> s.round } }
-        val gone = first.groupBy { it.cell }.mapValues { (_, s) -> s.flatMap { it.digits }.toSet() }
-        assertEquals(setOf(1, 2), gone[grid.indexOf("r1c4")], steps.toString())
-        assertEquals(setOf(1, 2), gone[grid.indexOf("r2c1")], steps.toString())
-        assertTrue(first.all { it.depth == 1 && it.technique == Technique.ONE_STEP_CONTRADICTION })
-        assertTrue(first.filter { it.cell == grid.indexOf("r1c4") }.all { s -> s.sources.single().let { it is Source.Clue && it.id.startsWith("killer") } }, first.toString())
+        assertTrue(steps.groupBy { it.round }.values.all { it.size == 1 }, steps.toString())
+        // Every cell has four candidates, so the first try is the lowest cell index that breaks: r1c3 = 1.
+        val first = steps.minBy { it.round }
+        assertEquals(grid.indexOf("r1c3") to listOf(1), first.cell to first.digits)
+        assertTrue(steps.all { s -> s.depth == 1 && s.technique == Technique.ONE_STEP_CONTRADICTION && s.sources.single().let { it is Source.Clue && it.id.startsWith("killer") } }, steps.toString())
+        val gone = steps.groupBy { it.cell }.mapValues { (_, s) -> s.flatMap { it.digits }.toSet() }
+        assertEquals(setOf(1, 2), gone[grid.indexOf("r1c3")])
     }
 
     @Test

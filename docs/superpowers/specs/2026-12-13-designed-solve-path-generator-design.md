@@ -414,6 +414,65 @@ symmetry can conflict with a good early break-in, so nothing requires it.
 - The chosen symmetry is recorded in `<id>.design.json` for tuning.
 - The scorer does not check symmetry at all.
 
+### Given lateness
+
+A given that only becomes useful late in the solve is confusing for the break-in: it sits on the
+board from the start, looking like part of the opening, but the player cannot use it until much
+later. Givens are already a last resort and already counted. On top of that, a given costs more
+the later the solve first uses it.
+
+**When a given is first used.** A given's lateness is measured by the beat where the solve first
+uses it, not by the beat where the builder added it. A given placed early but first needed late
+is just as confusing as one added late. The first-use beat is found with the same removal
+re-solve that pruning uses for "used": remove the given, run the traced solver on the puzzle
+as it stands, and compare the log with the log of the puzzle that has the given. The first-use
+beat is the first beat in which the two logs differ, that is, the first beat where a step relied
+on the given. If removing the given leaves the puzzle solved inside the round band, the given
+is decoration and pruning removes it.
+
+**Where counting starts.** For a given that is visible from the start, counting starts at the
+first beat. For a fog given that starts covered (a delayed or never-clearing given), counting
+starts at the beat where its cell becomes visible. A covered cell shows nothing, so a hidden
+given cannot confuse the break-in; it only appears to the player when its cell is uncovered.
+What matters is how long it then waits before it is useful. A delayed given that is used in the
+beat it appears has lateness 0, which is what it is designed to do. A delayed given that appears
+early and is only needed much later is penalized like any other late given. A normal
+fog-clearing given clears its own cell at the start, so it counts from the first beat.
+
+**Builder cost.** A given candidate's trial score is reduced by
+
+```
+given_cost = base_given_cost + lateness_weight × lateness
+lateness   = (first_use_beat − visible_beat) / expected_beats
+```
+
+Beats are numbered from 1. `visible_beat` is 1 for a given visible from the start, and otherwise
+the beat in which the given's cell becomes visible. `expected_beats` is the middle of the
+recipe's round band: 6 for plain recipes (band 4..8) and 15 for fog recipes (band 6..24). The
+builder does not know the final length of the solve yet, so it uses this expected length. The
+fraction is not capped, so a very late given costs even more.
+
+Starting values, calibrated (see Testing): `base_given_cost` 4 and `lateness_weight` 8. A given
+first used at the start costs 4. A given first used halfway through the expected solve
+(`lateness` 0.5) costs 8, and one first used at the expected end costs 12. The best a clue or
+wish can score is 11.5 (3 + 2 + 2 + 2 + 1 + 1 + 0.5), and a reasonable one, with sweet-spot
+progress and nothing else, scores 3. Even a given with a perfect trial score of 11.5 nets at
+most 3.5 once its lateness reaches 0.5, so from the middle of the solve on, a late given loses
+to any reasonable clue or wish. An early given can still outscore a weak clue, which is
+acceptable because givens are only tried when no clue or wish produces `n >= 2`. Among givens,
+the cost prefers the one the solve uses soonest.
+
+**Scorer.** After pruning, the scorer computes each remaining given's first-use beat and writes
+it, with the beat the given became visible and its lateness, to `<id>.design.json`. It also
+writes the total given lateness, the sum of the lateness values of all givens. When two
+candidate puzzles are otherwise equal, the one with fewer givens wins, then the one with the
+smaller total given lateness.
+
+**Ceiling.** A puzzle fails when any given's lateness is above 0.5 (calibrated), that is, when a
+given is first used more than half the solve after it became visible. Here the solve's length is
+the number of beats in the finished log, so lateness is `(first_use_beat − visible_beat) /
+total_beats`. The failure reason names the given.
+
 ### Steering rules
 
 - **Break-in.** The first clue must produce at least one placement in the first two beats, from
@@ -436,7 +495,8 @@ symmetry can conflict with a good early break-in, so nothing requires it.
 - **Givens are the last resort.** A given is considered only when no clue or wish produces
   `n >= 2`. Candidates are the visible undetermined cells, each trial scored for the digit
   from the witness. Plain puzzles use plain givens. Fog puzzles try kinds in the order given
-  below. The scorer counts givens and, between two otherwise equal puzzles, fewer givens win.
+  below. A given's trial score also pays the lateness cost (see Given lateness). The scorer
+  counts givens and, between two otherwise equal puzzles, fewer and earlier givens win.
 - **Deterministic.** Ties are broken by seed, and all random choices come from
   `Random` objects derived from the recipe seed and the step number. The same recipe and seed
   give the same puzzle.
@@ -506,6 +566,7 @@ the final gate and also prunes.
 | 5 | No box hogs | No run of more than 3 consecutive beats that place only in one box. No box takes more than one third of the placements in the first half of the solve. | 3 beats, 33% |
 | 6 | An aha step | At least one aha step. | 1 |
 | 7 | Difficulty band | The round count is inside the recipe's band. | Plain 4..8; fog 6..24 |
+| 8 | Given lateness | No given is first used more than half the solve after it became visible (see Given lateness). | 0.5 |
 
 Notes:
 
@@ -534,7 +595,8 @@ last aha step, the candidate fails with that reason.
 ### Output
 
 For each finished puzzle the generator writes the scores and a short log (beats, placements
-per beat, sources, and the aha steps) to `<id>.design.json`. The file sits next to the puzzle
+per beat, sources, and the aha steps) to `<id>.design.json`, together with each given's
+first-use beat, the beat it became visible, its lateness, and the total given lateness. The file sits next to the puzzle
 in the staging folder, outside `puzzles/`, so `promote.py` does not copy it into the catalog
 and the app's file format does not change. It exists for tuning. When a puzzle feels off to
 play, the log shows why.
@@ -554,8 +616,9 @@ val symmetry: SymmetryChoice? = null              // designed only; null means s
 `Difficulty` is an enum with one entry, `Easy`. Each entry maps to a **profile** in
 `Difficulty.kt` that holds every tunable the builder and scorer use: the round band, the
 progress range (2..8), the break-in limits (2 beats, 6 digits), the flood cap and cleanup
-threshold (20 digits, 60%), the box limits (3 beats, one third), and the candidate weights,
-including the symmetry weight (0.5).
+threshold (20 digits, 60%), the box limits (3 beats, one third), the given costs
+(`base_given_cost` 4, `lateness_weight` 8, `expected_beats`), the given lateness ceiling (0.5),
+and the candidate weights, including the symmetry weight (0.5).
 Adding a level later means adding a profile.
 
 In designed mode the clue ranges already on `Recipe` (`thermos`, `arrows`, `cages`,
@@ -646,6 +709,15 @@ Tests are in `generator/src/test` and `engine/src/test`.
 - The aha test on a puzzle where two sources are both needed and on one where one source would
   have been enough.
 - Pruning removes a decorative clue and a decorative given and keeps the rest.
+- Given lateness ordering: the same given first used at the start, halfway and late gets
+  increasing costs (4, 8 and 12 at the expected length), and a late given scores below a
+  reasonable clue or wish.
+- Given lateness uses the first-use beat: a given added early but first needed late is charged
+  for the late beat.
+- Given lateness ceiling: a puzzle with a given first used after half the solve fails check 8,
+  and one whose givens are all first used by then passes.
+- Delayed fog given: one used in the beat it becomes visible has lateness 0; one that becomes
+  visible early and is first used after half the solve fails the ceiling.
 - Fog: the traced solver agrees with `visibleFog` for lights, triggers and delayed givens, on
   generated puzzles and on the hand-made fog puzzles in the catalog, including trigger puzzles.
 - Fog: a given that starts covered is not known to the traced solver until its cell is uncovered.

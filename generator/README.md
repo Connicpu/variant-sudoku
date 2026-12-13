@@ -108,8 +108,10 @@ without fog and one reveal pass with fog; under fog it calls the engine's visibl
 lights, triggers and reveal-gated triggers work for hand-made puzzles too.
 
 Its full mode, used by the scorer, adds hidden pairs, pointing and claiming to the house
-logic (Techniques.kt) and, under fog, uses the visible part of partly covered clues
-(PartialView.kt). Its Grader-compatible mode makes exactly Grader's deductions. Random
+logic (Techniques.kt), clue pointing and the 45 rule for cages, renbans and thermos
+(ClueLogic.kt), and under fog uses the visible part of partly covered clues
+(PartialView.kt). An aha step is a placement or elimination that needs two clue or global
+sources together; at Easy it is a score bonus, not a requirement. Its Grader-compatible mode makes exactly Grader's deductions. Random
 recipes still grade with Grader; tests keep that mode equal to Grader and pin each recipe's
 output byte for byte.
 
@@ -124,6 +126,8 @@ Calibration scores the hand-made puzzles of a catalog index without changing it:
 
 It writes report.md, report.json and design/<id>.design.json. Each puzzle has a 10 s budget;
 slower ones are listed as not scored.
+For each puzzle that stalls, the report also lists which harder techniques (naked or hidden
+triples, X-wing, a guess the Easy techniques refute) would make progress at the stall (StallProbe.kt).
 A puzzle with no stored solution is first solved by the full solver with fog off; if that
 stalls, the puzzle is reported as not solved without a brute-force search.
 

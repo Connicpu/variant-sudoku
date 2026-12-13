@@ -35,7 +35,8 @@ object SpecSplitter {
                 type in GLOBALS -> out += SplitSpec(spec, Source.Global(type), emptySet())
                 else -> {
                     val parts = parts(spec)
-                    if (parts == null || parts.size <= 1) out += SplitSpec(spec, Source.Clue(base), cellsOf(spec), index)
+                    val mark = (spec is KropkiSpec && !spec.negativeWhite && !spec.negativeBlack) || (spec is XvSpec && !spec.negative && spec.forbiddenSums.isEmpty())
+                    if (parts == null || parts.size <= 1) out += SplitSpec(spec, Source.Clue(base), cellsOf(spec), index, together = mark)
                     else {
                         val together = spec is KropkiSpec || spec is XvSpec
                         parts.forEachIndexed { k, part ->

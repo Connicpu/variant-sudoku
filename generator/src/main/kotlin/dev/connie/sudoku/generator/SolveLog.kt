@@ -31,8 +31,11 @@ data class Beat(val index: Int, val rounds: IntRange, val steps: List<Step>, val
     val placements: List<Step> get() = steps.filter { it.kind == StepKind.Placement }
 }
 
-/** A placement that needs two or more clue or global sources together (the pairwise test). */
-data class AhaStep(val beat: Int, val round: Int, val cell: Int, val sources: Set<Source>)
+/** A placement or elimination that needs two or more clue or global sources together (the pairwise test). */
+data class AhaStep(val beat: Int, val round: Int, val cell: Int, val sources: Set<Source>, val kind: StepKind = StepKind.Placement)
+
+/** Values and candidates where an unsolved run stopped (the last pass under fog). */
+data class Stall(val values: List<Int>, val candidates: List<Long>)
 
 data class SolveLog(
     val beats: List<Beat>,
@@ -43,6 +46,7 @@ data class SolveLog(
     /** Beat at whose start each cell is first visible; every cell is 1 without fog, absent if never visible. */
     val firstVisibleBeat: Map<Int, Int>,
     val fog: Boolean,
+    val stall: Stall? = null,
 ) {
     fun placementsByBeat(): List<Set<Pair<Int, Int>>> =
         beats.map { beat -> beat.placements.map { it.cell to it.digits.single() }.toSet() }

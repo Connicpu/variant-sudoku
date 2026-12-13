@@ -107,21 +107,38 @@ object Scorer {
         val boxOf = { cell: Int -> grid.regionKey(cell) }
         val out = mutableListOf<CheckResult>()
 
+        // A beat that places nothing but refutes a candidate is progress, not idle; at most
+        // profile.maxRefutationRun of them in a row stay free.
+        fun refutationOnly(beat: Beat) = beat.placements.isEmpty() && beat.steps.any { it.depth > 0 }
+
         // 3 break-in
         val firstPlacing = log.beats.firstOrNull { it.placements.isNotEmpty() }
+        var effective = 0
+        run {
+            var free = 0
+            for (beat in log.beats) {
+                if (refutationOnly(beat)) { free++; if (free <= profile.maxRefutationRun) continue } else free = 0
+                effective++
+                if (beat === firstPlacing) break
+            }
+        }
         out += when {
             firstPlacing == null -> CheckResult(3, NAMES[2], false, reason = "break-in: nothing placed")
-            firstPlacing.index > profile.breakInBeat -> CheckResult(3, NAMES[2], false, reason = "break-in: late", detail = "first placement in beat ${firstPlacing.index}")
+            effective > profile.breakInBeat -> CheckResult(3, NAMES[2], false, reason = "break-in: late", detail = "first placement in beat ${firstPlacing.index}")
             firstPlacing.placements.size < profile.breakInMin -> CheckResult(3, NAMES[2], false, reason = "break-in: too few digits", detail = "${firstPlacing.placements.size} digits in beat ${firstPlacing.index}")
-            firstPlacing.placements.size > profile.breakInMax -> CheckResult(3, NAMES[2], false, reason = "break-in: too many digits", detail = "${firstPlacing.placements.size} digits in beat ${firstPlacing.index}")
             else -> {
                 val cells = firstPlacing.placements.map { it.cell }.toSet()
                 val boxes = cells.map(boxOf).toSet().size
                 val oneClue = clueCells.any { it.containsAll(cells) }
                 val inView = !log.fog || log.beats.first().visibleAtStart.containsAll(cells)
+                // Placements that rest on exactly one clue or rule alone; the rest are follow-ons.
+                val alone = firstPlacing.placements.mapNotNull { p -> p.sources.filter { it != Source.House }.singleOrNull() }.toSet()
+                val fewClues = alone.size in 1..profile.breakInClues
+                val digits = firstPlacing.placements.size
                 when {
                     !inView -> CheckResult(3, NAMES[2], false, reason = "break-in: outside the start view")
-                    boxes > profile.breakInBoxes && !oneClue -> CheckResult(3, NAMES[2], false, reason = "break-in: spread out", detail = "${boxes} boxes")
+                    digits > profile.breakInMax && !fewClues -> CheckResult(3, NAMES[2], false, reason = "break-in: too many digits", detail = "${digits} digits from ${alone.size} clues alone in beat ${firstPlacing.index}")
+                    boxes > profile.breakInBoxes && !oneClue && !fewClues -> CheckResult(3, NAMES[2], false, reason = "break-in: spread out", detail = "${boxes} boxes")
                     else -> CheckResult(3, NAMES[2], true)
                 }
             }
@@ -132,10 +149,13 @@ object Scorer {
         val cleanup = ceil(profile.cleanupShare * n).toInt()
         var filled = log.board.count { it != EMPTY } - log.beats.sumOf { it.placements.size }
         var idle = 0
+        var refuting = 0
         var flow: CheckResult? = null
         for (beat in log.beats) {
             val placed = beat.placements.size
-            idle = if (placed == 0) idle + 1 else 0
+            refuting = if (refutationOnly(beat)) refuting + 1 else 0
+            idle = if (placed == 0 && refuting == 0) idle + 1 else 0
+            if (flow == null && refuting > profile.maxRefutationRun) flow = CheckResult(4, NAMES[3], false, reason = "flow: stall", detail = "${refuting} refutation-only beats in a row ending at beat ${beat.index}")
             if (flow == null && idle > profile.maxStall) flow = CheckResult(4, NAMES[3], false, reason = "flow: stall", detail = "beats ${beat.index - idle + 1}-${beat.index} place nothing")
             if (flow == null && placed > flood && filled < cleanup) flow = CheckResult(4, NAMES[3], false, reason = "flow: flood", detail = "beat ${beat.index} places $placed digits with $filled filled")
             filled += placed

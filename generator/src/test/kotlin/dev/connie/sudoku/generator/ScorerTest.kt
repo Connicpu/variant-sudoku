@@ -37,6 +37,34 @@ class ScorerTest {
         assertTrue(alongClue.passed)
     }
 
+    private fun clueStep(cell: Int, vararg ids: String) = Step(1, StepKind.Placement, cell, listOf(1), ids.map { Source.Clue(it) }.toSet())
+    private fun refutation(cell: Int) = Step(1, StepKind.Elimination, cell, listOf(1), setOf(Source.Clue("c")), Technique.ONE_STEP_CONTRADICTION, depth = 1)
+    private fun beats(vararg steps: List<Step>): SolveLog {
+        val l = log(listOf(0))
+        return l.copy(beats = steps.mapIndexed { i, st -> Beat(i + 1, (i + 1)..(i + 1), st, (0 until 81).toSet()) })
+    }
+
+    @Test
+    fun aBreakInFromAtMostTwoCluesAloneIgnoresDigitCountAndBoxes() {
+        val twenty = (0 until 20).map { clueStep(it * 4, if (it < 10) "t0" else "t1") }
+        assertTrue(check(3, beats(twenty, listOf(clueStep(1, "t0")))).passed)
+        val three = (0 until 12).map { clueStep(it * 4, "t" + it % 3) }
+        assertEquals("break-in: too many digits", check(3, beats(three, listOf(clueStep(1, "t0")))).reason)
+        val followOns = (0 until 3).map { clueStep(it * 4, if (it < 2) "t0" else "t1") } + (0 until 9).map { clueStep(50 + it, "t0", "t1", "t2") }
+        assertTrue(check(3, beats(followOns, listOf(clueStep(1, "t0")))).passed, "placements that need several sources are follow-ons")
+    }
+
+    @Test
+    fun aRefutationRoundIsProgressUpToTwoInARow() {
+        val place = listOf(clueStep(0, "a"))
+        val refute = listOf(refutation(5))
+        assertTrue(check(4, beats(refute, refute, place, refute, place)).passed)
+        assertTrue(check(3, beats(refute, refute, place)).passed, "refutation rounds do not delay the break-in")
+        assertEquals("flow: stall", check(4, beats(place, refute, refute, refute, place)).reason)
+        assertEquals("break-in: late", check(3, beats(refute, refute, refute, refute, place)).reason)
+        assertEquals("flow: stall", check(4, beats(place, emptyList(), emptyList(), place)).reason)
+    }
+
     @Test
     fun twoIdleBeatsInARowAreAStall() {
         assertTrue(check(4, log(listOf(0), emptyList(), listOf(1), emptyList(), listOf(2))).passed)

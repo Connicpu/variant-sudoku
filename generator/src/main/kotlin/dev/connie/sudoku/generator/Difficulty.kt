@@ -9,6 +9,10 @@ data class DifficultyProfile(
     val breakInMax: Int = 6,
     /** The break-in may span this many boxes, or lie along one clue. */
     val breakInBoxes: Int = 2,
+    /** A first beat with more digits or boxes still passes when at most this many clues place on their own. */
+    val breakInClues: Int = 2,
+    /** Consecutive beats that only refute a candidate before they count as a stall. */
+    val maxRefutationRun: Int = 2,
     /** Longest allowed run of consecutive beats that place nothing. */
     val maxStall: Int = 1,
     /** One beat may place at most this share of the cells... */
@@ -46,8 +50,8 @@ data class DifficultyProfile(
         Technique.CLAIMING to 1.0,
         Technique.CLUE_POINTING to 1.0,
         Technique.INNIES to 2.0,
-        Technique.ONE_STEP_CONTRADICTION to 4.0,
-        Technique.TWO_STEP_CONTRADICTION to 10.0,
+        Technique.ONE_STEP_CONTRADICTION to 2.0,
+        Technique.TWO_STEP_CONTRADICTION to 5.0,
     ),
     /** Most total technique cost a puzzle may use. */
     val budget: Double = 16.0,

@@ -260,14 +260,13 @@ must fit the profile's `budget`.
 | naked pair | 0.5 |
 | hidden pair, pointing, claiming, clue pointing | 1 |
 | innies | 2 |
-| one-step contradiction | 4 |
-| two-step contradiction | 10 |
+| one-step contradiction | 2 |
+| two-step contradiction | 5 |
 
-The Easy budget is 16, the easiest quartile of the solved hand-made easy 9x9 puzzles on
-2026-12-13 (budget used over 63 puzzles: minimum 6, lower quartile 16, median 27, upper quartile
-56.5, maximum 276.5). Those that needed a contradiction used a median of 7 refutations (most
-64), and none fit 16, so at Easy a contradiction fits only in an otherwise light solve: one
-two-step contradiction (10) leaves 6 for everything else.
+The Easy budget is 18.5: the lower quartile of the budget used by the 34 solved hand-made easy
+9x9 puzzles that need no contradiction (13.5; minimum 6, median 16.5, upper quartile 22) plus 5.
+The five extra points let a light solve afford about two one-step contradictions or one
+two-step contradiction on top of its ordinary techniques; two-step costs 2.5 times one-step.
 
 Clue logic is the engine's per clue, including cage and arrow sum combinations (a cage keeps
 only digits that appear in some combination reaching its total; an arrow keeps only bulb values
@@ -691,13 +690,13 @@ the final gate and also prunes.
 | --- | --- | --- | --- |
 | 1 | Solves without guessing | The traced solver fills the grid with the stored solution. The catalog's `check-unique.sh` still runs afterward. | |
 | 2 | Every clue and given is used | See Pruning. | |
-| 3 | Clear break-in | The first beat that places a digit is within the first 2 beats, places 1 to 6 digits, and they sit in at most 2 boxes or along one clue. In fog they also sit in the starting window. | 2 beats, 1–6 digits, 2 boxes |
-| 4 | Steady flow | No two consecutive beats place nothing. No beat places more than 24 digits (30% of the grid) unless it starts when 49 or more cells (60%) are already filled, which is the final cleanup. | 24 digits, 60% |
+| 3 | Clear break-in | The first beat that places a digit is within the first 2 beats and either places 1 to 6 digits in at most 2 boxes or along one clue, or has at most 2 clues placing digits on their own (a placement that rests on exactly one clue or rule; placements that need several sources together are follow-ons and are not counted), however many digits or boxes. Long thermometers pass this way. In fog they also sit in the starting window. Beats that only refute a candidate do not count toward the 2 beats (see Steady flow). | 2 beats, 1–6 digits, 2 boxes, or 2 clues alone |
+| 4 | Steady flow | No two consecutive beats place nothing. A beat that places nothing but applies a contradiction refutation is progress, not idle, and counts as 0 placements for the flood limit and the round band; more than 2 such beats in a row are a stall.  No beat places more than 24 digits (30% of the grid) unless it starts when 49 or more cells (60%) are already filled, which is the final cleanup. | 24 digits, 60% |
 | 5 | No box hogs | No run of more than 3 consecutive beats that place only in one box. No box takes more than one third of the placements in the first half of the solve. | 3 beats, 33% |
 | 6 | Aha steps | At least the profile's minimum of aha steps. Easy requires none; harder profiles can. The report records an aha bonus (1 per step, up to 3) for ranking candidates; no check reads it. | Easy: 0 |
 | 7 | Difficulty band | The round count is inside the recipe's band. | Plain 3..7; fog 6..24 |
 | 8 | Given lateness | No given is first used more than half the solve after it became visible (see Given lateness). | 0.5 |
-| 9 | Budget | The solve's total technique cost fits the profile budget (see Difficulty budget). The report gives the budget used. | Easy: 16 |
+| 9 | Budget | The solve's total technique cost fits the profile budget (see Difficulty budget). The report gives the budget used. | Easy: 18.5 |
 
 Notes:
 
@@ -749,7 +748,7 @@ val symmetry: SymmetryChoice? = null              // designed only; null means s
 
 `Difficulty` is an enum with one entry, `Easy`. Each entry maps to a **profile** in
 `Difficulty.kt` that holds every tunable the builder and scorer use: the round band, the
-progress range (2..8), the break-in limits (2 beats, 1–6 digits, 2 boxes), the flood cap and
+progress range (2..8), the break-in limits (2 beats, 1–6 digits, 2 boxes, or 2 clues alone), the refutation-run cap (2), the flood cap and
 cleanup threshold (30%, 60%), the aha minimum and bonus (Easy: 0, 1 per step up to 3), the
 house and clue techniques, the contradiction depth (2), the technique costs and budget, the box limits (3 beats, one third), the given costs
 (`base_given_cost` 4, `lateness_weight` 8, `expected_beats`), the given lateness ceiling (0.5),
@@ -839,7 +838,7 @@ Tests are in `generator/src/test` and `engine/src/test`.
 - Split and combined clue specs give identical results.
 - Source attribution on small hand-built puzzles with known answers.
 - Each scorer check, with a passing and a failing puzzle: break-in too wide or too late, a
-  two-beat stall, a 25-digit flood past the 30% cap, a four-beat run in one box, fewer aha
+  two-beat stall, a 25-digit flood past the 30% cap, a break-in from two clues alone with many digits, refutation rounds as progress and the 2-round cap, a four-beat run in one box, fewer aha
   steps than a profile's minimum, rounds outside the band, a solve over budget.
 - Contradictions: a depth-1 refutation names the breaking clue, depth 0 and Grader mode never
   refute, a contradiction round has no other technique, and the budget counts uses as above.

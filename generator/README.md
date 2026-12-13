@@ -121,7 +121,7 @@ recipes still grade with Grader; tests keep that mode equal to Grader and pin ea
 output byte for byte.
 
 The scorer (Scorer.kt) checks a puzzle against the solve-path rules with the thresholds in
-Difficulty.kt: solved, every clue and given used, an early small break-in, no stalls or
+Difficulty.kt: solved, every clue and given used, an early small break-in (small, or from at most two clues placing on their own), no stalls (a round that only refutes a candidate is progress, at most twice in a row) or
 floods, no box hogging, the profile's minimum of aha steps (none at Easy), the round band, given
 lateness, and the difficulty budget: each technique use has a cost in Difficulty.kt and the
 total must fit the budget; the report gives the budget used. It writes an

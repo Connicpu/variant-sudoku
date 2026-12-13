@@ -54,7 +54,7 @@ data class DifficultyProfile(
         Technique.TWO_STEP_CONTRADICTION to 5.0,
     ),
     /** Most total technique cost a puzzle may use. */
-    val budget: Double = 16.0,
+    val budget: Double = 18.5,
 ) {
     /** Solver options with this profile's techniques. */
     fun solverOptions(deadline: Long = Long.MAX_VALUE) = TracedSolver.Options(deadline = deadline, houseTechniques = houseTechniques, clueTechniques = clueTechniques, contradictionDepth = contradictionDepth)

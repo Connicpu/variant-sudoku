@@ -1,0 +1,379 @@
+{
+ "id": "2144-5-s-live-in-foggy-flats-antiknight",
+ "title": "5’s Live in Foggy Flats",
+ "author": "Antiknight",
+ "rules": "Normal sudoku rules apply. All 5's in the grid must strictly have EITHER; a '1' directly above it AND/OR a '9' directly below it. It may have both, but it doesn't need both. The digits along each arrow must sum to the digit in the circled cell. Digits may repeat along an arrow if permitted by other rules.  Adjacent digits along each German whisper line must have a difference of at least 5. Digits along each thermometer must increase starting from the bulb end. The grid is partially covered with fog. Correctly placed digits will clear the fog around that cell.",
+ "rows": 9,
+ "cols": 9,
+ "digits": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9
+ ],
+ "boxRows": 3,
+ "boxCols": 3,
+ "solution": [
+  3,
+  4,
+  7,
+  8,
+  2,
+  5,
+  6,
+  9,
+  1,
+  1,
+  8,
+  2,
+  6,
+  4,
+  9,
+  3,
+  7,
+  5,
+  5,
+  6,
+  9,
+  1,
+  7,
+  3,
+  4,
+  8,
+  2,
+  4,
+  2,
+  8,
+  5,
+  9,
+  6,
+  1,
+  3,
+  7,
+  9,
+  7,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  8,
+  6,
+  3,
+  5,
+  7,
+  1,
+  8,
+  9,
+  2,
+  4,
+  8,
+  1,
+  6,
+  9,
+  5,
+  7,
+  2,
+  4,
+  3,
+  7,
+  5,
+  4,
+  3,
+  6,
+  2,
+  8,
+  1,
+  9,
+  2,
+  9,
+  3,
+  4,
+  8,
+  1,
+  7,
+  5,
+  6
+ ],
+ "features": [
+  {
+   "type": "shape",
+   "id": "shape-0",
+   "kind": "circle",
+   "cells": [
+    "r7c3"
+   ],
+   "fill": "#999999"
+  },
+  {
+   "type": "shape",
+   "id": "shape-1",
+   "kind": "circle",
+   "cells": [
+    "r8c2"
+   ],
+   "fill": "#FFFFFF",
+   "stroke": "#555555"
+  },
+  {
+   "type": "shape",
+   "id": "shape-2",
+   "kind": "circle",
+   "cells": [
+    "r6c7"
+   ],
+   "fill": "#FFFFFF",
+   "stroke": "#555555"
+  },
+  {
+   "type": "shape",
+   "id": "shape-3",
+   "kind": "circle",
+   "cells": [
+    "r2c2"
+   ],
+   "fill": "#FFFFFF",
+   "stroke": "#555555"
+  },
+  {
+   "type": "shape",
+   "id": "shape-4",
+   "kind": "circle",
+   "cells": [
+    "r3c7"
+   ],
+   "fill": "#FFFFFF",
+   "stroke": "#555555"
+  },
+  {
+   "type": "line",
+   "id": "line-5",
+   "cells": [
+    "r9c9",
+    "r8c8",
+    "r9c7",
+    "r8c6",
+    "r9c5",
+    "r8c4"
+   ],
+   "style": "whisper",
+   "color": "#67f067"
+  },
+  {
+   "type": "line",
+   "id": "line-6",
+   "cells": [
+    "r9c3",
+    "r9c2",
+    "r9c1"
+   ],
+   "style": "whisper",
+   "color": "#67f067"
+  },
+  {
+   "type": "line",
+   "id": "line-7",
+   "cells": [
+    "r7c4",
+    "r8c3"
+   ],
+   "style": "whisper",
+   "color": "#67f067"
+  },
+  {
+   "type": "line",
+   "id": "line-8",
+   "cells": [
+    "r6c6",
+    "r7c7"
+   ],
+   "style": "whisper",
+   "color": "#67f067"
+  },
+  {
+   "type": "line",
+   "id": "line-9",
+   "cells": [
+    "r7c3",
+    "r6c4"
+   ],
+   "style": "thermometer",
+   "color": "#cccccc"
+  },
+  {
+   "type": "arrow",
+   "id": "arrow-10",
+   "bulb": [
+    "r8c2"
+   ],
+   "lines": [
+    [
+     "r7c2",
+     "r6c2",
+     "r5c3"
+    ]
+   ],
+   "color": "#aaaaaa"
+  },
+  {
+   "type": "arrow",
+   "id": "arrow-11",
+   "bulb": [
+    "r6c7"
+   ],
+   "lines": [
+    [
+     "r5c6",
+     "r5c5",
+     "r5c4"
+    ]
+   ],
+   "color": "#aaaaaa"
+  },
+  {
+   "type": "arrow",
+   "id": "arrow-12",
+   "bulb": [
+    "r2c2"
+   ],
+   "lines": [
+    [
+     "r2c3",
+     "r2c4"
+    ]
+   ],
+   "color": "#aaaaaa"
+  },
+  {
+   "type": "arrow",
+   "id": "arrow-13",
+   "bulb": [
+    "r3c7"
+   ],
+   "lines": [
+    [
+     "r4c7",
+     "r4c8"
+    ]
+   ],
+   "color": "#aaaaaa"
+  }
+ ],
+ "constraints": [
+  {
+   "type": "rows"
+  },
+  {
+   "type": "columns"
+  },
+  {
+   "type": "boxes"
+  },
+  {
+   "type": "thermometer",
+   "lines": [
+    [
+     "r7c3",
+     "r6c4"
+    ]
+   ]
+  },
+  {
+   "type": "german-whisper",
+   "lines": [
+    [
+     "r9c9",
+     "r8c8",
+     "r9c7",
+     "r8c6",
+     "r9c5",
+     "r8c4"
+    ],
+    [
+     "r9c3",
+     "r9c2",
+     "r9c1"
+    ],
+    [
+     "r7c4",
+     "r8c3"
+    ],
+    [
+     "r6c6",
+     "r7c7"
+    ]
+   ]
+  },
+  {
+   "type": "arrow",
+   "arrows": [
+    {
+     "bulb": [
+      "r8c2"
+     ],
+     "lines": [
+      [
+       "r7c2",
+       "r6c2",
+       "r5c3"
+      ]
+     ]
+    },
+    {
+     "bulb": [
+      "r6c7"
+     ],
+     "lines": [
+      [
+       "r5c6",
+       "r5c5",
+       "r5c4"
+      ]
+     ]
+    },
+    {
+     "bulb": [
+      "r2c2"
+     ],
+     "lines": [
+      [
+       "r2c3",
+       "r2c4"
+      ]
+     ]
+    },
+    {
+     "bulb": [
+      "r3c7"
+     ],
+     "lines": [
+      [
+       "r4c7",
+       "r4c8"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "type": "dutch-flat-mates",
+   "digit": 5,
+   "above": 1,
+   "below": 9
+  }
+ ],
+ "fog": {
+  "lights": [
+   "r9c2",
+   "r9c5",
+   "r9c7",
+   "r9c9"
+  ]
+ }
+}

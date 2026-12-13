@@ -1,0 +1,931 @@
+{
+    "id": "2659-mischief-marty-sears",
+    "title": "Mischief",
+    "author": "Marty Sears",
+    "rules": "Normal sudoku rules apply.\n\nThe grid is covered in fog. Entering a correct digit will clear the fog in that cell, and maybe some others too. No guessing is required.\n\nSpots divide lines into segments. A 'segment total' is the sum of the digits in that segment. Digits may not repeat within a segment.\n\nLINE RULES:\n\n• EQUAL SEGMENT LINE: Along a BLUE LINE, each segment has the same total.\n• SEGMENT RENBAN : Along a PINK LINE, all the individual segment totals form a non-repeating consecutive sequence, but the segments can appear in any order (eg: 11, 13, 10, 9, 12.)\n• SEGMENT NABNER: Along a yellow line, any two segment totals anywhere on the line may not be consecutive or the same (eg: if there is a segment whose cells sum to 12, then no other segment may have a total of 11, 12 or 13.)\n\nSHENANIGANS: One of the digits 1-9 (to be determined) is the 'mischief digit.' Every line follows one of the three line rules above, but any line containing the mischief digit has been painted the wrong colour. (Any line NOT containing the mischief digit is the correct colour.)",
+    "rows": 9,
+    "cols": 9,
+    "digits": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+    ],
+    "boxRows": 3,
+    "boxCols": 3,
+    "solution": [
+        8,
+        9,
+        7,
+        6,
+        4,
+        1,
+        5,
+        3,
+        2,
+        5,
+        1,
+        2,
+        7,
+        3,
+        9,
+        8,
+        4,
+        6,
+        6,
+        3,
+        4,
+        8,
+        2,
+        5,
+        7,
+        9,
+        1,
+        7,
+        8,
+        5,
+        9,
+        6,
+        4,
+        2,
+        1,
+        3,
+        9,
+        6,
+        3,
+        2,
+        1,
+        7,
+        4,
+        8,
+        5,
+        4,
+        2,
+        1,
+        5,
+        8,
+        3,
+        9,
+        6,
+        7,
+        1,
+        4,
+        9,
+        3,
+        7,
+        2,
+        6,
+        5,
+        8,
+        3,
+        7,
+        6,
+        4,
+        5,
+        8,
+        1,
+        2,
+        9,
+        2,
+        5,
+        8,
+        1,
+        9,
+        6,
+        3,
+        7,
+        4
+    ],
+    "features": [
+        {
+            "type": "line",
+            "id": "sp-line-0",
+            "cells": [
+                "r9c2",
+                "r9c3",
+                "r9c4",
+                "r9c5",
+                "r9c6",
+                "r9c7",
+                "r9c8",
+                "r9c9",
+                "r8c9",
+                "r7c9",
+                "r6c9",
+                "r5c9",
+                "r4c9",
+                "r3c9"
+            ],
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-1",
+            "cells": [
+                "r3c9",
+                "r2c9",
+                "r2c8",
+                "r2c7",
+                "r2c6"
+            ],
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-2",
+            "cells": [
+                "r9c1",
+                "r8c1",
+                "r7c1",
+                "r6c1",
+                "r5c1"
+            ],
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-3",
+            "cells": [
+                "r1c9",
+                "r1c8",
+                "r1c7",
+                "r1c6",
+                "r1c5"
+            ],
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-4",
+            "cells": [
+                "r2c2",
+                "r2c3"
+            ],
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-5",
+            "cells": [
+                "r4c4",
+                "r5c4",
+                "r6c4",
+                "r7c4",
+                "r8c4"
+            ],
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-6",
+            "cells": [
+                "r4c1",
+                "r3c1",
+                "r2c1",
+                "r1c1",
+                "r1c2"
+            ],
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-7",
+            "cells": [
+                "r1c3",
+                "r1c4"
+            ],
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-8",
+            "cells": [
+                "r3c2",
+                "r3c3"
+            ],
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-9",
+            "cells": [
+                "r8c2",
+                "r7c2",
+                "r6c2",
+                "r5c2",
+                "r4c2"
+            ],
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-10",
+            "cells": [
+                "r7c3",
+                "r6c3",
+                "r5c3",
+                "r4c3"
+            ],
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-11",
+            "cells": [
+                "r3c5",
+                "r3c6",
+                "r3c7"
+            ],
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-12",
+            "cells": [
+                "r2c4",
+                "r3c4"
+            ],
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-13",
+            "cells": [
+                "r7c5",
+                "r7c6"
+            ],
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-14",
+            "cells": [
+                "r1c4",
+                "r2c5",
+                "r2c6"
+            ],
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-15",
+            "cells": [
+                "r1c4"
+            ],
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-16",
+            "cells": [
+                "r4c6",
+                "r4c5",
+                "r5c5",
+                "r6c5",
+                "r6c6"
+            ],
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-17",
+            "cells": [
+                "r5c7",
+                "r6c7",
+                "r6c8",
+                "r5c8",
+                "r4c8",
+                "r3c8",
+                "r4c7",
+                "r5c7"
+            ],
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-18",
+            "cells": [
+                "r7c7",
+                "r8c7",
+                "r8c8",
+                "r7c8",
+                "r7c7"
+            ],
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-19",
+            "cells": [
+                "r9c2",
+                "r9c3",
+                "r9c4",
+                "r9c5",
+                "r9c6",
+                "r9c7",
+                "r9c8",
+                "r9c9",
+                "r8c9",
+                "r7c9",
+                "r6c9",
+                "r5c9",
+                "r4c9",
+                "r3c9"
+            ],
+            "color": "#EBED3C"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-20",
+            "cells": [
+                "r3c9",
+                "r2c9",
+                "r2c8",
+                "r2c7",
+                "r2c6"
+            ],
+            "color": "#EBED3C"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-21",
+            "cells": [
+                "r9c1",
+                "r8c1",
+                "r7c1",
+                "r6c1",
+                "r5c1"
+            ],
+            "color": "#EBED3C"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-22",
+            "cells": [
+                "r2c2",
+                "r2c3"
+            ],
+            "color": "#EBED3C"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-23",
+            "cells": [
+                "r4c4",
+                "r5c4",
+                "r6c4",
+                "r7c4",
+                "r8c4"
+            ],
+            "color": "#EBED3C"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-24",
+            "cells": [
+                "r4c6",
+                "r4c5",
+                "r5c5",
+                "r6c5",
+                "r6c6"
+            ],
+            "color": "#EBED3C"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-25",
+            "cells": [
+                "r5c7",
+                "r6c7",
+                "r6c8",
+                "r5c8",
+                "r4c8",
+                "r3c8",
+                "r4c7",
+                "r5c7"
+            ],
+            "color": "#EBED3C"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-26",
+            "cells": [
+                "r7c7",
+                "r8c7",
+                "r8c8",
+                "r7c8",
+                "r7c7"
+            ],
+            "color": "#EBED3C"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-27",
+            "cells": [
+                "r7c3",
+                "r6c3",
+                "r5c3",
+                "r4c3"
+            ],
+            "color": "#6BD8F8"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-28",
+            "cells": [
+                "r1c4"
+            ],
+            "color": "#6BD8F8"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-29",
+            "cells": [
+                "r1c4",
+                "r2c5",
+                "r2c6"
+            ],
+            "color": "#6BD8F8"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-30",
+            "cells": [
+                "r1c5",
+                "r1c6",
+                "r1c7",
+                "r1c8",
+                "r1c9"
+            ],
+            "color": "#6BD8F8"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-31",
+            "cells": [
+                "r4c1",
+                "r3c1",
+                "r2c1",
+                "r1c1",
+                "r1c2"
+            ],
+            "style": "renban",
+            "color": "#EE8FF6"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-32",
+            "cells": [
+                "r1c3",
+                "r1c4"
+            ],
+            "style": "renban",
+            "color": "#EE8FF6"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-33",
+            "cells": [
+                "r4c2",
+                "r5c2",
+                "r6c2",
+                "r7c2",
+                "r8c2"
+            ],
+            "color": "#EE8FF6"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-34",
+            "cells": [
+                "r3c2",
+                "r3c3"
+            ],
+            "style": "renban",
+            "color": "#EE8FF6"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-35",
+            "cells": [
+                "r2c4",
+                "r3c4"
+            ],
+            "style": "renban",
+            "color": "#EE8FF6"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-36",
+            "cells": [
+                "r3c5",
+                "r3c6",
+                "r3c7"
+            ],
+            "color": "#EE8FF6"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-37",
+            "cells": [
+                "r7c5",
+                "r7c6"
+            ],
+            "color": "#EE8FF6"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-38",
+            "cells": [
+                "r5c1",
+                "r6c1"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-39",
+            "cells": [
+                "r9c3",
+                "r9c4"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-40",
+            "cells": [
+                "r9c4",
+                "r9c5"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-41",
+            "cells": [
+                "r9c6",
+                "r9c7"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-42",
+            "cells": [
+                "r9c7",
+                "r9c8"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-43",
+            "cells": [
+                "r8c9",
+                "r9c9"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-44",
+            "cells": [
+                "r6c9",
+                "r7c9"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-45",
+            "cells": [
+                "r5c9",
+                "r6c9"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-46",
+            "cells": [
+                "r4c9",
+                "r5c9"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-47",
+            "cells": [
+                "r1c8",
+                "r1c9"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-48",
+            "cells": [
+                "r1c7",
+                "r1c8"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-49",
+            "cells": [
+                "r1c6",
+                "r1c7"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-50",
+            "cells": [
+                "r1c5",
+                "r1c6"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-51",
+            "cells": [
+                "r1c3",
+                "r1c4"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-52",
+            "cells": [
+                "r1c1",
+                "r1c2"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-53",
+            "cells": [
+                "r1c1",
+                "r2c1"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-54",
+            "cells": [
+                "r2c1",
+                "r3c1"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-55",
+            "cells": [
+                "r3c1",
+                "r4c1"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-56",
+            "cells": [
+                "r3c2",
+                "r3c3"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-57",
+            "cells": [
+                "r2c2",
+                "r2c3"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-58",
+            "cells": [
+                "r2c4",
+                "r3c4"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-59",
+            "cells": [
+                "r3c6",
+                "r3c7"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-60",
+            "cells": [
+                "r4c8",
+                "r5c8"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-61",
+            "cells": [
+                "r4c7",
+                "r5c7"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-62",
+            "cells": [
+                "r6c7",
+                "r6c8"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-63",
+            "cells": [
+                "r7c7",
+                "r7c8"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-64",
+            "cells": [
+                "r8c7",
+                "r8c8"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-65",
+            "cells": [
+                "r7c5",
+                "r7c6"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-66",
+            "cells": [
+                "r5c5",
+                "r6c5"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-67",
+            "cells": [
+                "r4c5",
+                "r5c5"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-68",
+            "cells": [
+                "r4c5",
+                "r4c6"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-69",
+            "cells": [
+                "r5c4",
+                "r6c4"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-70",
+            "cells": [
+                "r6c3",
+                "r7c3"
+            ],
+            "kind": "kropki-black"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-71",
+            "cells": [
+                "r7c2",
+                "r8c2"
+            ],
+            "kind": "kropki-black"
+        }
+    ],
+    "constraints": [
+        {
+            "type": "rows"
+        },
+        {
+            "type": "columns"
+        },
+        {
+            "type": "boxes"
+        },
+        {
+            "type": "renban",
+            "lines": [
+                [
+                    "r4c1",
+                    "r3c1",
+                    "r2c1",
+                    "r1c1",
+                    "r1c2"
+                ],
+                [
+                    "r1c3",
+                    "r1c4"
+                ],
+                [
+                    "r3c2",
+                    "r3c3"
+                ],
+                [
+                    "r2c4",
+                    "r3c4"
+                ]
+            ]
+        }
+    ],
+    "notes": [
+        "Converted from SudokuPad data; rules were inferred from the drawing and the rules text.",
+        "SudokuPad fog here uses 73 custom reveal triggers, which this app does not support yet. Fog is approximated with the standard rule (a correct digit reveals its neighbours), so the reveal pattern differs from SudokuPad.",
+        "A line not through cell centres (colour #DDDDDD) is not drawn.",
+        "A line not through cell centres (colour #DDDDDD) is not drawn.",
+        "A line not through cell centres (colour #DDDDDD) is not drawn.",
+        "A line not through cell centres (colour #DDDDDD) is not drawn.",
+        "A line not through cell centres (colour #DDDDDD) is not drawn.",
+        "A line not through cell centres (colour #DDDDDD) is not drawn.",
+        "A line not through cell centres (colour #DDDDDD) is not drawn.",
+        "A line not through cell centres (colour #DDDDDD) is not drawn.",
+        "A line not through cell centres (colour #DDDDDD) is not drawn.",
+        "A line not through cell centres (colour #DDDDDD) is not drawn.",
+        "A line not through cell centres (colour #DDDDDD) is not drawn.",
+        "A line not through cell centres (colour #DDDDDD) is not drawn.",
+        "A line not through cell centres (colour #DDDDDD) is not drawn.",
+        "A line not through cell centres (colour #DDDDDD) is not drawn.",
+        "A line not through cell centres (colour #DDDDDD) is not drawn.",
+        "A line not through cell centres (colour #DDDDDD) is not drawn.",
+        "A line not through cell centres (colour #DDDDDD) is not drawn.",
+        "A line not through cell centres (colour #DDDDDD) is not drawn.",
+        "A line not through cell centres (colour #DDDDDD) is not drawn.",
+        "A line not through cell centres (colour #DDDDDD) is not drawn.",
+        "31 line(s) are drawn without an enforced rule.",
+        "Not enforced after checking the embedded solution: renban line r4c2… (solution breaks it); renban line r3c5… (solution breaks it); renban line r7c5… (solution breaks it); nonconsecutive (solution breaks it)."
+    ],
+    "fog": {
+        "lights": [
+            "r2c6",
+            "r2c7",
+            "r2c8",
+            "r2c9",
+            "r3c9",
+            "r4c9",
+            "r5c9",
+            "r6c9",
+            "r7c9",
+            "r8c9",
+            "r9c9",
+            "r9c8",
+            "r9c7",
+            "r9c6",
+            "r9c5",
+            "r9c4",
+            "r9c3",
+            "r9c2"
+        ]
+    }
+}

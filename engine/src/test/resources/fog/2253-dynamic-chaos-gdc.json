@@ -1,0 +1,266 @@
+{
+    "id": "2253-dynamic-chaos-gdc",
+    "title": "Dynamic Chaos",
+    "author": "Gdc",
+    "rules": "Divide the grid into nine orthogonally connected nine-cell regions, and place the digits 1-9 once in each row, column, and region.\n𝗗𝘆𝗻𝗮𝗺𝗶𝗰 𝗙𝗼𝗴: The grid is covered in fog. Placing a correct digit in a cell lifts fog in that cell and possibly other cells; revealing new clues.\n𝗦𝗾𝘂𝗮𝗿𝗲𝘀: Some cells contain a grey square inside them. The digit in such a cell is equal to the sum of the (up to 8) surrounding digits that are in different regions.\n𝗖𝗖 𝗞𝗿𝗼𝗽𝗸𝗶 𝗣𝗮𝗶𝗿𝘀: Digits separated by a white dot differ by 1 and belong to the same region.\n𝗖𝗖 𝗦𝘂𝗰𝗰𝗲𝘀𝘀𝗼𝗿 𝗔𝗿𝗿𝗼𝘄𝘀: A digit N on an arrow counts how many cells it sees of its region in the indicated direction, including itself. Region borders block vision. Additionally, the digit N+1 must appear immediately behind the first seen region border. Each arrow MUST therefore see a region border within the grid.",
+    "rows": 9,
+    "cols": 9,
+    "digits": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+    ],
+    "regions": [],
+    "solution": [
+        2,
+        1,
+        4,
+        7,
+        5,
+        3,
+        9,
+        6,
+        8,
+        4,
+        8,
+        2,
+        6,
+        3,
+        5,
+        7,
+        9,
+        1,
+        1,
+        9,
+        6,
+        5,
+        8,
+        7,
+        3,
+        2,
+        4,
+        5,
+        7,
+        1,
+        3,
+        9,
+        6,
+        8,
+        4,
+        2,
+        3,
+        2,
+        9,
+        1,
+        4,
+        8,
+        6,
+        5,
+        7,
+        7,
+        4,
+        3,
+        8,
+        6,
+        9,
+        2,
+        1,
+        5,
+        9,
+        3,
+        7,
+        2,
+        1,
+        4,
+        5,
+        8,
+        6,
+        8,
+        6,
+        5,
+        4,
+        7,
+        2,
+        1,
+        3,
+        9,
+        6,
+        5,
+        8,
+        9,
+        2,
+        1,
+        4,
+        7,
+        3
+    ],
+    "features": [
+        {
+            "type": "line",
+            "id": "sp-line-0",
+            "cells": [
+                "r1c6"
+            ],
+            "color": "#303030"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-1",
+            "cells": [
+                "r5c1"
+            ],
+            "color": "#303030"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-2",
+            "cells": [
+                "r1c2"
+            ],
+            "color": "#303030"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-3",
+            "cells": [
+                "r8c3"
+            ],
+            "color": "#303030"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-4",
+            "cells": [
+                "r7c4"
+            ],
+            "color": "#303030"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-5",
+            "cells": [
+                "r9c6"
+            ],
+            "color": "#303030"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-6",
+            "cells": [
+                "r2c5"
+            ],
+            "color": "#303030"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-7",
+            "cells": [
+                "r8c7"
+            ],
+            "color": "#303030"
+        },
+        {
+            "type": "cell-mark",
+            "id": "sp-mark-8",
+            "cell": "r2c2",
+            "kind": "square",
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "cell-mark",
+            "id": "sp-mark-9",
+            "cell": "r3c2",
+            "kind": "square",
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "cell-mark",
+            "id": "sp-mark-10",
+            "cell": "r9c4",
+            "kind": "square",
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "cell-mark",
+            "id": "sp-mark-11",
+            "cell": "r9c7",
+            "kind": "square",
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "cell-mark",
+            "id": "sp-mark-12",
+            "cell": "r5c9",
+            "kind": "square",
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-13",
+            "cells": [
+                "r3c7",
+                "r3c8"
+            ],
+            "kind": "kropki-white"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-14",
+            "cells": [
+                "r5c6",
+                "r6c6"
+            ],
+            "kind": "kropki-white"
+        },
+        {
+            "type": "edge",
+            "id": "sp-dot-15",
+            "cells": [
+                "r6c9",
+                "r7c9"
+            ],
+            "kind": "kropki-white"
+        }
+    ],
+    "constraints": [
+        {
+            "type": "rows"
+        },
+        {
+            "type": "columns"
+        },
+        {
+            "type": "kropki",
+            "white": [
+                [
+                    "r3c7",
+                    "r3c8"
+                ],
+                [
+                    "r5c6",
+                    "r6c6"
+                ],
+                [
+                    "r6c9",
+                    "r7c9"
+                ]
+            ]
+        }
+    ],
+    "notes": [
+        "Converted from SudokuPad data; rules were inferred from the drawing and the rules text.",
+        "SudokuPad fog here uses 81 custom reveal triggers, which this app does not support yet. Fog is approximated with the standard rule (a correct digit reveals its neighbours), so the reveal pattern differs from SudokuPad.",
+        "8 line(s) are drawn without an enforced rule."
+    ],
+    "fog": {
+        "lights": [
+            "r1c2"
+        ]
+    }
+}

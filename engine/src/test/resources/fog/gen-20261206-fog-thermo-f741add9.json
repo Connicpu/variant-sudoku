@@ -1,0 +1,345 @@
+{
+    "id": "gen-20261206-fog-thermo-f741add9",
+    "title": "Coral Mist",
+    "author": "Philline (generated)",
+    "rules": "Normal sudoku rules apply. Along each thermometer, digits strictly increase from the bulb end. The grid is covered in fog. Placing a correct digit clears the fog from that cell and the cells around it.",
+    "rows": 9,
+    "cols": 9,
+    "digits": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+    ],
+    "boxRows": 3,
+    "boxCols": 3,
+    "givens": {
+        "r1c3": 3,
+        "r1c9": 4,
+        "r2c7": 1,
+        "r3c1": 2,
+        "r3c7": 9,
+        "r4c5": 3,
+        "r5c1": 8,
+        "r5c4": 1,
+        "r8c3": 4,
+        "r8c5": 1,
+        "r8c8": 2,
+        "r9c6": 4
+    },
+    "solution": [
+        9,
+        8,
+        3,
+        6,
+        7,
+        1,
+        2,
+        5,
+        4,
+        5,
+        4,
+        6,
+        8,
+        9,
+        2,
+        1,
+        3,
+        7,
+        2,
+        7,
+        1,
+        4,
+        5,
+        3,
+        9,
+        6,
+        8,
+        1,
+        6,
+        9,
+        5,
+        3,
+        8,
+        4,
+        7,
+        2,
+        8,
+        2,
+        5,
+        1,
+        4,
+        7,
+        6,
+        9,
+        3,
+        4,
+        3,
+        7,
+        2,
+        6,
+        9,
+        5,
+        8,
+        1,
+        7,
+        1,
+        8,
+        9,
+        2,
+        5,
+        3,
+        4,
+        6,
+        3,
+        5,
+        4,
+        7,
+        1,
+        6,
+        8,
+        2,
+        9,
+        6,
+        9,
+        2,
+        3,
+        8,
+        4,
+        7,
+        1,
+        5
+    ],
+    "features": [
+        {
+            "type": "line",
+            "id": "thermo-0",
+            "cells": [
+                "r4c2",
+                "r3c2",
+                "r4c3"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-1",
+            "cells": [
+                "r7c2",
+                "r6c2",
+                "r6c1",
+                "r7c1"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-2",
+            "cells": [
+                "r2c7",
+                "r3c6",
+                "r4c7",
+                "r3c8",
+                "r2c9",
+                "r3c9"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-3",
+            "cells": [
+                "r7c7",
+                "r7c6",
+                "r6c5",
+                "r5c6",
+                "r4c6"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-4",
+            "cells": [
+                "r8c1",
+                "r8c2",
+                "r9c1",
+                "r9c2"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-5",
+            "cells": [
+                "r8c5",
+                "r7c5",
+                "r8c4",
+                "r7c3",
+                "r7c4"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-6",
+            "cells": [
+                "r5c7",
+                "r4c8",
+                "r5c8"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-7",
+            "cells": [
+                "r1c4",
+                "r1c5",
+                "r2c4",
+                "r2c5"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-8",
+            "cells": [
+                "r1c7",
+                "r2c8",
+                "r1c9",
+                "r1c8"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-9",
+            "cells": [
+                "r9c6",
+                "r8c6",
+                "r9c7",
+                "r8c7"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-10",
+            "cells": [
+                "r9c3",
+                "r9c4",
+                "r8c3"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        }
+    ],
+    "constraints": [
+        {
+            "type": "rows"
+        },
+        {
+            "type": "columns"
+        },
+        {
+            "type": "boxes"
+        },
+        {
+            "type": "thermometer",
+            "lines": [
+                [
+                    "r4c2",
+                    "r3c2",
+                    "r4c3"
+                ],
+                [
+                    "r7c2",
+                    "r6c2",
+                    "r6c1",
+                    "r7c1"
+                ],
+                [
+                    "r2c7",
+                    "r3c6",
+                    "r4c7",
+                    "r3c8",
+                    "r2c9",
+                    "r3c9"
+                ],
+                [
+                    "r7c7",
+                    "r7c6",
+                    "r6c5",
+                    "r5c6",
+                    "r4c6"
+                ],
+                [
+                    "r8c1",
+                    "r8c2",
+                    "r9c1",
+                    "r9c2"
+                ],
+                [
+                    "r8c5",
+                    "r7c5",
+                    "r8c4",
+                    "r7c3",
+                    "r7c4"
+                ],
+                [
+                    "r5c7",
+                    "r4c8",
+                    "r5c8"
+                ],
+                [
+                    "r1c4",
+                    "r1c5",
+                    "r2c4",
+                    "r2c5"
+                ],
+                [
+                    "r1c7",
+                    "r2c8",
+                    "r1c9",
+                    "r1c8"
+                ],
+                [
+                    "r9c6",
+                    "r8c6",
+                    "r9c7",
+                    "r8c7"
+                ],
+                [
+                    "r9c3",
+                    "r9c4",
+                    "r8c3"
+                ]
+            ]
+        }
+    ],
+    "fog": {},
+    "source": "generated",
+    "generator": {
+        "tool": "variant-sudoku generator 1",
+        "recipe": "fog-thermo",
+        "seed": 313385922009,
+        "grade": "easy",
+        "rounds": 26
+    }
+}

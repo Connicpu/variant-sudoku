@@ -1,0 +1,304 @@
+{
+    "id": "2279-think-you-can-break-in-antiknight",
+    "title": "Think You Can Break In?",
+    "author": "Antiknight",
+    "rules": "Normal sudoku rules apply. Digits must not repeat in cells that are a single knight's move apart (in chess). The digits in a cage must sum to the small clue printed in the top left corner of the cage. Digits may not repeat within a cage. Adjacent digits along each green ‘German Whisper' line must have a difference of at least 5. Lines and cages do not overlap. The grid is partially covered with fog.  Correctly placed digits will clear the fog around that cell. No guessing is required.",
+    "rows": 9,
+    "cols": 9,
+    "digits": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+    ],
+    "boxRows": 3,
+    "boxCols": 3,
+    "solution": [
+        3,
+        4,
+        1,
+        7,
+        6,
+        9,
+        5,
+        8,
+        2,
+        2,
+        6,
+        7,
+        3,
+        8,
+        5,
+        9,
+        1,
+        4,
+        5,
+        8,
+        9,
+        4,
+        1,
+        2,
+        3,
+        6,
+        7,
+        1,
+        5,
+        8,
+        6,
+        2,
+        7,
+        4,
+        3,
+        9,
+        6,
+        7,
+        3,
+        8,
+        9,
+        4,
+        1,
+        2,
+        5,
+        9,
+        2,
+        4,
+        1,
+        5,
+        3,
+        6,
+        7,
+        8,
+        8,
+        9,
+        2,
+        5,
+        3,
+        6,
+        7,
+        4,
+        1,
+        7,
+        3,
+        5,
+        2,
+        4,
+        1,
+        8,
+        9,
+        6,
+        4,
+        1,
+        6,
+        9,
+        7,
+        8,
+        2,
+        5,
+        3
+    ],
+    "features": [
+        {
+            "type": "line",
+            "id": "line-0",
+            "cells": [
+                "r4c4",
+                "r3c5",
+                "r4c6"
+            ],
+            "style": "whisper",
+            "color": "#ff67f067"
+        },
+        {
+            "type": "line",
+            "id": "line-1",
+            "cells": [
+                "r5c7",
+                "r6c7"
+            ],
+            "style": "whisper",
+            "color": "#ff67f067"
+        },
+        {
+            "type": "line",
+            "id": "line-2",
+            "cells": [
+                "r4c3",
+                "r5c3"
+            ],
+            "style": "whisper",
+            "color": "#ff67f067"
+        },
+        {
+            "type": "cage",
+            "id": "cage-3",
+            "cells": [
+                "r4c1",
+                "r4c2"
+            ],
+            "total": 6
+        },
+        {
+            "type": "cage",
+            "id": "cage-4",
+            "cells": [
+                "r6c1",
+                "r6c2"
+            ],
+            "total": 11
+        },
+        {
+            "type": "cage",
+            "id": "cage-5",
+            "cells": [
+                "r4c8",
+                "r4c9"
+            ],
+            "total": 12
+        },
+        {
+            "type": "cage",
+            "id": "cage-6",
+            "cells": [
+                "r6c8",
+                "r6c9"
+            ],
+            "total": 15
+        },
+        {
+            "type": "cage",
+            "id": "cage-7",
+            "cells": [
+                "r2c1",
+                "r2c2"
+            ],
+            "total": 8
+        },
+        {
+            "type": "cage",
+            "id": "cage-8",
+            "cells": [
+                "r2c8",
+                "r2c9"
+            ],
+            "total": 5
+        },
+        {
+            "type": "cage",
+            "id": "cage-9",
+            "cells": [
+                "r2c6",
+                "r3c6",
+                "r3c7"
+            ],
+            "total": 10
+        }
+    ],
+    "constraints": [
+        {
+            "type": "rows"
+        },
+        {
+            "type": "columns"
+        },
+        {
+            "type": "boxes"
+        },
+        {
+            "type": "german-whisper",
+            "lines": [
+                [
+                    "r4c4",
+                    "r3c5",
+                    "r4c6"
+                ],
+                [
+                    "r5c7",
+                    "r6c7"
+                ],
+                [
+                    "r4c3",
+                    "r5c3"
+                ]
+            ]
+        },
+        {
+            "type": "killer",
+            "cages": [
+                {
+                    "cells": [
+                        "r4c1",
+                        "r4c2"
+                    ],
+                    "sum": 6
+                },
+                {
+                    "cells": [
+                        "r6c1",
+                        "r6c2"
+                    ],
+                    "sum": 11
+                },
+                {
+                    "cells": [
+                        "r4c8",
+                        "r4c9"
+                    ],
+                    "sum": 12
+                },
+                {
+                    "cells": [
+                        "r6c8",
+                        "r6c9"
+                    ],
+                    "sum": 15
+                },
+                {
+                    "cells": [
+                        "r2c1",
+                        "r2c2"
+                    ],
+                    "sum": 8
+                },
+                {
+                    "cells": [
+                        "r2c8",
+                        "r2c9"
+                    ],
+                    "sum": 5
+                },
+                {
+                    "cells": [
+                        "r2c6",
+                        "r3c6",
+                        "r3c7"
+                    ],
+                    "sum": 10
+                }
+            ]
+        },
+        {
+            "type": "anti-knight"
+        }
+    ],
+    "fog": {
+        "lights": [
+            "r2c1",
+            "r2c2",
+            "r4c1",
+            "r4c2",
+            "r6c1",
+            "r6c2",
+            "r4c8",
+            "r4c9",
+            "r6c8",
+            "r6c9",
+            "r2c8",
+            "r2c9"
+        ]
+    }
+}

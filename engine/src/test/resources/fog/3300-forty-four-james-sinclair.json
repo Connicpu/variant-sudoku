@@ -1,0 +1,1231 @@
+{
+  "id": "3300-forty-four-james-sinclair",
+  "title": "Forty-Four",
+  "author": "James Sinclair",
+  "rules": "Normal sudoku rules apply, and all clues are standard.\nDynamic fog: correctly placed digits clear fog from their own cell and possibly other cells.\nCages: the sum of the digits inside each cage is equal to the small number in the top left corner, and digits cannot repeat within a cage. Cage sums are in the left-most cell in the highest row reached by the cage, and all cage sums are given.\nRenban lines: purple lines contain a non-repeating set of consecutive digits in any order. Lines do not branch or overlap.\n\nFind more puzzles like this at artisanalsudoku.com",
+  "rows": 9,
+  "cols": 9,
+  "digits": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "boxRows": 3,
+  "boxCols": 3,
+  "solution": [
+    4,
+    8,
+    1,
+    9,
+    5,
+    7,
+    6,
+    3,
+    2,
+    3,
+    5,
+    7,
+    1,
+    2,
+    6,
+    8,
+    9,
+    4,
+    6,
+    9,
+    2,
+    8,
+    4,
+    3,
+    7,
+    1,
+    5,
+    9,
+    4,
+    5,
+    7,
+    3,
+    1,
+    2,
+    8,
+    6,
+    7,
+    1,
+    6,
+    2,
+    9,
+    8,
+    5,
+    4,
+    3,
+    2,
+    3,
+    8,
+    5,
+    6,
+    4,
+    1,
+    7,
+    9,
+    1,
+    2,
+    9,
+    4,
+    7,
+    5,
+    3,
+    6,
+    8,
+    8,
+    6,
+    4,
+    3,
+    1,
+    2,
+    9,
+    5,
+    7,
+    5,
+    7,
+    3,
+    6,
+    8,
+    9,
+    4,
+    2,
+    1
+  ],
+  "features": [
+    {
+      "type": "line",
+      "id": "line-0",
+      "cells": [
+        "r6c7",
+        "r7c7",
+        "r8c8",
+        "r9c8",
+        "r9c7"
+      ],
+      "style": "renban",
+      "color": "#fff067f0"
+    },
+    {
+      "type": "line",
+      "id": "line-1",
+      "cells": [
+        "r8c5",
+        "r8c4",
+        "r8c3",
+        "r7c2"
+      ],
+      "style": "renban",
+      "color": "#fff067f0"
+    },
+    {
+      "type": "line",
+      "id": "line-2",
+      "cells": [
+        "r1c8",
+        "r1c9",
+        "r2c9"
+      ],
+      "style": "renban",
+      "color": "#fff067f0"
+    },
+    {
+      "type": "line",
+      "id": "line-3",
+      "cells": [
+        "r5c3",
+        "r6c3",
+        "r7c4",
+        "r7c5",
+        "r7c6"
+      ],
+      "style": "renban",
+      "color": "#fff067f0"
+    },
+    {
+      "type": "line",
+      "id": "line-4",
+      "cells": [
+        "r5c4",
+        "r4c5",
+        "r3c5",
+        "r4c6"
+      ],
+      "style": "renban",
+      "color": "#fff067f0"
+    },
+    {
+      "type": "line",
+      "id": "line-5",
+      "cells": [
+        "r2c4",
+        "r2c5"
+      ],
+      "style": "renban",
+      "color": "#fff067f0"
+    },
+    {
+      "type": "line",
+      "id": "line-6",
+      "cells": [
+        "r6c9",
+        "r7c9"
+      ],
+      "style": "renban",
+      "color": "#fff067f0"
+    },
+    {
+      "type": "line",
+      "id": "line-7",
+      "cells": [
+        "r7c1",
+        "r6c1",
+        "r6c2"
+      ],
+      "style": "renban",
+      "color": "#fff067f0"
+    },
+    {
+      "type": "line",
+      "id": "line-8",
+      "cells": [
+        "r1c2",
+        "r2c3",
+        "r1c4"
+      ],
+      "style": "renban",
+      "color": "#fff067f0"
+    },
+    {
+      "type": "cage",
+      "id": "cage-9",
+      "cells": [
+        "r4c7",
+        "r5c5",
+        "r5c6",
+        "r5c7",
+        "r6c5",
+        "r7c4",
+        "r7c5",
+        "r8c4"
+      ],
+      "total": 44
+    },
+    {
+      "type": "cage",
+      "id": "cage-10",
+      "cells": [
+        "r4c8",
+        "r5c8",
+        "r6c8",
+        "r7c6",
+        "r7c7",
+        "r7c8",
+        "r8c6",
+        "r9c6"
+      ],
+      "total": 44
+    },
+    {
+      "type": "cage",
+      "id": "cage-11",
+      "cells": [
+        "r4c9",
+        "r5c9",
+        "r6c9",
+        "r7c9",
+        "r8c8",
+        "r8c9",
+        "r9c7",
+        "r9c8"
+      ],
+      "total": 44
+    },
+    {
+      "type": "cage",
+      "id": "cage-12",
+      "cells": [
+        "r4c4",
+        "r4c5",
+        "r5c4",
+        "r6c3",
+        "r6c4",
+        "r7c3",
+        "r8c2",
+        "r8c3"
+      ],
+      "total": 44
+    },
+    {
+      "type": "cage",
+      "id": "cage-13",
+      "cells": [
+        "r3c2",
+        "r3c3",
+        "r3c4",
+        "r3c5",
+        "r3c6",
+        "r3c7",
+        "r4c3",
+        "r5c3"
+      ],
+      "total": 44
+    },
+    {
+      "type": "cage",
+      "id": "cage-14",
+      "cells": [
+        "r1c5",
+        "r1c6",
+        "r1c8",
+        "r1c9",
+        "r2c6",
+        "r2c7",
+        "r2c8",
+        "r2c9"
+      ],
+      "total": 44
+    },
+    {
+      "type": "cage",
+      "id": "cage-15",
+      "cells": [
+        "r1c1",
+        "r1c2",
+        "r2c1",
+        "r2c2",
+        "r3c1",
+        "r4c1",
+        "r5c1",
+        "r6c1"
+      ],
+      "total": 44
+    }
+  ],
+  "constraints": [
+    {
+      "type": "rows"
+    },
+    {
+      "type": "columns"
+    },
+    {
+      "type": "boxes"
+    },
+    {
+      "type": "renban",
+      "lines": [
+        [
+          "r6c7",
+          "r7c7",
+          "r8c8",
+          "r9c8",
+          "r9c7"
+        ],
+        [
+          "r8c5",
+          "r8c4",
+          "r8c3",
+          "r7c2"
+        ],
+        [
+          "r1c8",
+          "r1c9",
+          "r2c9"
+        ],
+        [
+          "r5c3",
+          "r6c3",
+          "r7c4",
+          "r7c5",
+          "r7c6"
+        ],
+        [
+          "r5c4",
+          "r4c5",
+          "r3c5",
+          "r4c6"
+        ],
+        [
+          "r2c4",
+          "r2c5"
+        ],
+        [
+          "r6c9",
+          "r7c9"
+        ],
+        [
+          "r7c1",
+          "r6c1",
+          "r6c2"
+        ],
+        [
+          "r1c2",
+          "r2c3",
+          "r1c4"
+        ]
+      ]
+    },
+    {
+      "type": "killer",
+      "cages": [
+        {
+          "cells": [
+            "r4c7",
+            "r5c5",
+            "r5c6",
+            "r5c7",
+            "r6c5",
+            "r7c4",
+            "r7c5",
+            "r8c4"
+          ],
+          "sum": 44
+        },
+        {
+          "cells": [
+            "r4c8",
+            "r5c8",
+            "r6c8",
+            "r7c6",
+            "r7c7",
+            "r7c8",
+            "r8c6",
+            "r9c6"
+          ],
+          "sum": 44
+        },
+        {
+          "cells": [
+            "r4c9",
+            "r5c9",
+            "r6c9",
+            "r7c9",
+            "r8c8",
+            "r8c9",
+            "r9c7",
+            "r9c8"
+          ],
+          "sum": 44
+        },
+        {
+          "cells": [
+            "r4c4",
+            "r4c5",
+            "r5c4",
+            "r6c3",
+            "r6c4",
+            "r7c3",
+            "r8c2",
+            "r8c3"
+          ],
+          "sum": 44
+        },
+        {
+          "cells": [
+            "r3c2",
+            "r3c3",
+            "r3c4",
+            "r3c5",
+            "r3c6",
+            "r3c7",
+            "r4c3",
+            "r5c3"
+          ],
+          "sum": 44
+        },
+        {
+          "cells": [
+            "r1c5",
+            "r1c6",
+            "r1c8",
+            "r1c9",
+            "r2c6",
+            "r2c7",
+            "r2c8",
+            "r2c9"
+          ],
+          "sum": 44
+        },
+        {
+          "cells": [
+            "r1c1",
+            "r1c2",
+            "r2c1",
+            "r2c2",
+            "r3c1",
+            "r4c1",
+            "r5c1",
+            "r6c1"
+          ],
+          "sum": 44
+        }
+      ]
+    }
+  ],
+  "fog": {
+    "lights": [
+      "r4c7",
+      "r4c8",
+      "r4c9"
+    ],
+    "triggers": [
+      {
+        "cells": [
+          "r6c7"
+        ],
+        "reveal": [
+          "r7c7",
+          "r8c7"
+        ]
+      },
+      {
+        "cells": [
+          "r9c9"
+        ],
+        "reveal": [
+          "r4c4",
+          "r4c5",
+          "r5c4",
+          "r5c5"
+        ]
+      },
+      {
+        "cells": [
+          "r4c6"
+        ],
+        "reveal": [
+          "r8c4",
+          "r8c5"
+        ]
+      },
+      {
+        "cells": [
+          "r8c5"
+        ],
+        "reveal": [
+          "r7c2",
+          "r7c3"
+        ]
+      },
+      {
+        "cells": [
+          "r7c1"
+        ],
+        "reveal": [
+          "r3c2",
+          "r4c2"
+        ]
+      },
+      {
+        "cells": [
+          "r3c8",
+          "r5c2"
+        ],
+        "reveal": [
+          "r1c4"
+        ]
+      },
+      {
+        "cells": [
+          "r1c3",
+          "r2c4"
+        ],
+        "reveal": [
+          "r2c5"
+        ]
+      },
+      {
+        "cells": [
+          "r4c7",
+          "r6c1",
+          "r5c4",
+          "r7c2",
+          "r3c3"
+        ],
+        "reveal": [
+          "r8c8",
+          "r9c7",
+          "r9c8"
+        ]
+      },
+      {
+        "cells": [
+          "r1c9"
+        ],
+        "reveal": [
+          "r1c8",
+          "r2c9"
+        ]
+      },
+      {
+        "cells": [
+          "r7c6",
+          "r6c4",
+          "r4c3",
+          "r1c5",
+          "r5c7",
+          "r3c9"
+        ],
+        "reveal": [
+          "r1c1",
+          "r1c2",
+          "r2c3"
+        ]
+      },
+      {
+        "cells": [
+          "r2c2"
+        ],
+        "reveal": [
+          "r7c4",
+          "r7c5",
+          "r5c3",
+          "r6c3"
+        ]
+      },
+      {
+        "cells": [
+          "r6c9"
+        ],
+        "reveal": [
+          "r6c8",
+          "r8c9"
+        ]
+      },
+      {
+        "cells": [
+          "r1c1"
+        ],
+        "reveal": [
+          "r1c1"
+        ]
+      },
+      {
+        "cells": [
+          "r1c2"
+        ],
+        "reveal": [
+          "r1c2"
+        ]
+      },
+      {
+        "cells": [
+          "r1c3"
+        ],
+        "reveal": [
+          "r1c3"
+        ]
+      },
+      {
+        "cells": [
+          "r1c4"
+        ],
+        "reveal": [
+          "r1c4"
+        ]
+      },
+      {
+        "cells": [
+          "r1c5"
+        ],
+        "reveal": [
+          "r1c5"
+        ]
+      },
+      {
+        "cells": [
+          "r1c6"
+        ],
+        "reveal": [
+          "r1c6"
+        ]
+      },
+      {
+        "cells": [
+          "r1c7"
+        ],
+        "reveal": [
+          "r1c7"
+        ]
+      },
+      {
+        "cells": [
+          "r1c8"
+        ],
+        "reveal": [
+          "r1c8"
+        ]
+      },
+      {
+        "cells": [
+          "r1c9"
+        ],
+        "reveal": [
+          "r1c9"
+        ]
+      },
+      {
+        "cells": [
+          "r2c1"
+        ],
+        "reveal": [
+          "r2c1"
+        ]
+      },
+      {
+        "cells": [
+          "r2c2"
+        ],
+        "reveal": [
+          "r2c2"
+        ]
+      },
+      {
+        "cells": [
+          "r2c3"
+        ],
+        "reveal": [
+          "r2c3"
+        ]
+      },
+      {
+        "cells": [
+          "r2c4"
+        ],
+        "reveal": [
+          "r2c4"
+        ]
+      },
+      {
+        "cells": [
+          "r2c5"
+        ],
+        "reveal": [
+          "r2c5"
+        ]
+      },
+      {
+        "cells": [
+          "r2c6"
+        ],
+        "reveal": [
+          "r2c6"
+        ]
+      },
+      {
+        "cells": [
+          "r2c7"
+        ],
+        "reveal": [
+          "r2c7"
+        ]
+      },
+      {
+        "cells": [
+          "r2c8"
+        ],
+        "reveal": [
+          "r2c8"
+        ]
+      },
+      {
+        "cells": [
+          "r2c9"
+        ],
+        "reveal": [
+          "r2c9"
+        ]
+      },
+      {
+        "cells": [
+          "r3c1"
+        ],
+        "reveal": [
+          "r3c1"
+        ]
+      },
+      {
+        "cells": [
+          "r3c2"
+        ],
+        "reveal": [
+          "r3c2"
+        ]
+      },
+      {
+        "cells": [
+          "r3c3"
+        ],
+        "reveal": [
+          "r3c3"
+        ]
+      },
+      {
+        "cells": [
+          "r3c4"
+        ],
+        "reveal": [
+          "r3c4"
+        ]
+      },
+      {
+        "cells": [
+          "r3c5"
+        ],
+        "reveal": [
+          "r3c5"
+        ]
+      },
+      {
+        "cells": [
+          "r3c6"
+        ],
+        "reveal": [
+          "r3c6"
+        ]
+      },
+      {
+        "cells": [
+          "r3c7"
+        ],
+        "reveal": [
+          "r3c7"
+        ]
+      },
+      {
+        "cells": [
+          "r3c8"
+        ],
+        "reveal": [
+          "r3c8"
+        ]
+      },
+      {
+        "cells": [
+          "r3c9"
+        ],
+        "reveal": [
+          "r3c9"
+        ]
+      },
+      {
+        "cells": [
+          "r4c1"
+        ],
+        "reveal": [
+          "r4c1"
+        ]
+      },
+      {
+        "cells": [
+          "r4c2"
+        ],
+        "reveal": [
+          "r4c2"
+        ]
+      },
+      {
+        "cells": [
+          "r4c3"
+        ],
+        "reveal": [
+          "r4c3"
+        ]
+      },
+      {
+        "cells": [
+          "r4c4"
+        ],
+        "reveal": [
+          "r4c4"
+        ]
+      },
+      {
+        "cells": [
+          "r4c5"
+        ],
+        "reveal": [
+          "r4c5"
+        ]
+      },
+      {
+        "cells": [
+          "r4c6"
+        ],
+        "reveal": [
+          "r4c6"
+        ]
+      },
+      {
+        "cells": [
+          "r5c1"
+        ],
+        "reveal": [
+          "r5c1"
+        ]
+      },
+      {
+        "cells": [
+          "r5c2"
+        ],
+        "reveal": [
+          "r5c2"
+        ]
+      },
+      {
+        "cells": [
+          "r5c3"
+        ],
+        "reveal": [
+          "r5c3"
+        ]
+      },
+      {
+        "cells": [
+          "r5c4"
+        ],
+        "reveal": [
+          "r5c4"
+        ]
+      },
+      {
+        "cells": [
+          "r5c5"
+        ],
+        "reveal": [
+          "r5c5"
+        ]
+      },
+      {
+        "cells": [
+          "r5c6"
+        ],
+        "reveal": [
+          "r5c6"
+        ]
+      },
+      {
+        "cells": [
+          "r5c7"
+        ],
+        "reveal": [
+          "r5c7"
+        ]
+      },
+      {
+        "cells": [
+          "r5c8"
+        ],
+        "reveal": [
+          "r5c8"
+        ]
+      },
+      {
+        "cells": [
+          "r5c9"
+        ],
+        "reveal": [
+          "r5c9"
+        ]
+      },
+      {
+        "cells": [
+          "r6c1"
+        ],
+        "reveal": [
+          "r6c1"
+        ]
+      },
+      {
+        "cells": [
+          "r6c2"
+        ],
+        "reveal": [
+          "r6c2"
+        ]
+      },
+      {
+        "cells": [
+          "r6c3"
+        ],
+        "reveal": [
+          "r6c3"
+        ]
+      },
+      {
+        "cells": [
+          "r6c4"
+        ],
+        "reveal": [
+          "r6c4"
+        ]
+      },
+      {
+        "cells": [
+          "r6c5"
+        ],
+        "reveal": [
+          "r6c5"
+        ]
+      },
+      {
+        "cells": [
+          "r6c6"
+        ],
+        "reveal": [
+          "r6c6"
+        ]
+      },
+      {
+        "cells": [
+          "r6c7"
+        ],
+        "reveal": [
+          "r6c7"
+        ]
+      },
+      {
+        "cells": [
+          "r6c8"
+        ],
+        "reveal": [
+          "r6c8"
+        ]
+      },
+      {
+        "cells": [
+          "r6c9"
+        ],
+        "reveal": [
+          "r6c9"
+        ]
+      },
+      {
+        "cells": [
+          "r7c1"
+        ],
+        "reveal": [
+          "r7c1"
+        ]
+      },
+      {
+        "cells": [
+          "r7c2"
+        ],
+        "reveal": [
+          "r7c2"
+        ]
+      },
+      {
+        "cells": [
+          "r7c3"
+        ],
+        "reveal": [
+          "r7c3"
+        ]
+      },
+      {
+        "cells": [
+          "r7c4"
+        ],
+        "reveal": [
+          "r7c4"
+        ]
+      },
+      {
+        "cells": [
+          "r7c5"
+        ],
+        "reveal": [
+          "r7c5"
+        ]
+      },
+      {
+        "cells": [
+          "r7c6"
+        ],
+        "reveal": [
+          "r7c6"
+        ]
+      },
+      {
+        "cells": [
+          "r7c7"
+        ],
+        "reveal": [
+          "r7c7"
+        ]
+      },
+      {
+        "cells": [
+          "r7c8"
+        ],
+        "reveal": [
+          "r7c8"
+        ]
+      },
+      {
+        "cells": [
+          "r7c9"
+        ],
+        "reveal": [
+          "r7c9"
+        ]
+      },
+      {
+        "cells": [
+          "r8c1"
+        ],
+        "reveal": [
+          "r8c1"
+        ]
+      },
+      {
+        "cells": [
+          "r8c2"
+        ],
+        "reveal": [
+          "r8c2"
+        ]
+      },
+      {
+        "cells": [
+          "r8c3"
+        ],
+        "reveal": [
+          "r8c3"
+        ]
+      },
+      {
+        "cells": [
+          "r8c4"
+        ],
+        "reveal": [
+          "r8c4"
+        ]
+      },
+      {
+        "cells": [
+          "r8c5"
+        ],
+        "reveal": [
+          "r8c5"
+        ]
+      },
+      {
+        "cells": [
+          "r8c6"
+        ],
+        "reveal": [
+          "r8c6"
+        ]
+      },
+      {
+        "cells": [
+          "r8c7"
+        ],
+        "reveal": [
+          "r8c7"
+        ]
+      },
+      {
+        "cells": [
+          "r8c8"
+        ],
+        "reveal": [
+          "r8c8"
+        ]
+      },
+      {
+        "cells": [
+          "r8c9"
+        ],
+        "reveal": [
+          "r8c9"
+        ]
+      },
+      {
+        "cells": [
+          "r9c1"
+        ],
+        "reveal": [
+          "r9c1"
+        ]
+      },
+      {
+        "cells": [
+          "r9c2"
+        ],
+        "reveal": [
+          "r9c2"
+        ]
+      },
+      {
+        "cells": [
+          "r9c3"
+        ],
+        "reveal": [
+          "r9c3"
+        ]
+      },
+      {
+        "cells": [
+          "r9c4"
+        ],
+        "reveal": [
+          "r9c4"
+        ]
+      },
+      {
+        "cells": [
+          "r9c5"
+        ],
+        "reveal": [
+          "r9c5"
+        ]
+      },
+      {
+        "cells": [
+          "r9c6"
+        ],
+        "reveal": [
+          "r9c6"
+        ]
+      },
+      {
+        "cells": [
+          "r9c7"
+        ],
+        "reveal": [
+          "r9c7"
+        ]
+      },
+      {
+        "cells": [
+          "r9c8"
+        ],
+        "reveal": [
+          "r9c8"
+        ]
+      },
+      {
+        "cells": [
+          "r9c9"
+        ],
+        "reveal": [
+          "r9c9"
+        ]
+      }
+    ]
+  }
+}

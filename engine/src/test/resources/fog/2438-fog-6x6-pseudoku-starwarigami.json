@@ -1,0 +1,221 @@
+{
+    "id": "2438-fog-6x6-pseudoku-starwarigami",
+    "title": "Fog 6x6 Pseudoku",
+    "author": "Starwarigami",
+    "rules": "Normal Sudoku rules (mostly) apply.\n\nFill the grid with the digits 1-6 (and 0) so that (almost) no digit repeats in any row, column or box.\n(Each unique digit may appear twice in exactly one row, column OR box. No row, column, or box may contain more than one repeated digit.)\n\nThe grid is covered with fog which will lift in a 3x3 area surrounding any correctly entered digit \n\nNumbers outside the grid show the sum of the digits on the indicated diagonal.\nDigits on a pink line form a non-repeating set of consecutive digits.\nDigits separated by a black dot are in a 2:1 relationship (i.e. one is double the other).\nDigits separated by a white dot are consecutive.",
+    "rows": 6,
+    "cols": 6,
+    "digits": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+    ],
+    "boxRows": 2,
+    "boxCols": 3,
+    "solution": [
+        1,
+        3,
+        5,
+        4,
+        0,
+        6,
+        4,
+        0,
+        2,
+        1,
+        3,
+        5,
+        4,
+        2,
+        0,
+        0,
+        6,
+        3,
+        5,
+        6,
+        1,
+        3,
+        2,
+        1,
+        6,
+        4,
+        3,
+        2,
+        1,
+        0,
+        0,
+        5,
+        6,
+        5,
+        4,
+        2
+    ],
+    "features": [
+        {
+            "type": "outside",
+            "id": "outside-0",
+            "side": "left",
+            "index": 3,
+            "text": "11",
+            "kind": "clue"
+        },
+        {
+            "type": "outside",
+            "id": "outside-1",
+            "side": "left",
+            "index": 2,
+            "text": "15",
+            "kind": "clue"
+        },
+        {
+            "type": "outside",
+            "id": "outside-2",
+            "side": "left",
+            "index": 1,
+            "text": "18",
+            "kind": "clue"
+        },
+        {
+            "type": "edge",
+            "id": "edge-3",
+            "cells": [
+                "r3c1",
+                "r3c2"
+            ],
+            "kind": "kropki-black",
+            "color": "#000000"
+        },
+        {
+            "type": "edge",
+            "id": "edge-4",
+            "cells": [
+                "r3c3",
+                "r3c4"
+            ],
+            "kind": "kropki-black",
+            "color": "#000000"
+        },
+        {
+            "type": "edge",
+            "id": "edge-5",
+            "cells": [
+                "r3c5",
+                "r3c6"
+            ],
+            "kind": "kropki-black",
+            "color": "#000000"
+        },
+        {
+            "type": "edge",
+            "id": "edge-6",
+            "cells": [
+                "r2c5",
+                "r3c5"
+            ],
+            "kind": "kropki-black",
+            "color": "#000000"
+        },
+        {
+            "type": "edge",
+            "id": "edge-7",
+            "cells": [
+                "r5c3",
+                "r5c4"
+            ],
+            "kind": "kropki-white",
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "edge",
+            "id": "edge-8",
+            "cells": [
+                "r5c4",
+                "r5c5"
+            ],
+            "kind": "kropki-white",
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "edge",
+            "id": "edge-9",
+            "cells": [
+                "r4c5",
+                "r5c5"
+            ],
+            "kind": "kropki-white",
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "line",
+            "id": "line-10",
+            "cells": [
+                "r5c2",
+                "r5c3",
+                "r4c3",
+                "r3c3",
+                "r2c3"
+            ],
+            "style": "renban",
+            "color": "#fff067f0"
+        },
+        {
+            "type": "line",
+            "id": "line-11",
+            "cells": [
+                "r6c6",
+                "r5c6",
+                "r4c6",
+                "r3c6"
+            ],
+            "style": "renban",
+            "color": "#fff067f0"
+        },
+        {
+            "type": "line",
+            "id": "line-12",
+            "cells": [
+                "r1c2",
+                "r1c3",
+                "r1c4"
+            ],
+            "style": "renban",
+            "color": "#fff067f0"
+        }
+    ],
+    "constraints": [
+        {
+            "type": "renban",
+            "lines": [
+                [
+                    "r5c2",
+                    "r5c3",
+                    "r4c3",
+                    "r3c3",
+                    "r2c3"
+                ],
+                [
+                    "r6c6",
+                    "r5c6",
+                    "r4c6",
+                    "r3c6"
+                ],
+                [
+                    "r1c2",
+                    "r1c3",
+                    "r1c4"
+                ]
+            ]
+        }
+    ],
+    "notes": [
+        "Did not enforce rows: the embedded solution does not satisfy it.",
+        "Did not enforce columns: the embedded solution does not satisfy it.",
+        "Did not enforce boxes: the embedded solution does not satisfy it.",
+        "Did not enforce kropki: the embedded solution does not satisfy it."
+    ],
+    "fog": {}
+}

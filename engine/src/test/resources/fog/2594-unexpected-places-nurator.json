@@ -1,0 +1,364 @@
+{
+  "id": "2594-unexpected-places-nurator",
+  "title": "Unexpected Places",
+  "author": "Nurator",
+  "rules": "Normal Sudoku rules apply.\nDigits in cages cannot repeat and their digits sum to the total given in the leftmost cell of its top row.\nThe grid is covered by fog. Putting in correct digits will lift the fog and reveal more clues. \nNo guessing is required.",
+  "rows": 9,
+  "cols": 9,
+  "digits": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "boxRows": 3,
+  "boxCols": 3,
+  "solution": [
+    2,
+    5,
+    6,
+    1,
+    9,
+    3,
+    4,
+    8,
+    7,
+    7,
+    8,
+    9,
+    2,
+    4,
+    6,
+    3,
+    5,
+    1,
+    4,
+    3,
+    1,
+    8,
+    5,
+    7,
+    9,
+    2,
+    6,
+    5,
+    7,
+    2,
+    9,
+    6,
+    1,
+    8,
+    3,
+    4,
+    9,
+    6,
+    3,
+    4,
+    8,
+    5,
+    7,
+    1,
+    2,
+    8,
+    1,
+    4,
+    7,
+    3,
+    2,
+    6,
+    9,
+    5,
+    1,
+    2,
+    8,
+    6,
+    7,
+    9,
+    5,
+    4,
+    3,
+    6,
+    4,
+    5,
+    3,
+    2,
+    8,
+    1,
+    7,
+    9,
+    3,
+    9,
+    7,
+    5,
+    1,
+    4,
+    2,
+    6,
+    8
+  ],
+  "features": [
+    {
+      "type": "cage",
+      "id": "cage-0",
+      "cells": [
+        "r8c8",
+        "r8c9",
+        "r9c8",
+        "r9c9"
+      ],
+      "total": 30
+    },
+    {
+      "type": "cage",
+      "id": "cage-1",
+      "cells": [
+        "r7c1",
+        "r7c2"
+      ],
+      "total": 3
+    },
+    {
+      "type": "cage",
+      "id": "cage-2",
+      "cells": [
+        "r1c7",
+        "r2c7"
+      ],
+      "total": 7
+    },
+    {
+      "type": "cage",
+      "id": "cage-3",
+      "cells": [
+        "r6c8",
+        "r6c9",
+        "r7c8"
+      ],
+      "total": 18
+    },
+    {
+      "type": "cage",
+      "id": "cage-4",
+      "cells": [
+        "r4c6",
+        "r4c7",
+        "r4c8",
+        "r4c9",
+        "r5c6",
+        "r6c6",
+        "r6c7",
+        "r7c5",
+        "r7c6"
+      ],
+      "total": 45
+    },
+    {
+      "type": "cage",
+      "id": "cage-5",
+      "cells": [
+        "r3c5",
+        "r3c6",
+        "r3c7",
+        "r4c5",
+        "r5c4",
+        "r5c5",
+        "r6c5"
+      ],
+      "total": 42
+    },
+    {
+      "type": "cage",
+      "id": "cage-6",
+      "cells": [
+        "r4c3",
+        "r5c2",
+        "r5c3",
+        "r6c2"
+      ],
+      "total": 12
+    },
+    {
+      "type": "cage",
+      "id": "cage-7",
+      "cells": [
+        "r2c4",
+        "r2c5",
+        "r2c6",
+        "r3c2",
+        "r3c3",
+        "r3c4",
+        "r4c2",
+        "r4c4"
+      ],
+      "total": 40
+    },
+    {
+      "type": "cage",
+      "id": "cage-8",
+      "cells": [
+        "r1c4",
+        "r1c5",
+        "r1c6"
+      ],
+      "total": 13
+    },
+    {
+      "type": "cage",
+      "id": "cage-9",
+      "cells": [
+        "r1c8",
+        "r1c9",
+        "r2c9"
+      ],
+      "total": 16
+    },
+    {
+      "type": "cage",
+      "id": "cage-10",
+      "cells": [
+        "r8c1",
+        "r9c1",
+        "r9c2",
+        "r9c3",
+        "r9c4",
+        "r9c5"
+      ],
+      "total": 31
+    }
+  ],
+  "constraints": [
+    {
+      "type": "rows"
+    },
+    {
+      "type": "columns"
+    },
+    {
+      "type": "boxes"
+    },
+    {
+      "type": "killer",
+      "cages": [
+        {
+          "cells": [
+            "r8c8",
+            "r8c9",
+            "r9c8",
+            "r9c9"
+          ],
+          "sum": 30
+        },
+        {
+          "cells": [
+            "r7c1",
+            "r7c2"
+          ],
+          "sum": 3
+        },
+        {
+          "cells": [
+            "r1c7",
+            "r2c7"
+          ],
+          "sum": 7
+        },
+        {
+          "cells": [
+            "r6c8",
+            "r6c9",
+            "r7c8"
+          ],
+          "sum": 18
+        },
+        {
+          "cells": [
+            "r4c6",
+            "r4c7",
+            "r4c8",
+            "r4c9",
+            "r5c6",
+            "r6c6",
+            "r6c7",
+            "r7c5",
+            "r7c6"
+          ],
+          "sum": 45
+        },
+        {
+          "cells": [
+            "r3c5",
+            "r3c6",
+            "r3c7",
+            "r4c5",
+            "r5c4",
+            "r5c5",
+            "r6c5"
+          ],
+          "sum": 42
+        },
+        {
+          "cells": [
+            "r4c3",
+            "r5c2",
+            "r5c3",
+            "r6c2"
+          ],
+          "sum": 12
+        },
+        {
+          "cells": [
+            "r2c4",
+            "r2c5",
+            "r2c6",
+            "r3c2",
+            "r3c3",
+            "r3c4",
+            "r4c2",
+            "r4c4"
+          ],
+          "sum": 40
+        },
+        {
+          "cells": [
+            "r1c4",
+            "r1c5",
+            "r1c6"
+          ],
+          "sum": 13
+        },
+        {
+          "cells": [
+            "r1c8",
+            "r1c9",
+            "r2c9"
+          ],
+          "sum": 16
+        },
+        {
+          "cells": [
+            "r8c1",
+            "r9c1",
+            "r9c2",
+            "r9c3",
+            "r9c4",
+            "r9c5"
+          ],
+          "sum": 31
+        }
+      ]
+    }
+  ],
+  "fog": {
+    "lights": [
+      "r8c8",
+      "r9c8",
+      "r7c1",
+      "r1c7"
+    ]
+  }
+}

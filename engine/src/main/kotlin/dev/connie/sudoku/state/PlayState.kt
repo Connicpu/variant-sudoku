@@ -668,9 +668,12 @@ data class PlayState(
 /**
  * SudokuPad fog visibility for [values]. Lights start clear. With no triggers, every
  * cell that already matches the solution also clears the 3×3 around it, including
- * givens. Triggers replace that 3×3 and reveal only their listed cells.
+ * givens. Triggers replace that 3×3 and reveal only their listed cells. A trigger
+ * with [FogTrigger.requiresReveal] also waits until every cell in its [FogTrigger.cells]
+ * is uncovered. Triggers are re-checked until nothing new is revealed, so one reveal
+ * can set off the next.
  */
-internal fun visibleFog(puzzle: Puzzle, grid: Grid, values: List<Int>): List<Boolean> {
+fun visibleFog(puzzle: Puzzle, grid: Grid, values: List<Int>): List<Boolean> {
     val fog = puzzle.fog ?: return emptyList()
     val revealed = BooleanArray(grid.cellCount)
     for (light in fog.lights) {
@@ -680,16 +683,30 @@ internal fun visibleFog(puzzle: Puzzle, grid: Grid, values: List<Int>): List<Boo
     val solution = puzzle.solution
     if (fog.triggers.isNotEmpty()) {
         if (solution != null) {
-            for (trigger in fog.triggers) {
-                val ready = trigger.cells.all { address ->
-                    val index = runCatching { grid.indexOf(address) }.getOrNull() ?: return@all false
-                    val expected = solution.getOrNull(index) ?: return@all false
-                    expected != EMPTY && values.getOrNull(index) == expected
-                }
-                if (!ready) continue
-                for (address in trigger.reveal) {
-                    val index = runCatching { grid.indexOf(address) }.getOrNull() ?: continue
-                    revealed[index] = true
+            fun indexOf(address: String): Int? = runCatching { grid.indexOf(address) }.getOrNull()
+            fun correct(address: String): Boolean {
+                val index = indexOf(address) ?: return false
+                val expected = solution.getOrNull(index) ?: return false
+                return expected != EMPTY && values.getOrNull(index) == expected
+            }
+            val fired = BooleanArray(fog.triggers.size)
+            var changed = true
+            while (changed) {
+                changed = false
+                fog.triggers.forEachIndexed { t, trigger ->
+                    if (fired[t]) return@forEachIndexed
+                    val ready = trigger.cells.all { address ->
+                        correct(address) && (!trigger.requiresReveal || indexOf(address)?.let { revealed[it] } == true)
+                    }
+                    if (!ready) return@forEachIndexed
+                    fired[t] = true
+                    for (address in trigger.reveal) {
+                        val index = indexOf(address) ?: continue
+                        if (!revealed[index]) {
+                            revealed[index] = true
+                            changed = true
+                        }
+                    }
                 }
             }
         }

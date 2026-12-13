@@ -1,0 +1,929 @@
+{
+    "id": "2608-dynamic-nebula-gdc",
+    "title": "Dynamic Nebula",
+    "author": "Gdc",
+    "rules": "Normal sudoku rules apply. Fog covers the grid. Placing a logically deduced digit in a cell lifts fog from that cell and possibly other cells. Spiral Galaxies: Divide the 9x9 grid into “galaxies” of orthogonally connected cells; each galaxy is180° rotationally symmetric about its centre – ALL galaxy centres are marked with a square. Each cell is part of exactly one galaxy. Digits don't repeat in a galaxy and sum to the value on its central square clue. Circled digits count the number of cells in their galaxy.",
+    "rows": 10,
+    "cols": 10,
+    "digits": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+    ],
+    "regions": [
+        [
+            "r1c1",
+            "r1c2",
+            "r1c3",
+            "r2c1",
+            "r2c2",
+            "r2c3",
+            "r3c1",
+            "r3c2",
+            "r3c3"
+        ],
+        [
+            "r1c4",
+            "r1c5",
+            "r1c6",
+            "r2c4",
+            "r2c5",
+            "r2c6",
+            "r3c4",
+            "r3c5",
+            "r3c6"
+        ],
+        [
+            "r1c7",
+            "r1c8",
+            "r1c9",
+            "r2c7",
+            "r2c8",
+            "r2c9",
+            "r3c7",
+            "r3c8",
+            "r3c9"
+        ],
+        [
+            "r4c1",
+            "r4c2",
+            "r4c3",
+            "r5c1",
+            "r5c2",
+            "r5c3",
+            "r6c1",
+            "r6c2",
+            "r6c3"
+        ],
+        [
+            "r4c4",
+            "r4c5",
+            "r4c6",
+            "r5c4",
+            "r5c5",
+            "r5c6",
+            "r6c4",
+            "r6c5",
+            "r6c6"
+        ],
+        [
+            "r4c7",
+            "r4c8",
+            "r4c9",
+            "r5c7",
+            "r5c8",
+            "r5c9",
+            "r6c7",
+            "r6c8",
+            "r6c9"
+        ],
+        [
+            "r7c1",
+            "r7c2",
+            "r7c3",
+            "r8c1",
+            "r8c2",
+            "r8c3",
+            "r9c1",
+            "r9c2",
+            "r9c3"
+        ],
+        [
+            "r7c4",
+            "r7c5",
+            "r7c6",
+            "r8c4",
+            "r8c5",
+            "r8c6",
+            "r9c4",
+            "r9c5",
+            "r9c6"
+        ],
+        [
+            "r7c7",
+            "r7c8",
+            "r7c9",
+            "r8c7",
+            "r8c8",
+            "r8c9",
+            "r9c7",
+            "r9c8",
+            "r9c9"
+        ]
+    ],
+    "solution": [
+        1,
+        9,
+        7,
+        5,
+        2,
+        8,
+        4,
+        3,
+        6,
+        -1,
+        3,
+        5,
+        8,
+        1,
+        4,
+        6,
+        2,
+        9,
+        7,
+        -1,
+        6,
+        2,
+        4,
+        3,
+        7,
+        9,
+        8,
+        5,
+        1,
+        -1,
+        7,
+        1,
+        5,
+        4,
+        8,
+        2,
+        3,
+        6,
+        9,
+        -1,
+        2,
+        8,
+        9,
+        7,
+        6,
+        3,
+        1,
+        4,
+        5,
+        -1,
+        4,
+        6,
+        3,
+        9,
+        1,
+        5,
+        7,
+        8,
+        2,
+        -1,
+        9,
+        7,
+        2,
+        8,
+        5,
+        4,
+        6,
+        1,
+        3,
+        -1,
+        8,
+        3,
+        6,
+        2,
+        9,
+        1,
+        5,
+        7,
+        4,
+        -1,
+        5,
+        4,
+        1,
+        6,
+        3,
+        7,
+        9,
+        2,
+        8,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+    ],
+    "features": [
+        {
+            "type": "cage",
+            "id": "sp-cage-0",
+            "cells": [
+                "r1c1",
+                "r1c2",
+                "r1c3",
+                "r1c4",
+                "r1c5",
+                "r1c6",
+                "r1c7",
+                "r1c8",
+                "r1c9"
+            ]
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-1",
+            "cells": [
+                "r2c1",
+                "r2c2",
+                "r2c3",
+                "r2c4",
+                "r2c5",
+                "r2c6",
+                "r2c7",
+                "r2c8",
+                "r2c9"
+            ]
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-2",
+            "cells": [
+                "r3c1",
+                "r3c2",
+                "r3c3",
+                "r3c4",
+                "r3c5",
+                "r3c6",
+                "r3c7",
+                "r3c8",
+                "r3c9"
+            ]
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-3",
+            "cells": [
+                "r4c1",
+                "r4c2",
+                "r4c3",
+                "r4c4",
+                "r4c5",
+                "r4c6",
+                "r4c7",
+                "r4c8",
+                "r4c9"
+            ]
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-4",
+            "cells": [
+                "r5c1",
+                "r5c2",
+                "r5c3",
+                "r5c4",
+                "r5c5",
+                "r5c6",
+                "r5c7",
+                "r5c8",
+                "r5c9"
+            ]
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-5",
+            "cells": [
+                "r6c1",
+                "r6c2",
+                "r6c3",
+                "r6c4",
+                "r6c5",
+                "r6c6",
+                "r6c7",
+                "r6c8",
+                "r6c9"
+            ]
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-6",
+            "cells": [
+                "r7c1",
+                "r7c2",
+                "r7c3",
+                "r7c4",
+                "r7c5",
+                "r7c6",
+                "r7c7",
+                "r7c8",
+                "r7c9"
+            ]
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-7",
+            "cells": [
+                "r8c1",
+                "r8c2",
+                "r8c3",
+                "r8c4",
+                "r8c5",
+                "r8c6",
+                "r8c7",
+                "r8c8",
+                "r8c9"
+            ]
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-8",
+            "cells": [
+                "r9c1",
+                "r9c2",
+                "r9c3",
+                "r9c4",
+                "r9c5",
+                "r9c6",
+                "r9c7",
+                "r9c8",
+                "r9c9"
+            ]
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-9",
+            "cells": [
+                "r1c1",
+                "r2c1",
+                "r3c1",
+                "r4c1",
+                "r5c1",
+                "r6c1",
+                "r7c1",
+                "r8c1",
+                "r9c1"
+            ]
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-10",
+            "cells": [
+                "r1c2",
+                "r2c2",
+                "r3c2",
+                "r4c2",
+                "r5c2",
+                "r6c2",
+                "r7c2",
+                "r8c2",
+                "r9c2"
+            ]
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-11",
+            "cells": [
+                "r1c3",
+                "r2c3",
+                "r3c3",
+                "r4c3",
+                "r5c3",
+                "r6c3",
+                "r7c3",
+                "r8c3",
+                "r9c3"
+            ]
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-12",
+            "cells": [
+                "r1c4",
+                "r2c4",
+                "r3c4",
+                "r4c4",
+                "r5c4",
+                "r6c4",
+                "r7c4",
+                "r8c4",
+                "r9c4"
+            ]
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-13",
+            "cells": [
+                "r1c5",
+                "r2c5",
+                "r3c5",
+                "r4c5",
+                "r5c5",
+                "r6c5",
+                "r7c5",
+                "r8c5",
+                "r9c5"
+            ]
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-14",
+            "cells": [
+                "r1c6",
+                "r2c6",
+                "r3c6",
+                "r4c6",
+                "r5c6",
+                "r6c6",
+                "r7c6",
+                "r8c6",
+                "r9c6"
+            ]
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-15",
+            "cells": [
+                "r1c7",
+                "r2c7",
+                "r3c7",
+                "r4c7",
+                "r5c7",
+                "r6c7",
+                "r7c7",
+                "r8c7",
+                "r9c7"
+            ]
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-16",
+            "cells": [
+                "r1c8",
+                "r2c8",
+                "r3c8",
+                "r4c8",
+                "r5c8",
+                "r6c8",
+                "r7c8",
+                "r8c8",
+                "r9c8"
+            ]
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-17",
+            "cells": [
+                "r1c9",
+                "r2c9",
+                "r3c9",
+                "r4c9",
+                "r5c9",
+                "r6c9",
+                "r7c9",
+                "r8c9",
+                "r9c9"
+            ]
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-18",
+            "cells": [
+                "r3c5",
+                "r2c7",
+                "r3c7",
+                "r1c10",
+                "r2c10",
+                "r3c10",
+                "r4c10"
+            ],
+            "total": 39
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-19",
+            "cells": [
+                "r3c8",
+                "r1c10"
+            ],
+            "total": 14
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-20",
+            "cells": [
+                "r1c5",
+                "r1c6"
+            ],
+            "total": 10
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-21",
+            "cells": [
+                "r2c1",
+                "r1c10"
+            ],
+            "total": 4
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-22",
+            "cells": [
+                "r2c4",
+                "r2c5",
+                "r1c10",
+                "r2c10",
+                "r3c10"
+            ],
+            "total": 21
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-23",
+            "cells": [
+                "r6c2",
+                "r5c3",
+                "r5c4",
+                "r6c3",
+                "r1c10",
+                "r2c10"
+            ],
+            "total": 37
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-24",
+            "cells": [
+                "r4c2",
+                "r5c2",
+                "r3c3",
+                "r1c10"
+            ],
+            "total": 18
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-25",
+            "cells": [
+                "r6c4",
+                "r6c5",
+                "r5c5",
+                "r5c6",
+                "r4c6",
+                "r1c10"
+            ],
+            "total": 29
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-26",
+            "cells": [
+                "r8c1",
+                "r1c10"
+            ],
+            "total": 13
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-27",
+            "cells": [
+                "r2c9",
+                "r3c9",
+                "r4c9",
+                "r4c8",
+                "r1c10",
+                "r2c10"
+            ],
+            "total": 35
+        },
+        {
+            "type": "cell-mark",
+            "id": "sp-mark-28",
+            "cell": "r3c5",
+            "kind": "circle",
+            "color": "#93E6F0"
+        },
+        {
+            "type": "cell-mark",
+            "id": "sp-mark-29",
+            "cell": "r3c3",
+            "kind": "circle",
+            "color": "#93E6F0"
+        },
+        {
+            "type": "cell-mark",
+            "id": "sp-mark-30",
+            "cell": "r6c2",
+            "kind": "circle",
+            "color": "#93E6F0"
+        },
+        {
+            "type": "cell-mark",
+            "id": "sp-mark-31",
+            "cell": "r6c7",
+            "kind": "circle",
+            "color": "#93E6F0"
+        },
+        {
+            "type": "cell-mark",
+            "id": "sp-mark-32",
+            "cell": "r4c8",
+            "kind": "circle",
+            "color": "#93E6F0"
+        },
+        {
+            "type": "cell-mark",
+            "id": "sp-mark-33",
+            "cell": "r2c7",
+            "kind": "square",
+            "color": "#E7E83F"
+        },
+        {
+            "type": "cell-mark",
+            "id": "sp-mark-34",
+            "cell": "r4c7",
+            "kind": "square",
+            "color": "#E7E83F"
+        },
+        {
+            "type": "cell-mark",
+            "id": "sp-mark-35",
+            "cell": "r2c4",
+            "kind": "square",
+            "color": "#E7E83F"
+        },
+        {
+            "type": "cell-mark",
+            "id": "sp-mark-36",
+            "cell": "r2c6",
+            "kind": "square",
+            "color": "#E7E83F"
+        },
+        {
+            "type": "cell-mark",
+            "id": "sp-mark-37",
+            "cell": "r5c1",
+            "kind": "square",
+            "color": "#E7E83F"
+        },
+        {
+            "type": "cell-mark",
+            "id": "sp-mark-38",
+            "cell": "r7c3",
+            "kind": "square",
+            "color": "#E7E83F"
+        },
+        {
+            "type": "cell-mark",
+            "id": "sp-mark-39",
+            "cell": "r9c4",
+            "kind": "square",
+            "color": "#E7E83F"
+        },
+        {
+            "type": "cell-mark",
+            "id": "sp-mark-40",
+            "cell": "r5c9",
+            "kind": "square",
+            "color": "#E7E83F"
+        },
+        {
+            "type": "cell-mark",
+            "id": "sp-mark-41",
+            "cell": "r6c6",
+            "kind": "square",
+            "color": "#E7E83F"
+        },
+        {
+            "type": "cell-mark",
+            "id": "sp-mark-42",
+            "cell": "r7c6",
+            "kind": "square",
+            "color": "#E7E83F"
+        },
+        {
+            "type": "cell-mark",
+            "id": "sp-mark-43",
+            "cell": "r9c6",
+            "kind": "square",
+            "color": "#E7E83F"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-44",
+            "text": "39",
+            "cell": "r2c7"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-45",
+            "text": "14",
+            "cell": "r3c8"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-46",
+            "text": ">0",
+            "cell": "r7c3"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-47",
+            "text": ">0",
+            "cell": "r9c3"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-48",
+            "text": ">0",
+            "cell": "r9c4"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-49",
+            "text": ">0",
+            "cell": "r9c7"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-50",
+            "text": ">0",
+            "cell": "r7c9"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-51",
+            "text": ">0",
+            "cell": "r7c6"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-52",
+            "text": ">0",
+            "cell": "r6c6"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-53",
+            "text": "29",
+            "cell": "r6c5"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-54",
+            "text": "37",
+            "cell": "r5c4"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-55",
+            "text": ">0",
+            "cell": "r5c9"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-56",
+            "text": "35",
+            "cell": "r4c9"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-57",
+            "text": ">0",
+            "cell": "r4c7"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-58",
+            "text": ">0",
+            "cell": "r2c6"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-59",
+            "text": "10",
+            "cell": "r1c6"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-60",
+            "text": "21",
+            "cell": "r2c4"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-61",
+            "text": ">0",
+            "cell": "r1c3"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-62",
+            "text": ">0",
+            "cell": "r3c2"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-63",
+            "text": "4",
+            "cell": "r2c1"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-64",
+            "text": ">0",
+            "cell": "r7c2"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-65",
+            "text": "13",
+            "cell": "r9c1"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-66",
+            "text": ">0",
+            "cell": "r9c6"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-67",
+            "text": ">0",
+            "cell": "r5c1"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-68",
+            "text": "18",
+            "cell": "r4c3"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-69",
+            "text": ">0",
+            "cell": "r9c9"
+        }
+    ],
+    "constraints": [
+        {
+            "type": "regions"
+        }
+    ],
+    "notes": [
+        "Converted from SudokuPad data; rules were inferred from the drawing and the rules text.",
+        "Rows and columns are not houses in this puzzle (SudokuPad norowcol).",
+        "SudokuPad fog here uses 87 custom reveal triggers, which this app does not support yet. Fog is approximated with the standard rule (a correct digit reveals its neighbours), so the reveal pattern differs from SudokuPad.",
+        "A line not through cell centres (colour #FFFFFF) is not drawn.",
+        "A line not through cell centres (colour #FFFFFF) is not drawn.",
+        "A line not through cell centres (colour #FFFFFF) is not drawn.",
+        "A line not through cell centres (colour #FFFFFF) is not drawn.",
+        "A line not through cell centres (colour #FFFFFF) is not drawn.",
+        "A line not through cell centres (colour #FFFFFF) is not drawn.",
+        "A line not through cell centres (colour #FFFFFF) is not drawn.",
+        "A line not through cell centres (colour #FFFFFF) is not drawn.",
+        "A line not through cell centres (colour #FFFFFF) is not drawn.",
+        "A line not through cell centres (colour #FFFFFF) is not drawn.",
+        "A line not through cell centres (colour #FFFFFF) is not drawn.",
+        "A line not through cell centres (colour #FFFFFF) is not drawn.",
+        "A line not through cell centres (colour #FFFFFF) is not drawn.",
+        "A line not through cell centres (colour #FFFFFF) is not drawn.",
+        "A line not through cell centres (colour #FFFFFF) is not drawn.",
+        "A line not through cell centres (colour #FFFFFF) is not drawn.",
+        "A line not through cell centres (colour #FFFFFF) is not drawn.",
+        "A line not through cell centres (colour #FFFFFF) is not drawn.",
+        "Cages are drawn but not enforced."
+    ],
+    "fog": {
+        "lights": [
+            "r1c10",
+            "r2c10",
+            "r3c10",
+            "r4c10",
+            "r5c10",
+            "r6c10",
+            "r7c10",
+            "r8c10",
+            "r9c10",
+            "r10c10",
+            "r10c9",
+            "r10c8",
+            "r10c7",
+            "r10c6",
+            "r10c5",
+            "r10c4",
+            "r10c3",
+            "r10c2",
+            "r10c1",
+            "r3c5",
+            "r2c7",
+            "r2c8"
+        ]
+    }
+}

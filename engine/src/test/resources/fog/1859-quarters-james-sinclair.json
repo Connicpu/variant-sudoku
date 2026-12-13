@@ -1,0 +1,521 @@
+{
+  "id": "1859-quarters-james-sinclair",
+  "title": "Quarters",
+  "author": "James Sinclair",
+  "rules": "Normal sudoku rules apply.\nCorrectly placed digits clear the fog around them.\nDutch whispers: along orange lines, digits must differ from their neighbors by at least 4.\nRenban lines: purple lines contain a non-repeating set of consecutive digits in any order.\nQuadruple circles: a digit inside a white circle must appear in one of the four cells surrounding that circle. Each circle contains four distinct digits, which are listed from smallest to largest (left to right and top to bottom). These digits can appear in any order around the circle.",
+  "rows": 9,
+  "cols": 9,
+  "digits": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "boxRows": 3,
+  "boxCols": 3,
+  "solution": [
+    1,
+    3,
+    7,
+    8,
+    6,
+    9,
+    2,
+    4,
+    5,
+    2,
+    4,
+    6,
+    7,
+    1,
+    5,
+    3,
+    9,
+    8,
+    9,
+    8,
+    5,
+    3,
+    4,
+    2,
+    1,
+    6,
+    7,
+    8,
+    9,
+    3,
+    2,
+    5,
+    6,
+    4,
+    7,
+    1,
+    7,
+    5,
+    4,
+    9,
+    8,
+    1,
+    6,
+    2,
+    3,
+    6,
+    1,
+    2,
+    4,
+    3,
+    7,
+    8,
+    5,
+    9,
+    3,
+    7,
+    9,
+    1,
+    2,
+    4,
+    5,
+    8,
+    6,
+    4,
+    6,
+    8,
+    5,
+    7,
+    3,
+    9,
+    1,
+    2,
+    5,
+    2,
+    1,
+    6,
+    9,
+    8,
+    7,
+    3,
+    4
+  ],
+  "features": [
+    {
+      "type": "line",
+      "id": "line-0",
+      "cells": [
+        "r9c1",
+        "r8c1",
+        "r8c2"
+      ],
+      "style": "renban",
+      "color": "#f067f0"
+    },
+    {
+      "type": "line",
+      "id": "line-1",
+      "cells": [
+        "r7c4",
+        "r7c5",
+        "r6c5"
+      ],
+      "style": "renban",
+      "color": "#f067f0"
+    },
+    {
+      "type": "line",
+      "id": "line-2",
+      "cells": [
+        "r3c6",
+        "r3c7",
+        "r2c7"
+      ],
+      "style": "renban",
+      "color": "#f067f0"
+    },
+    {
+      "type": "corner",
+      "id": "corner-3",
+      "cells": [
+        "r1c1",
+        "r1c2",
+        "r2c1",
+        "r2c2"
+      ],
+      "values": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "type": "corner",
+      "id": "corner-4",
+      "cells": [
+        "r8c8",
+        "r8c9",
+        "r9c8",
+        "r9c9"
+      ],
+      "values": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "type": "corner",
+      "id": "corner-5",
+      "cells": [
+        "r7c2",
+        "r7c3",
+        "r8c2",
+        "r8c3"
+      ],
+      "values": [
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "type": "corner",
+      "id": "corner-6",
+      "cells": [
+        "r7c5",
+        "r7c6",
+        "r8c5",
+        "r8c6"
+      ],
+      "values": [
+        2,
+        3,
+        4,
+        7
+      ]
+    },
+    {
+      "type": "corner",
+      "id": "corner-7",
+      "cells": [
+        "r5c5",
+        "r5c6",
+        "r6c5",
+        "r6c6"
+      ],
+      "values": [
+        1,
+        3,
+        7,
+        8
+      ]
+    },
+    {
+      "type": "corner",
+      "id": "corner-8",
+      "cells": [
+        "r4c8",
+        "r4c9",
+        "r5c8",
+        "r5c9"
+      ],
+      "values": [
+        1,
+        2,
+        3,
+        7
+      ]
+    },
+    {
+      "type": "corner",
+      "id": "corner-9",
+      "cells": [
+        "r3c6",
+        "r3c7",
+        "r4c6",
+        "r4c7"
+      ],
+      "values": [
+        1,
+        2,
+        4,
+        6
+      ]
+    },
+    {
+      "type": "corner",
+      "id": "corner-10",
+      "cells": [
+        "r1c7",
+        "r1c8",
+        "r2c7",
+        "r2c8"
+      ],
+      "values": [
+        2,
+        3,
+        4,
+        9
+      ]
+    },
+    {
+      "type": "line",
+      "id": "line-11",
+      "cells": [
+        "r9c3",
+        "r8c4",
+        "r7c3"
+      ],
+      "color": "#FFA500",
+      "style": "whisper"
+    },
+    {
+      "type": "line",
+      "id": "line-12",
+      "cells": [
+        "r7c6",
+        "r6c7",
+        "r5c6"
+      ],
+      "color": "#FFA500",
+      "style": "whisper"
+    },
+    {
+      "type": "line",
+      "id": "line-13",
+      "cells": [
+        "r5c3",
+        "r4c2",
+        "r3c3"
+      ],
+      "color": "#FFA500",
+      "style": "whisper"
+    },
+    {
+      "type": "line",
+      "id": "line-14",
+      "cells": [
+        "r2c5",
+        "r2c6",
+        "r1c6"
+      ],
+      "color": "#FFA500",
+      "style": "whisper"
+    },
+    {
+      "type": "line",
+      "id": "line-15",
+      "cells": [
+        "r9c1",
+        "r8c1",
+        "r8c2"
+      ],
+      "color": "#F067F0"
+    },
+    {
+      "type": "line",
+      "id": "line-16",
+      "cells": [
+        "r7c4",
+        "r7c5",
+        "r6c5"
+      ],
+      "color": "#F067F0"
+    },
+    {
+      "type": "line",
+      "id": "line-17",
+      "cells": [
+        "r3c6",
+        "r3c7",
+        "r2c7"
+      ],
+      "color": "#F067F0"
+    }
+  ],
+  "constraints": [
+    {
+      "type": "rows"
+    },
+    {
+      "type": "columns"
+    },
+    {
+      "type": "boxes"
+    },
+    {
+      "type": "renban",
+      "lines": [
+        [
+          "r9c1",
+          "r8c1",
+          "r8c2"
+        ],
+        [
+          "r7c4",
+          "r7c5",
+          "r6c5"
+        ],
+        [
+          "r3c6",
+          "r3c7",
+          "r2c7"
+        ]
+      ]
+    },
+    {
+      "type": "quadruple",
+      "clues": [
+        {
+          "cells": [
+            "r1c1",
+            "r1c2",
+            "r2c1",
+            "r2c2"
+          ],
+          "values": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "cells": [
+            "r8c8",
+            "r8c9",
+            "r9c8",
+            "r9c9"
+          ],
+          "values": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "cells": [
+            "r7c2",
+            "r7c3",
+            "r8c2",
+            "r8c3"
+          ],
+          "values": [
+            6,
+            7,
+            8,
+            9
+          ]
+        },
+        {
+          "cells": [
+            "r7c5",
+            "r7c6",
+            "r8c5",
+            "r8c6"
+          ],
+          "values": [
+            2,
+            3,
+            4,
+            7
+          ]
+        },
+        {
+          "cells": [
+            "r5c5",
+            "r5c6",
+            "r6c5",
+            "r6c6"
+          ],
+          "values": [
+            1,
+            3,
+            7,
+            8
+          ]
+        },
+        {
+          "cells": [
+            "r4c8",
+            "r4c9",
+            "r5c8",
+            "r5c9"
+          ],
+          "values": [
+            1,
+            2,
+            3,
+            7
+          ]
+        },
+        {
+          "cells": [
+            "r3c6",
+            "r3c7",
+            "r4c6",
+            "r4c7"
+          ],
+          "values": [
+            1,
+            2,
+            4,
+            6
+          ]
+        },
+        {
+          "cells": [
+            "r1c7",
+            "r1c8",
+            "r2c7",
+            "r2c8"
+          ],
+          "values": [
+            2,
+            3,
+            4,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "type": "dutch-whisper",
+      "lines": [
+        [
+          "r9c3",
+          "r8c4",
+          "r7c3"
+        ],
+        [
+          "r7c6",
+          "r6c7",
+          "r5c6"
+        ],
+        [
+          "r5c3",
+          "r4c2",
+          "r3c3"
+        ],
+        [
+          "r2c5",
+          "r2c6",
+          "r1c6"
+        ]
+      ]
+    }
+  ],
+  "fog": {
+    "lights": [
+      "r9c9",
+      "r7c2",
+      "r2c2"
+    ]
+  }
+}

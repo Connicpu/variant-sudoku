@@ -1,0 +1,491 @@
+{
+    "id": "2553-heavy-fog-james-kopp",
+    "title": "Heavy Fog",
+    "author": "James Kopp",
+    "rules": "The grid is covered in fog. Placing correct digits reveals clues in the surrounding 3x3 area.\nDigits along a purple line are a set of consecutive digits in any order with no repeats.\nDigits on an arrow sum to the digit in the circle of that arrow.\nAdditionally, adjacent digits on the purple lines and the arrows (including the circles) are different and not consecutive.",
+    "rows": 9,
+    "cols": 9,
+    "digits": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+    ],
+    "boxRows": 3,
+    "boxCols": 3,
+    "solution": [
+        3,
+        9,
+        8,
+        7,
+        2,
+        5,
+        6,
+        4,
+        1,
+        5,
+        7,
+        1,
+        6,
+        4,
+        9,
+        2,
+        3,
+        8,
+        6,
+        2,
+        4,
+        3,
+        1,
+        8,
+        7,
+        9,
+        5,
+        8,
+        6,
+        9,
+        5,
+        7,
+        3,
+        1,
+        2,
+        4,
+        4,
+        3,
+        7,
+        2,
+        9,
+        1,
+        5,
+        8,
+        6,
+        2,
+        1,
+        5,
+        8,
+        6,
+        4,
+        3,
+        7,
+        9,
+        1,
+        5,
+        3,
+        4,
+        8,
+        7,
+        9,
+        6,
+        2,
+        7,
+        8,
+        6,
+        9,
+        5,
+        2,
+        4,
+        1,
+        3,
+        9,
+        4,
+        2,
+        1,
+        3,
+        6,
+        8,
+        5,
+        7
+    ],
+    "features": [
+        {
+            "type": "shape",
+            "id": "shape-0",
+            "kind": "circle",
+            "cells": [
+                "r7c7"
+            ],
+            "fill": "#FFFFFF",
+            "stroke": "#aaaf"
+        },
+        {
+            "type": "shape",
+            "id": "shape-1",
+            "kind": "circle",
+            "cells": [
+                "r3c8"
+            ],
+            "fill": "#FFFFFF",
+            "stroke": "#aaaf"
+        },
+        {
+            "type": "shape",
+            "id": "shape-2",
+            "kind": "circle",
+            "cells": [
+                "r7c6"
+            ],
+            "fill": "#FFFFFF",
+            "stroke": "#aaaf"
+        },
+        {
+            "type": "shape",
+            "id": "shape-3",
+            "kind": "circle",
+            "cells": [
+                "r7c5"
+            ],
+            "fill": "#FFFFFF",
+            "stroke": "#aaaf"
+        },
+        {
+            "type": "shape",
+            "id": "shape-4",
+            "kind": "circle",
+            "cells": [
+                "r1c4"
+            ],
+            "fill": "#FFFFFF",
+            "stroke": "#aaaf"
+        },
+        {
+            "type": "shape",
+            "id": "shape-5",
+            "kind": "circle",
+            "cells": [
+                "r5c9"
+            ],
+            "fill": "#FFFFFF",
+            "stroke": "#aaaf"
+        },
+        {
+            "type": "line",
+            "id": "line-6",
+            "cells": [
+                "r9c9",
+                "r9c8",
+                "r9c7",
+                "r9c6"
+            ],
+            "style": "renban",
+            "color": "#fff067f0"
+        },
+        {
+            "type": "line",
+            "id": "line-7",
+            "cells": [
+                "r2c5",
+                "r2c4",
+                "r3c4",
+                "r4c4"
+            ],
+            "style": "renban",
+            "color": "#fff067f0"
+        },
+        {
+            "type": "line",
+            "id": "line-8",
+            "cells": [
+                "r4c1",
+                "r4c2",
+                "r4c3",
+                "r5c3"
+            ],
+            "style": "renban",
+            "color": "#fff067f0"
+        },
+        {
+            "type": "line",
+            "id": "line-9",
+            "cells": [
+                "r8c3",
+                "r9c2",
+                "r8c1",
+                "r7c2"
+            ],
+            "style": "renban",
+            "color": "#fff067f0"
+        },
+        {
+            "type": "arrow",
+            "id": "arrow-10",
+            "bulb": [
+                "r7c7"
+            ],
+            "lines": [
+                [
+                    "r6c6",
+                    "r5c6",
+                    "r4c6",
+                    "r3c5"
+                ]
+            ],
+            "color": "#aaaf"
+        },
+        {
+            "type": "arrow",
+            "id": "arrow-11",
+            "bulb": [
+                "r3c8"
+            ],
+            "lines": [
+                [
+                    "r4c7",
+                    "r5c7",
+                    "r6c7"
+                ]
+            ],
+            "color": "#aaaf"
+        },
+        {
+            "type": "arrow",
+            "id": "arrow-12",
+            "bulb": [
+                "r7c6"
+            ],
+            "lines": [
+                [
+                    "r8c6",
+                    "r8c7",
+                    "r8c8"
+                ]
+            ],
+            "color": "#aaaf"
+        },
+        {
+            "type": "arrow",
+            "id": "arrow-13",
+            "bulb": [
+                "r7c5"
+            ],
+            "lines": [
+                [
+                    "r8c5",
+                    "r9c5"
+                ]
+            ],
+            "color": "#aaaf"
+        },
+        {
+            "type": "arrow",
+            "id": "arrow-14",
+            "bulb": [
+                "r1c4"
+            ],
+            "lines": [
+                [
+                    "r2c3",
+                    "r3c3",
+                    "r3c2"
+                ]
+            ],
+            "color": "#aaaf"
+        },
+        {
+            "type": "arrow",
+            "id": "arrow-15",
+            "bulb": [
+                "r5c9"
+            ],
+            "lines": [
+                [
+                    "r4c9",
+                    "r4c8"
+                ]
+            ],
+            "color": "#aaaf"
+        }
+    ],
+    "constraints": [
+        {
+            "type": "rows"
+        },
+        {
+            "type": "columns"
+        },
+        {
+            "type": "boxes"
+        },
+        {
+            "type": "renban",
+            "lines": [
+                [
+                    "r9c9",
+                    "r9c8",
+                    "r9c7",
+                    "r9c6"
+                ],
+                [
+                    "r2c5",
+                    "r2c4",
+                    "r3c4",
+                    "r4c4"
+                ],
+                [
+                    "r4c1",
+                    "r4c2",
+                    "r4c3",
+                    "r5c3"
+                ],
+                [
+                    "r8c3",
+                    "r9c2",
+                    "r8c1",
+                    "r7c2"
+                ]
+            ]
+        },
+        {
+            "type": "arrow",
+            "arrows": [
+                {
+                    "bulb": [
+                        "r7c7"
+                    ],
+                    "lines": [
+                        [
+                            "r6c6",
+                            "r5c6",
+                            "r4c6",
+                            "r3c5"
+                        ]
+                    ]
+                },
+                {
+                    "bulb": [
+                        "r3c8"
+                    ],
+                    "lines": [
+                        [
+                            "r4c7",
+                            "r5c7",
+                            "r6c7"
+                        ]
+                    ]
+                },
+                {
+                    "bulb": [
+                        "r7c6"
+                    ],
+                    "lines": [
+                        [
+                            "r8c6",
+                            "r8c7",
+                            "r8c8"
+                        ]
+                    ]
+                },
+                {
+                    "bulb": [
+                        "r7c5"
+                    ],
+                    "lines": [
+                        [
+                            "r8c5",
+                            "r9c5"
+                        ]
+                    ]
+                },
+                {
+                    "bulb": [
+                        "r1c4"
+                    ],
+                    "lines": [
+                        [
+                            "r2c3",
+                            "r3c3",
+                            "r3c2"
+                        ]
+                    ]
+                },
+                {
+                    "bulb": [
+                        "r5c9"
+                    ],
+                    "lines": [
+                        [
+                            "r4c9",
+                            "r4c8"
+                        ]
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "whisper",
+            "lines": [
+                [
+                    "r9c9",
+                    "r9c8",
+                    "r9c7",
+                    "r9c6"
+                ],
+                [
+                    "r2c5",
+                    "r2c4",
+                    "r3c4",
+                    "r4c4"
+                ],
+                [
+                    "r4c1",
+                    "r4c2",
+                    "r4c3",
+                    "r5c3"
+                ],
+                [
+                    "r8c3",
+                    "r9c2",
+                    "r8c1",
+                    "r7c2"
+                ],
+                [
+                    "r7c7",
+                    "r6c6",
+                    "r5c6",
+                    "r4c6",
+                    "r3c5"
+                ],
+                [
+                    "r3c8",
+                    "r4c7",
+                    "r5c7",
+                    "r6c7"
+                ],
+                [
+                    "r7c6",
+                    "r8c6",
+                    "r8c7",
+                    "r8c8"
+                ],
+                [
+                    "r7c5",
+                    "r8c5",
+                    "r9c5"
+                ],
+                [
+                    "r1c4",
+                    "r2c3",
+                    "r3c3",
+                    "r3c2"
+                ],
+                [
+                    "r5c9",
+                    "r4c9",
+                    "r4c8"
+                ]
+            ],
+            "minDifference": 2
+        }
+    ],
+    "fog": {
+        "lights": [
+            "r4c6",
+            "r5c6",
+            "r6c6"
+        ]
+    }
+}

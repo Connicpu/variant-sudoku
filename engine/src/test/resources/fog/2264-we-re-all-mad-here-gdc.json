@@ -1,0 +1,1563 @@
+{
+    "id": "2264-we-re-all-mad-here-gdc",
+    "title": "We're All Mad Here",
+    "author": "Gdc",
+    "rules": "Normal Sudoku rules apply.\n𝗗𝘆𝗻𝗮𝗺𝗶𝗰 𝗙𝗼𝗴: The grid is covered in fog. Placing a correct digit in a cell lifts fog in that cell and possibly other cells; revealing new clues. \n[𝗠𝗮𝗱 𝗙𝗼𝗹𝗱-𝗜𝗻](https://sudokupad.app/a5fksb2o7y): The vertical dashed lines are folded onto each other so that columns 1, 2, 8 and 9 form a secondary grid. In this grid all clues are still valid.\n𝗞𝗶𝗹𝗹𝗲𝗿: Digits in a cage don't repeat and sum to the total in the top-left corner. Cages don't overlap.\n𝗞𝗿𝗼𝗽𝗸𝗶: Digits separated by a white dot are consecutive. Not all dots are given.\n𝗛𝗶𝘁𝗽𝗼𝗶𝗻𝘁𝘀: Clues outside the grid give the sum of all cells that contain a digit equal to the distance of that cell from that clue in the row or column. For example, a 4 in Row 2, Column 4 would count towards the 10 clue in row 2, and any other number would not. Horizontal distances in the folded 4x9 grid are limited to 1-4.",
+    "rows": 9,
+    "cols": 9,
+    "digits": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+    ],
+    "boxRows": 3,
+    "boxCols": 3,
+    "solution": [
+        4,
+        9,
+        7,
+        2,
+        3,
+        1,
+        5,
+        6,
+        8,
+        1,
+        2,
+        6,
+        5,
+        9,
+        8,
+        7,
+        3,
+        4,
+        8,
+        3,
+        5,
+        4,
+        6,
+        7,
+        1,
+        2,
+        9,
+        3,
+        5,
+        2,
+        7,
+        1,
+        9,
+        8,
+        4,
+        6,
+        9,
+        7,
+        4,
+        6,
+        8,
+        2,
+        3,
+        5,
+        1,
+        6,
+        1,
+        8,
+        3,
+        4,
+        5,
+        2,
+        9,
+        7,
+        7,
+        6,
+        1,
+        9,
+        2,
+        3,
+        4,
+        8,
+        5,
+        5,
+        4,
+        3,
+        8,
+        7,
+        6,
+        9,
+        1,
+        2,
+        2,
+        8,
+        9,
+        1,
+        5,
+        4,
+        6,
+        7,
+        3
+    ],
+    "features": [
+        {
+            "type": "outside",
+            "id": "outside-0",
+            "side": "top",
+            "index": 4,
+            "text": "Columns 3-7 are hidden after folding!",
+            "kind": "clue"
+        },
+        {
+            "type": "outside",
+            "id": "outside-1",
+            "side": "left",
+            "index": 1,
+            "text": "10",
+            "kind": "clue"
+        },
+        {
+            "type": "outside",
+            "id": "outside-2",
+            "side": "right",
+            "index": 5,
+            "text": "0",
+            "kind": "clue"
+        },
+        {
+            "type": "outside",
+            "id": "outside-3",
+            "side": "bottom",
+            "index": 7,
+            "text": "5",
+            "kind": "clue"
+        },
+        {
+            "type": "edge",
+            "id": "edge-4",
+            "cells": [
+                "r9c2",
+                "r9c3"
+            ],
+            "kind": "kropki-white",
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "edge",
+            "id": "edge-5",
+            "cells": [
+                "r9c7",
+                "r9c8"
+            ],
+            "kind": "kropki-white",
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "edge",
+            "id": "edge-6",
+            "cells": [
+                "r8c4",
+                "r8c5"
+            ],
+            "kind": "kropki-white",
+            "color": "#FFFFFF"
+        },
+        {
+            "type": "edge",
+            "id": "edge-7",
+            "cells": [
+                "r1c2",
+                "r1c3"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "edge",
+            "id": "edge-8",
+            "cells": [
+                "r1c2",
+                "r1c3"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "edge",
+            "id": "edge-9",
+            "cells": [
+                "r2c2",
+                "r2c3"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "line",
+            "id": "line-10",
+            "cells": [
+                "r2c3",
+                "r3c3"
+            ],
+            "color": "#ffffff"
+        },
+        {
+            "type": "edge",
+            "id": "edge-11",
+            "cells": [
+                "r3c2",
+                "r3c3"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "edge",
+            "id": "edge-12",
+            "cells": [
+                "r3c2",
+                "r3c3"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "edge",
+            "id": "edge-13",
+            "cells": [
+                "r4c2",
+                "r4c3"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "line",
+            "id": "line-14",
+            "cells": [
+                "r4c3",
+                "r5c3"
+            ],
+            "color": "#ffffff"
+        },
+        {
+            "type": "edge",
+            "id": "edge-15",
+            "cells": [
+                "r5c2",
+                "r5c3"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "edge",
+            "id": "edge-16",
+            "cells": [
+                "r5c2",
+                "r5c3"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "edge",
+            "id": "edge-17",
+            "cells": [
+                "r6c2",
+                "r6c3"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "line",
+            "id": "line-18",
+            "cells": [
+                "r6c3",
+                "r7c3"
+            ],
+            "color": "#ffffff"
+        },
+        {
+            "type": "edge",
+            "id": "edge-19",
+            "cells": [
+                "r7c2",
+                "r7c3"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "edge",
+            "id": "edge-20",
+            "cells": [
+                "r7c2",
+                "r7c3"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "edge",
+            "id": "edge-21",
+            "cells": [
+                "r8c2",
+                "r8c3"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "line",
+            "id": "line-22",
+            "cells": [
+                "r8c3",
+                "r9c3"
+            ],
+            "color": "#ffffff"
+        },
+        {
+            "type": "edge",
+            "id": "edge-23",
+            "cells": [
+                "r9c2",
+                "r9c3"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "edge",
+            "id": "edge-24",
+            "cells": [
+                "r9c2",
+                "r9c3"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "edge",
+            "id": "edge-25",
+            "cells": [
+                "r1c7",
+                "r1c8"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "edge",
+            "id": "edge-26",
+            "cells": [
+                "r1c7",
+                "r1c8"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "edge",
+            "id": "edge-27",
+            "cells": [
+                "r2c7",
+                "r2c8"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "line",
+            "id": "line-28",
+            "cells": [
+                "r2c8",
+                "r3c8"
+            ],
+            "color": "#ffffff"
+        },
+        {
+            "type": "edge",
+            "id": "edge-29",
+            "cells": [
+                "r3c7",
+                "r3c8"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "edge",
+            "id": "edge-30",
+            "cells": [
+                "r3c7",
+                "r3c8"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "edge",
+            "id": "edge-31",
+            "cells": [
+                "r4c7",
+                "r4c8"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "line",
+            "id": "line-32",
+            "cells": [
+                "r4c8",
+                "r5c8"
+            ],
+            "color": "#ffffff"
+        },
+        {
+            "type": "edge",
+            "id": "edge-33",
+            "cells": [
+                "r5c7",
+                "r5c8"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "edge",
+            "id": "edge-34",
+            "cells": [
+                "r5c7",
+                "r5c8"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "edge",
+            "id": "edge-35",
+            "cells": [
+                "r6c7",
+                "r6c8"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "line",
+            "id": "line-36",
+            "cells": [
+                "r6c8",
+                "r7c8"
+            ],
+            "color": "#ffffff"
+        },
+        {
+            "type": "edge",
+            "id": "edge-37",
+            "cells": [
+                "r7c7",
+                "r7c8"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "edge",
+            "id": "edge-38",
+            "cells": [
+                "r7c7",
+                "r7c8"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "edge",
+            "id": "edge-39",
+            "cells": [
+                "r8c7",
+                "r8c8"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "line",
+            "id": "line-40",
+            "cells": [
+                "r8c8",
+                "r9c8"
+            ],
+            "color": "#ffffff"
+        },
+        {
+            "type": "edge",
+            "id": "edge-41",
+            "cells": [
+                "r9c7",
+                "r9c8"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "edge",
+            "id": "edge-42",
+            "cells": [
+                "r9c7",
+                "r9c8"
+            ],
+            "kind": "tick",
+            "color": "#ffffff"
+        },
+        {
+            "type": "cage",
+            "id": "cage-43",
+            "cells": [
+                "r3c7",
+                "r3c8",
+                "r4c8",
+                "r5c7",
+                "r5c8"
+            ],
+            "total": 15
+        },
+        {
+            "type": "cage",
+            "id": "cage-44",
+            "cells": [
+                "r3c2",
+                "r3c3",
+                "r4c3",
+                "r5c2",
+                "r5c3",
+                "r6c2",
+                "r7c2"
+            ],
+            "total": 28
+        },
+        {
+            "type": "cage",
+            "id": "cage-45",
+            "cells": [
+                "r6c1",
+                "r7c1",
+                "r8c1",
+                "r8c2",
+                "r8c3"
+            ],
+            "total": 25
+        },
+        {
+            "type": "cage",
+            "id": "cage-46",
+            "cells": [
+                "r8c7",
+                "r8c8",
+                "r8c9"
+            ],
+            "total": 12
+        },
+        {
+            "type": "cage",
+            "id": "cage-47",
+            "cells": [
+                "r1c2",
+                "r1c3",
+                "r2c3",
+                "r2c4"
+            ],
+            "total": 27
+        },
+        {
+            "type": "cage",
+            "id": "cage-48",
+            "cells": [
+                "r1c5",
+                "r1c6",
+                "r1c7",
+                "r1c8",
+                "r1c9",
+                "r2c9"
+            ],
+            "total": 27
+        },
+        {
+            "type": "cage",
+            "id": "cage-49",
+            "cells": [
+                "r3c4",
+                "r4c4",
+                "r4c5"
+            ],
+            "total": 12
+        }
+    ],
+    "constraints": [
+        {
+            "type": "rows"
+        },
+        {
+            "type": "columns"
+        },
+        {
+            "type": "boxes"
+        },
+        {
+            "type": "kropki",
+            "white": [
+                [
+                    "r9c2",
+                    "r9c3"
+                ],
+                [
+                    "r9c7",
+                    "r9c8"
+                ],
+                [
+                    "r8c4",
+                    "r8c5"
+                ]
+            ]
+        },
+        {
+            "type": "killer",
+            "cages": [
+                {
+                    "cells": [
+                        "r3c7",
+                        "r3c8",
+                        "r4c8",
+                        "r5c7",
+                        "r5c8"
+                    ],
+                    "sum": 15
+                },
+                {
+                    "cells": [
+                        "r3c2",
+                        "r3c3",
+                        "r4c3",
+                        "r5c2",
+                        "r5c3",
+                        "r6c2",
+                        "r7c2"
+                    ],
+                    "sum": 28
+                },
+                {
+                    "cells": [
+                        "r6c1",
+                        "r7c1",
+                        "r8c1",
+                        "r8c2",
+                        "r8c3"
+                    ],
+                    "sum": 25
+                },
+                {
+                    "cells": [
+                        "r8c7",
+                        "r8c8",
+                        "r8c9"
+                    ],
+                    "sum": 12
+                },
+                {
+                    "cells": [
+                        "r1c2",
+                        "r1c3",
+                        "r2c3",
+                        "r2c4"
+                    ],
+                    "sum": 27
+                },
+                {
+                    "cells": [
+                        "r1c5",
+                        "r1c6",
+                        "r1c7",
+                        "r1c8",
+                        "r1c9",
+                        "r2c9"
+                    ],
+                    "sum": 27
+                },
+                {
+                    "cells": [
+                        "r3c4",
+                        "r4c4",
+                        "r4c5"
+                    ],
+                    "sum": 12
+                }
+            ]
+        }
+    ],
+    "fog": {
+        "triggers": [
+            {
+                "cells": [
+                    "r1c1"
+                ],
+                "reveal": [
+                    "r1c1"
+                ]
+            },
+            {
+                "cells": [
+                    "r2c1"
+                ],
+                "reveal": [
+                    "r2c1"
+                ]
+            },
+            {
+                "cells": [
+                    "r3c1"
+                ],
+                "reveal": [
+                    "r3c1"
+                ]
+            },
+            {
+                "cells": [
+                    "r4c1"
+                ],
+                "reveal": [
+                    "r4c1"
+                ]
+            },
+            {
+                "cells": [
+                    "r5c1"
+                ],
+                "reveal": [
+                    "r5c1"
+                ]
+            },
+            {
+                "cells": [
+                    "r6c1"
+                ],
+                "reveal": [
+                    "r6c1"
+                ]
+            },
+            {
+                "cells": [
+                    "r7c1"
+                ],
+                "reveal": [
+                    "r7c1"
+                ]
+            },
+            {
+                "cells": [
+                    "r8c1"
+                ],
+                "reveal": [
+                    "r8c1"
+                ]
+            },
+            {
+                "cells": [
+                    "r9c1"
+                ],
+                "reveal": [
+                    "r9c1"
+                ]
+            },
+            {
+                "cells": [
+                    "r1c2"
+                ],
+                "reveal": [
+                    "r1c2"
+                ]
+            },
+            {
+                "cells": [
+                    "r2c2"
+                ],
+                "reveal": [
+                    "r2c2"
+                ]
+            },
+            {
+                "cells": [
+                    "r3c2"
+                ],
+                "reveal": [
+                    "r3c2"
+                ]
+            },
+            {
+                "cells": [
+                    "r4c2"
+                ],
+                "reveal": [
+                    "r4c2"
+                ]
+            },
+            {
+                "cells": [
+                    "r5c2"
+                ],
+                "reveal": [
+                    "r5c2"
+                ]
+            },
+            {
+                "cells": [
+                    "r6c2"
+                ],
+                "reveal": [
+                    "r6c2"
+                ]
+            },
+            {
+                "cells": [
+                    "r7c2"
+                ],
+                "reveal": [
+                    "r7c2"
+                ]
+            },
+            {
+                "cells": [
+                    "r8c2"
+                ],
+                "reveal": [
+                    "r8c2"
+                ]
+            },
+            {
+                "cells": [
+                    "r9c2"
+                ],
+                "reveal": [
+                    "r9c2"
+                ]
+            },
+            {
+                "cells": [
+                    "r1c3"
+                ],
+                "reveal": [
+                    "r1c3"
+                ]
+            },
+            {
+                "cells": [
+                    "r2c3"
+                ],
+                "reveal": [
+                    "r2c3"
+                ]
+            },
+            {
+                "cells": [
+                    "r3c3"
+                ],
+                "reveal": [
+                    "r3c3"
+                ]
+            },
+            {
+                "cells": [
+                    "r4c3"
+                ],
+                "reveal": [
+                    "r4c3"
+                ]
+            },
+            {
+                "cells": [
+                    "r5c3"
+                ],
+                "reveal": [
+                    "r5c3"
+                ]
+            },
+            {
+                "cells": [
+                    "r6c3"
+                ],
+                "reveal": [
+                    "r6c3"
+                ]
+            },
+            {
+                "cells": [
+                    "r7c3"
+                ],
+                "reveal": [
+                    "r7c3"
+                ]
+            },
+            {
+                "cells": [
+                    "r8c3"
+                ],
+                "reveal": [
+                    "r8c3"
+                ]
+            },
+            {
+                "cells": [
+                    "r9c3"
+                ],
+                "reveal": [
+                    "r9c3"
+                ]
+            },
+            {
+                "cells": [
+                    "r1c4"
+                ],
+                "reveal": [
+                    "r1c4"
+                ]
+            },
+            {
+                "cells": [
+                    "r2c4"
+                ],
+                "reveal": [
+                    "r2c4"
+                ]
+            },
+            {
+                "cells": [
+                    "r3c4"
+                ],
+                "reveal": [
+                    "r3c4"
+                ]
+            },
+            {
+                "cells": [
+                    "r4c4"
+                ],
+                "reveal": [
+                    "r4c4"
+                ]
+            },
+            {
+                "cells": [
+                    "r5c4"
+                ],
+                "reveal": [
+                    "r5c4"
+                ]
+            },
+            {
+                "cells": [
+                    "r6c4"
+                ],
+                "reveal": [
+                    "r6c4"
+                ]
+            },
+            {
+                "cells": [
+                    "r7c4"
+                ],
+                "reveal": [
+                    "r7c4"
+                ]
+            },
+            {
+                "cells": [
+                    "r8c4"
+                ],
+                "reveal": [
+                    "r8c4"
+                ]
+            },
+            {
+                "cells": [
+                    "r9c4"
+                ],
+                "reveal": [
+                    "r9c4"
+                ]
+            },
+            {
+                "cells": [
+                    "r1c5"
+                ],
+                "reveal": [
+                    "r1c5"
+                ]
+            },
+            {
+                "cells": [
+                    "r2c5"
+                ],
+                "reveal": [
+                    "r2c5"
+                ]
+            },
+            {
+                "cells": [
+                    "r3c5"
+                ],
+                "reveal": [
+                    "r3c5"
+                ]
+            },
+            {
+                "cells": [
+                    "r4c5"
+                ],
+                "reveal": [
+                    "r4c5"
+                ]
+            },
+            {
+                "cells": [
+                    "r5c5"
+                ],
+                "reveal": [
+                    "r5c5"
+                ]
+            },
+            {
+                "cells": [
+                    "r6c5"
+                ],
+                "reveal": [
+                    "r6c5"
+                ]
+            },
+            {
+                "cells": [
+                    "r7c5"
+                ],
+                "reveal": [
+                    "r7c5"
+                ]
+            },
+            {
+                "cells": [
+                    "r8c5"
+                ],
+                "reveal": [
+                    "r8c5"
+                ]
+            },
+            {
+                "cells": [
+                    "r9c5"
+                ],
+                "reveal": [
+                    "r9c5"
+                ]
+            },
+            {
+                "cells": [
+                    "r1c6"
+                ],
+                "reveal": [
+                    "r1c6"
+                ]
+            },
+            {
+                "cells": [
+                    "r2c6"
+                ],
+                "reveal": [
+                    "r2c6"
+                ]
+            },
+            {
+                "cells": [
+                    "r3c6"
+                ],
+                "reveal": [
+                    "r3c6"
+                ]
+            },
+            {
+                "cells": [
+                    "r4c6"
+                ],
+                "reveal": [
+                    "r4c6"
+                ]
+            },
+            {
+                "cells": [
+                    "r5c6"
+                ],
+                "reveal": [
+                    "r5c6"
+                ]
+            },
+            {
+                "cells": [
+                    "r6c6"
+                ],
+                "reveal": [
+                    "r6c6"
+                ]
+            },
+            {
+                "cells": [
+                    "r7c6"
+                ],
+                "reveal": [
+                    "r7c6"
+                ]
+            },
+            {
+                "cells": [
+                    "r8c6"
+                ],
+                "reveal": [
+                    "r8c6"
+                ]
+            },
+            {
+                "cells": [
+                    "r9c6"
+                ],
+                "reveal": [
+                    "r9c6"
+                ]
+            },
+            {
+                "cells": [
+                    "r1c7"
+                ],
+                "reveal": [
+                    "r1c7"
+                ]
+            },
+            {
+                "cells": [
+                    "r2c7"
+                ],
+                "reveal": [
+                    "r2c7"
+                ]
+            },
+            {
+                "cells": [
+                    "r3c7"
+                ],
+                "reveal": [
+                    "r3c7"
+                ]
+            },
+            {
+                "cells": [
+                    "r4c7"
+                ],
+                "reveal": [
+                    "r4c7"
+                ]
+            },
+            {
+                "cells": [
+                    "r5c7"
+                ],
+                "reveal": [
+                    "r5c7"
+                ]
+            },
+            {
+                "cells": [
+                    "r6c7"
+                ],
+                "reveal": [
+                    "r6c7"
+                ]
+            },
+            {
+                "cells": [
+                    "r7c7"
+                ],
+                "reveal": [
+                    "r7c7"
+                ]
+            },
+            {
+                "cells": [
+                    "r8c7"
+                ],
+                "reveal": [
+                    "r8c7"
+                ]
+            },
+            {
+                "cells": [
+                    "r9c7"
+                ],
+                "reveal": [
+                    "r9c7"
+                ]
+            },
+            {
+                "cells": [
+                    "r1c8"
+                ],
+                "reveal": [
+                    "r1c8"
+                ]
+            },
+            {
+                "cells": [
+                    "r2c8"
+                ],
+                "reveal": [
+                    "r2c8"
+                ]
+            },
+            {
+                "cells": [
+                    "r3c8"
+                ],
+                "reveal": [
+                    "r3c8"
+                ]
+            },
+            {
+                "cells": [
+                    "r4c8"
+                ],
+                "reveal": [
+                    "r4c8"
+                ]
+            },
+            {
+                "cells": [
+                    "r5c8"
+                ],
+                "reveal": [
+                    "r5c8"
+                ]
+            },
+            {
+                "cells": [
+                    "r6c8"
+                ],
+                "reveal": [
+                    "r6c8"
+                ]
+            },
+            {
+                "cells": [
+                    "r7c8"
+                ],
+                "reveal": [
+                    "r7c8"
+                ]
+            },
+            {
+                "cells": [
+                    "r8c8"
+                ],
+                "reveal": [
+                    "r8c8"
+                ]
+            },
+            {
+                "cells": [
+                    "r9c8"
+                ],
+                "reveal": [
+                    "r9c8"
+                ]
+            },
+            {
+                "cells": [
+                    "r1c9"
+                ],
+                "reveal": [
+                    "r1c9"
+                ]
+            },
+            {
+                "cells": [
+                    "r2c9"
+                ],
+                "reveal": [
+                    "r2c9"
+                ]
+            },
+            {
+                "cells": [
+                    "r3c9"
+                ],
+                "reveal": [
+                    "r3c9"
+                ]
+            },
+            {
+                "cells": [
+                    "r4c9"
+                ],
+                "reveal": [
+                    "r4c9"
+                ]
+            },
+            {
+                "cells": [
+                    "r5c9"
+                ],
+                "reveal": [
+                    "r5c9"
+                ]
+            },
+            {
+                "cells": [
+                    "r6c9"
+                ],
+                "reveal": [
+                    "r6c9"
+                ]
+            },
+            {
+                "cells": [
+                    "r7c9"
+                ],
+                "reveal": [
+                    "r7c9"
+                ]
+            },
+            {
+                "cells": [
+                    "r8c9"
+                ],
+                "reveal": [
+                    "r8c9"
+                ]
+            },
+            {
+                "cells": [
+                    "r9c9"
+                ],
+                "reveal": [
+                    "r9c9"
+                ]
+            },
+            {
+                "cells": [
+                    "r2c1",
+                    "r2c2",
+                    "r2c7",
+                    "r2c8",
+                    "r2c9"
+                ],
+                "reveal": [
+                    "r3c2",
+                    "r3c7"
+                ]
+            },
+            {
+                "cells": [
+                    "r5c7"
+                ],
+                "reveal": [
+                    "r6c2"
+                ]
+            },
+            {
+                "cells": [
+                    "r3c7",
+                    "r3c8",
+                    "r4c8",
+                    "r5c8"
+                ],
+                "reveal": [
+                    "r9c2",
+                    "r9c3",
+                    "r9c7",
+                    "r9c8"
+                ]
+            },
+            {
+                "cells": [
+                    "r9c2",
+                    "r9c3",
+                    "r9c7",
+                    "r9c8"
+                ],
+                "reveal": [
+                    "r4c1",
+                    "r8c3"
+                ]
+            },
+            {
+                "cells": [
+                    "r8c8"
+                ],
+                "reveal": [
+                    "r8c7"
+                ]
+            },
+            {
+                "cells": [
+                    "r1c3",
+                    "r2c3",
+                    "r3c3",
+                    "r4c3",
+                    "r5c3",
+                    "r6c3",
+                    "r7c3",
+                    "r8c3",
+                    "r9c3",
+                    "r1c1",
+                    "r2c1",
+                    "r3c1",
+                    "r1c2",
+                    "r2c2",
+                    "r3c2",
+                    "r1c3",
+                    "r2c3",
+                    "r3c3"
+                ],
+                "reveal": [
+                    "r1c5"
+                ]
+            },
+            {
+                "cells": [
+                    "r1c3",
+                    "r2c3",
+                    "r3c3",
+                    "r4c3",
+                    "r5c3",
+                    "r6c3",
+                    "r7c3",
+                    "r8c3",
+                    "r9c3",
+                    "r1c1",
+                    "r2c1",
+                    "r3c1",
+                    "r1c2",
+                    "r2c2",
+                    "r3c2",
+                    "r1c3",
+                    "r2c3",
+                    "r3c3",
+                    "r1c4"
+                ],
+                "reveal": [
+                    "r7c1"
+                ]
+            },
+            {
+                "cells": [
+                    "r4c1",
+                    "r5c1",
+                    "r9c1",
+                    "r6c2",
+                    "r6c6"
+                ],
+                "reveal": [
+                    "r3c4"
+                ]
+            },
+            {
+                "cells": [
+                    "r1c7"
+                ],
+                "reveal": [
+                    "r4c3"
+                ]
+            },
+            {
+                "cells": [
+                    "r1c1",
+                    "r1c2",
+                    "r1c3",
+                    "r1c4",
+                    "r1c5",
+                    "r1c6",
+                    "r1c7",
+                    "r1c8",
+                    "r1c9",
+                    "r2c1",
+                    "r2c2",
+                    "r2c3",
+                    "r2c4",
+                    "r2c5",
+                    "r2c6",
+                    "r2c7",
+                    "r2c8",
+                    "r2c9",
+                    "r4c1",
+                    "r4c2",
+                    "r4c3",
+                    "r4c4",
+                    "r4c5",
+                    "r4c6",
+                    "r4c7",
+                    "r4c8",
+                    "r4c9",
+                    "r6c1",
+                    "r6c2",
+                    "r6c3",
+                    "r6c4",
+                    "r6c5",
+                    "r6c6",
+                    "r6c7",
+                    "r6c8",
+                    "r6c9",
+                    "r7c1",
+                    "r7c2",
+                    "r7c3",
+                    "r7c4",
+                    "r7c5",
+                    "r7c6",
+                    "r7c7",
+                    "r7c8",
+                    "r7c9",
+                    "r9c1",
+                    "r9c2",
+                    "r9c3",
+                    "r9c4",
+                    "r9c5",
+                    "r9c6",
+                    "r9c7",
+                    "r9c8",
+                    "r9c9",
+                    "r3c1",
+                    "r3c2",
+                    "r3c3",
+                    "r3c4",
+                    "r3c7",
+                    "r3c8",
+                    "r3c9",
+                    "r5c1",
+                    "r5c2",
+                    "r5c3",
+                    "r5c6",
+                    "r5c7",
+                    "r5c8",
+                    "r5c9",
+                    "r8c1",
+                    "r8c2",
+                    "r8c3",
+                    "r8c7",
+                    "r8c8",
+                    "r8c9"
+                ],
+                "reveal": [
+                    "r8c4",
+                    "r8c5"
+                ]
+            }
+        ]
+    }
+}

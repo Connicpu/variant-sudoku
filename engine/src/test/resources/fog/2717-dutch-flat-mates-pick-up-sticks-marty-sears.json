@@ -1,0 +1,868 @@
+{
+  "id": "2717-dutch-flat-mates-pick-up-sticks-marty-sears",
+  "title": "Dutch Flat Mates Pick Up Sticks",
+  "author": "Marty Sears",
+  "rules": "Normal sudoku rules apply.\n\nDUTCH FLAT MATES:\nEvery 5 in the grid must have a 1 directly above it or a 9 directly below it. It may have both, but it doesn't need both.\n\nDYNAMIC FOG:\nThe grid is covered in fog. Entering correct digits might clear fog somewhere in the grid.\n\nPICK-UP STICKS:\nA stick always has a lower total (the sum of its digits) than any stick which lies on top of it. Sticks that aren't grey have an additional rule:\n\n• A yellow ENTROPIC stick must contain one low digit (1, 2 or 3), one medium digit (4, 5 or 6), and one high digit (7, 8 or 9.)\n• A teal MODULAR stick must contain one digit from each of the sets (1,4,7), (2,5,8), and (3,6,9).\n• A pink RENBAN stick must contain a set of consecutive digits, arranged in some order.\n• Along an orange DUTCH WHISPER stick, adjacent digits on must have a difference of at least 4.\n• Along a red PARITY STICK, digits must alternate between odd and even.",
+  "rows": 9,
+  "cols": 9,
+  "digits": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "boxRows": 3,
+  "boxCols": 3,
+  "givens": {
+    "r2c3": 2
+  },
+  "solution": [
+    6,
+    7,
+    8,
+    5,
+    3,
+    2,
+    9,
+    1,
+    4,
+    4,
+    3,
+    2,
+    9,
+    1,
+    6,
+    7,
+    5,
+    8,
+    5,
+    1,
+    9,
+    4,
+    7,
+    8,
+    6,
+    2,
+    3,
+    9,
+    2,
+    4,
+    1,
+    5,
+    3,
+    8,
+    7,
+    6,
+    7,
+    8,
+    1,
+    6,
+    9,
+    4,
+    2,
+    3,
+    5,
+    3,
+    6,
+    5,
+    2,
+    8,
+    7,
+    1,
+    4,
+    9,
+    8,
+    4,
+    7,
+    3,
+    2,
+    9,
+    5,
+    6,
+    1,
+    2,
+    5,
+    3,
+    8,
+    6,
+    1,
+    4,
+    9,
+    7,
+    1,
+    9,
+    6,
+    7,
+    4,
+    5,
+    3,
+    8,
+    2
+  ],
+  "features": [
+    {
+      "type": "line",
+      "id": "sp-line-0",
+      "cells": [
+        "r6c4",
+        "r5c4",
+        "r4c4"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-1",
+      "cells": [
+        "r6c4",
+        "r5c4",
+        "r4c4"
+      ],
+      "color": "#FECE64"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-2",
+      "cells": [
+        "r4c4",
+        "r5c5"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-3",
+      "cells": [
+        "r4c4",
+        "r5c5"
+      ],
+      "color": "#FECE64"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-4",
+      "cells": [
+        "r5c5",
+        "r4c6"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-5",
+      "cells": [
+        "r5c5",
+        "r4c6"
+      ],
+      "color": "#FECE64"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-6",
+      "cells": [
+        "r6c6",
+        "r5c6",
+        "r4c6"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-7",
+      "cells": [
+        "r4c6",
+        "r5c6",
+        "r6c6"
+      ],
+      "color": "#F48888"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-8",
+      "cells": [
+        "r1c4",
+        "r2c4",
+        "r3c4"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-9",
+      "cells": [
+        "r1c4",
+        "r2c4",
+        "r3c4"
+      ],
+      "color": "#B9B9B9"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-10",
+      "cells": [
+        "r3c4",
+        "r3c5",
+        "r3c6"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-11",
+      "cells": [
+        "r3c4",
+        "r3c5",
+        "r3c6"
+      ],
+      "color": "#B9B9B9"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-12",
+      "cells": [
+        "r2c1",
+        "r2c2"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-13",
+      "cells": [
+        "r2c1",
+        "r2c2"
+      ],
+      "style": "renban",
+      "color": "#E596F5"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-14",
+      "cells": [
+        "r1c1",
+        "r2c1",
+        "r3c1"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-15",
+      "cells": [
+        "r3c1",
+        "r2c1",
+        "r1c1"
+      ],
+      "style": "renban",
+      "color": "#E596F5"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-16",
+      "cells": [
+        "r1c1",
+        "r1c2",
+        "r1c3"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-17",
+      "cells": [
+        "r1c1",
+        "r1c2",
+        "r1c3"
+      ],
+      "style": "renban",
+      "color": "#E596F5"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-18",
+      "cells": [
+        "r4c1",
+        "r4c2",
+        "r4c3"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-19",
+      "cells": [
+        "r4c1",
+        "r4c2",
+        "r4c3"
+      ],
+      "color": "#F8F17E"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-20",
+      "cells": [
+        "r4c2",
+        "r5c2",
+        "r6c2"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-21",
+      "cells": [
+        "r4c2",
+        "r5c2",
+        "r6c2"
+      ],
+      "color": "#F8F17E"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-22",
+      "cells": [
+        "r7c2",
+        "r8c2",
+        "r9c2"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-23",
+      "cells": [
+        "r7c2",
+        "r8c2",
+        "r9c2"
+      ],
+      "style": "modular",
+      "color": "#63D7D3"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-24",
+      "cells": [
+        "r7c1",
+        "r7c2",
+        "r7c3"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-25",
+      "cells": [
+        "r7c1",
+        "r7c2",
+        "r7c3"
+      ],
+      "color": "#B9B9B9"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-26",
+      "cells": [
+        "r8c4",
+        "r8c5"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-27",
+      "cells": [
+        "r8c4",
+        "r8c5"
+      ],
+      "color": "#B9B9B9"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-28",
+      "cells": [
+        "r9c4",
+        "r9c5",
+        "r9c6"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-29",
+      "cells": [
+        "r9c4",
+        "r9c5",
+        "r9c6"
+      ],
+      "color": "#F48888"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-30",
+      "cells": [
+        "r7c4",
+        "r7c5",
+        "r7c6"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-31",
+      "cells": [
+        "r7c4",
+        "r7c5",
+        "r7c6"
+      ],
+      "color": "#F48888"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-32",
+      "cells": [
+        "r7c4",
+        "r8c4",
+        "r9c4"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-33",
+      "cells": [
+        "r7c4",
+        "r8c4",
+        "r9c4"
+      ],
+      "color": "#F48888"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-34",
+      "cells": [
+        "r1c7",
+        "r1c8",
+        "r1c9"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-35",
+      "cells": [
+        "r1c7",
+        "r1c8",
+        "r1c9"
+      ],
+      "color": "#B9B9B9"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-36",
+      "cells": [
+        "r3c9",
+        "r2c9",
+        "r1c9"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-37",
+      "cells": [
+        "r3c9",
+        "r2c9",
+        "r1c9"
+      ],
+      "color": "#B9B9B9"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-38",
+      "cells": [
+        "r2c7",
+        "r2c8",
+        "r2c9"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-39",
+      "cells": [
+        "r2c7",
+        "r2c8",
+        "r2c9"
+      ],
+      "color": "#B9B9B9"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-40",
+      "cells": [
+        "r1c7",
+        "r2c7",
+        "r3c7"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-41",
+      "cells": [
+        "r3c7",
+        "r2c7",
+        "r1c7"
+      ],
+      "color": "#B9B9B9"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-42",
+      "cells": [
+        "r5c7",
+        "r5c8",
+        "r5c9"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-43",
+      "cells": [
+        "r5c7",
+        "r5c8",
+        "r5c9"
+      ],
+      "color": "#B9B9B9"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-44",
+      "cells": [
+        "r6c7",
+        "r5c7",
+        "r4c7"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-45",
+      "cells": [
+        "r6c7",
+        "r5c7",
+        "r4c7"
+      ],
+      "color": "#B9B9B9"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-46",
+      "cells": [
+        "r6c9",
+        "r5c9",
+        "r4c9"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-47",
+      "cells": [
+        "r6c9",
+        "r5c9",
+        "r4c9"
+      ],
+      "color": "#B9B9B9"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-48",
+      "cells": [
+        "r4c7",
+        "r4c8",
+        "r4c9"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-49",
+      "cells": [
+        "r4c7",
+        "r4c8",
+        "r4c9"
+      ],
+      "color": "#B9B9B9"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-50",
+      "cells": [
+        "r7c7",
+        "r8c7"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-51",
+      "cells": [
+        "r8c7",
+        "r7c7"
+      ],
+      "color": "#B9B9B9"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-52",
+      "cells": [
+        "r8c9",
+        "r9c9"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-53",
+      "cells": [
+        "r9c9",
+        "r8c9"
+      ],
+      "color": "#B9B9B9"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-54",
+      "cells": [
+        "r7c7",
+        "r7c8",
+        "r7c9"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-55",
+      "cells": [
+        "r7c9",
+        "r7c8",
+        "r7c7"
+      ],
+      "color": "#B9B9B9"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-56",
+      "cells": [
+        "r8c7",
+        "r8c8",
+        "r8c9"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-57",
+      "cells": [
+        "r8c7",
+        "r8c8",
+        "r8c9"
+      ],
+      "color": "#B9B9B9"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-58",
+      "cells": [
+        "r9c9",
+        "r9c8",
+        "r9c7"
+      ],
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "id": "sp-line-59",
+      "cells": [
+        "r9c7",
+        "r9c8",
+        "r9c9"
+      ],
+      "color": "#B9B9B9"
+    },
+    {
+      "type": "cell-shade",
+      "id": "shade-1",
+      "cells": [
+        "r1c1",
+        "r1c2",
+        "r1c3",
+        "r1c4",
+        "r1c5",
+        "r1c6",
+        "r1c7",
+        "r1c8",
+        "r1c9",
+        "r2c1",
+        "r2c2",
+        "r2c3",
+        "r2c4",
+        "r2c5",
+        "r2c6",
+        "r2c7",
+        "r2c8",
+        "r2c9",
+        "r3c1",
+        "r3c2",
+        "r3c3",
+        "r3c4",
+        "r3c5",
+        "r3c6",
+        "r3c7",
+        "r3c8",
+        "r3c9",
+        "r4c1",
+        "r4c2",
+        "r4c3",
+        "r4c4",
+        "r4c5",
+        "r4c6",
+        "r4c7",
+        "r4c8",
+        "r4c9",
+        "r5c1",
+        "r5c2",
+        "r5c3",
+        "r5c4",
+        "r5c5",
+        "r5c6",
+        "r5c7",
+        "r5c8",
+        "r5c9",
+        "r6c1",
+        "r6c2",
+        "r6c3",
+        "r6c4",
+        "r6c5",
+        "r6c6",
+        "r6c7",
+        "r6c8",
+        "r6c9",
+        "r7c1",
+        "r7c2",
+        "r7c3",
+        "r7c4",
+        "r7c5",
+        "r7c6",
+        "r7c7",
+        "r7c8",
+        "r7c9",
+        "r8c1",
+        "r8c2",
+        "r8c3",
+        "r8c4",
+        "r8c5",
+        "r8c6",
+        "r8c7",
+        "r8c8",
+        "r8c9",
+        "r9c1",
+        "r9c2",
+        "r9c3",
+        "r9c4",
+        "r9c5",
+        "r9c6",
+        "r9c7",
+        "r9c8",
+        "r9c9"
+      ],
+      "fill": "#CFEBF9"
+    }
+  ],
+  "constraints": [
+    {
+      "type": "rows"
+    },
+    {
+      "type": "columns"
+    },
+    {
+      "type": "boxes"
+    },
+    {
+      "type": "renban",
+      "lines": [
+        [
+          "r2c1",
+          "r2c2"
+        ],
+        [
+          "r3c1",
+          "r2c1",
+          "r1c1"
+        ],
+        [
+          "r1c1",
+          "r1c2",
+          "r1c3"
+        ]
+      ]
+    },
+    {
+      "type": "modular",
+      "lines": [
+        [
+          "r7c2",
+          "r8c2",
+          "r9c2"
+        ]
+      ]
+    }
+  ],
+  "notes": [
+    "Converted from SudokuPad data; rules were inferred from the drawing and the rules text.",
+    "SudokuPad fog here uses 80 custom reveal triggers, which this app does not support yet. Fog is approximated with the standard rule (a correct digit reveals its neighbours), so the reveal pattern differs from SudokuPad.",
+    "A line not through cell centres (colour #B8E0EE) is not drawn.",
+    "A line not through cell centres (colour #B8E0EE) is not drawn.",
+    "A line not through cell centres (colour #B8E0EE) is not drawn.",
+    "A line not through cell centres (colour #B8E0EE) is not drawn.",
+    "A line not through cell centres (colour #B8E0EE) is not drawn.",
+    "A line not through cell centres (colour #B8E0EE) is not drawn.",
+    "A line not through cell centres (colour #B8E0EE) is not drawn.",
+    "A line not through cell centres (colour #B8E0EE) is not drawn.",
+    "A line not through cell centres (colour #B8E0EE) is not drawn.",
+    "A line not through cell centres (colour #B8E0EE) is not drawn.",
+    "A line not through cell centres (colour #B8E0EE) is not drawn.",
+    "A line not through cell centres (colour #B8E0EE) is not drawn.",
+    "A line not through cell centres (colour #B8E0EE) is not drawn.",
+    "A line not through cell centres (colour #B8E0EE) is not drawn.",
+    "A line not through cell centres (colour #A3DCEA) is not drawn.",
+    "A line not through cell centres (colour #A3DCEA) is not drawn.",
+    "A line not through cell centres (colour #A3DCEA) is not drawn.",
+    "A line not through cell centres (colour #A3DCEA) is not drawn.",
+    "A line not through cell centres (colour #A3DCEA) is not drawn.",
+    "A line not through cell centres (colour #A3DCEA) is not drawn.",
+    "52 line(s) are drawn without an enforced rule.",
+    "Not enforced after checking the embedded solution: renban line r4c6… (solution breaks it); renban line r9c4… (solution breaks it); renban line r7c4… (solution breaks it); renban line r7c4… (solution breaks it)."
+  ],
+  "fog": {
+    "lights": [
+      "r1c1",
+      "r2c1",
+      "r3c1",
+      "r3c2",
+      "r3c3",
+      "r2c3",
+      "r1c3",
+      "r1c2",
+      "r2c2"
+    ]
+  }
+}

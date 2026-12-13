@@ -1,0 +1,301 @@
+{
+    "id": "gen-20261204-fog-thermo-1396",
+    "title": "Saffron Fog",
+    "author": "Philline (generated)",
+    "rules": "Normal sudoku rules apply. Along each thermometer, digits strictly increase from the bulb end. The grid is covered in fog. Placing a correct digit clears the fog from that cell and the cells around it.",
+    "rows": 9,
+    "cols": 9,
+    "digits": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+    ],
+    "boxRows": 3,
+    "boxCols": 3,
+    "givens": {
+        "r1c3": 4,
+        "r1c5": 6,
+        "r2c2": 2,
+        "r2c8": 1,
+        "r3c3": 1,
+        "r4c6": 8,
+        "r5c2": 7,
+        "r5c9": 2,
+        "r6c1": 5,
+        "r7c6": 7,
+        "r8c8": 3,
+        "r9c6": 5
+    },
+    "solution": [
+        9,
+        3,
+        4,
+        1,
+        6,
+        2,
+        8,
+        7,
+        5,
+        7,
+        2,
+        5,
+        3,
+        8,
+        4,
+        6,
+        1,
+        9,
+        6,
+        8,
+        1,
+        5,
+        7,
+        9,
+        2,
+        4,
+        3,
+        2,
+        1,
+        6,
+        7,
+        5,
+        8,
+        3,
+        9,
+        4,
+        3,
+        7,
+        9,
+        4,
+        1,
+        6,
+        5,
+        8,
+        2,
+        5,
+        4,
+        8,
+        2,
+        9,
+        3,
+        1,
+        6,
+        7,
+        1,
+        9,
+        3,
+        6,
+        2,
+        7,
+        4,
+        5,
+        8,
+        8,
+        5,
+        2,
+        9,
+        4,
+        1,
+        7,
+        3,
+        6,
+        4,
+        6,
+        7,
+        8,
+        3,
+        5,
+        9,
+        2,
+        1
+    ],
+    "features": [
+        {
+            "type": "line",
+            "id": "thermo-0",
+            "cells": [
+                "r5c2",
+                "r6c3",
+                "r5c3"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-1",
+            "cells": [
+                "r7c3",
+                "r6c2",
+                "r6c1",
+                "r7c2"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-2",
+            "cells": [
+                "r9c6",
+                "r8c7",
+                "r9c7"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-3",
+            "cells": [
+                "r2c7",
+                "r1c8",
+                "r1c7"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-4",
+            "cells": [
+                "r7c1",
+                "r8c2",
+                "r9c2",
+                "r9c3",
+                "r9c4",
+                "r8c4"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-5",
+            "cells": [
+                "r5c5",
+                "r6c4",
+                "r5c4"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-6",
+            "cells": [
+                "r1c2",
+                "r2c1",
+                "r1c1"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-7",
+            "cells": [
+                "r2c4",
+                "r3c4",
+                "r4c3",
+                "r4c4"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-8",
+            "cells": [
+                "r1c6",
+                "r1c5",
+                "r2c5",
+                "r3c6"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        }
+    ],
+    "constraints": [
+        {
+            "type": "rows"
+        },
+        {
+            "type": "columns"
+        },
+        {
+            "type": "boxes"
+        },
+        {
+            "type": "thermometer",
+            "lines": [
+                [
+                    "r5c2",
+                    "r6c3",
+                    "r5c3"
+                ],
+                [
+                    "r7c3",
+                    "r6c2",
+                    "r6c1",
+                    "r7c2"
+                ],
+                [
+                    "r9c6",
+                    "r8c7",
+                    "r9c7"
+                ],
+                [
+                    "r2c7",
+                    "r1c8",
+                    "r1c7"
+                ],
+                [
+                    "r7c1",
+                    "r8c2",
+                    "r9c2",
+                    "r9c3",
+                    "r9c4",
+                    "r8c4"
+                ],
+                [
+                    "r5c5",
+                    "r6c4",
+                    "r5c4"
+                ],
+                [
+                    "r1c2",
+                    "r2c1",
+                    "r1c1"
+                ],
+                [
+                    "r2c4",
+                    "r3c4",
+                    "r4c3",
+                    "r4c4"
+                ],
+                [
+                    "r1c6",
+                    "r1c5",
+                    "r2c5",
+                    "r3c6"
+                ]
+            ]
+        }
+    ],
+    "fog": {},
+    "source": "generated",
+    "generator": {
+        "tool": "variant-sudoku generator 1",
+        "recipe": "fog-thermo",
+        "seed": 5014,
+        "grade": "easy",
+        "rounds": 20
+    }
+}

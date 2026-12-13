@@ -96,6 +96,9 @@ data class GeneratorInfo(
  * Starting lights for a fog-of-war puzzle. An empty [lights] list means the whole
  * grid starts covered. [triggers] are SudokuPad fog links: when every cell in
  * [FogTrigger.cells] holds its solution digit, [FogTrigger.reveal] is uncovered.
+ * A trigger with [FogTrigger.requiresReveal] also waits until every cell in its
+ * [FogTrigger.cells] is uncovered. Triggers are re-checked until nothing new is
+ * revealed, so one reveal can set off the next.
  * A non-empty trigger list replaces the default 3×3 clear.
  */
 @Serializable
@@ -113,4 +116,6 @@ data class Fog(
 data class FogTrigger(
     val cells: List<String> = emptyList(),
     val reveal: List<String> = emptyList(),
+    /** Fire only once every cell in [cells] is correct and already uncovered. */
+    val requiresReveal: Boolean = false,
 )

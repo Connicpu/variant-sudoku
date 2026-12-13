@@ -1,0 +1,248 @@
+{
+    "id": "gen-20261206-fog-knight-f741add5",
+    "title": "Maple Foggy Knights",
+    "author": "Philline (generated)",
+    "rules": "Normal sudoku rules apply. Cells a knight's move apart cannot contain the same digit. Along each thermometer, digits strictly increase from the bulb end. The grid is covered in fog. Placing a correct digit clears the fog from that cell and the cells around it.",
+    "rows": 9,
+    "cols": 9,
+    "digits": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+    ],
+    "boxRows": 3,
+    "boxCols": 3,
+    "givens": {
+        "r4c3": 4,
+        "r4c6": 7,
+        "r5c2": 9,
+        "r5c8": 6,
+        "r6c1": 6,
+        "r6c4": 1,
+        "r7c6": 8,
+        "r8c1": 8,
+        "r8c4": 7,
+        "r8c6": 9
+    },
+    "solution": [
+        5,
+        7,
+        3,
+        4,
+        8,
+        2,
+        6,
+        1,
+        9,
+        9,
+        8,
+        2,
+        3,
+        1,
+        6,
+        5,
+        7,
+        4,
+        1,
+        4,
+        6,
+        9,
+        7,
+        5,
+        8,
+        2,
+        3,
+        3,
+        5,
+        4,
+        6,
+        9,
+        7,
+        1,
+        8,
+        2,
+        7,
+        9,
+        1,
+        8,
+        2,
+        4,
+        3,
+        6,
+        5,
+        6,
+        2,
+        8,
+        1,
+        5,
+        3,
+        4,
+        9,
+        7,
+        2,
+        3,
+        7,
+        5,
+        6,
+        8,
+        9,
+        4,
+        1,
+        8,
+        1,
+        5,
+        7,
+        4,
+        9,
+        2,
+        3,
+        6,
+        4,
+        6,
+        9,
+        2,
+        3,
+        1,
+        7,
+        5,
+        8
+    ],
+    "features": [
+        {
+            "type": "line",
+            "id": "thermo-0",
+            "cells": [
+                "r3c3",
+                "r2c2",
+                "r2c1"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-1",
+            "cells": [
+                "r9c4",
+                "r9c5",
+                "r8c5",
+                "r7c4"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-2",
+            "cells": [
+                "r7c2",
+                "r8c3",
+                "r9c2",
+                "r8c1"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-3",
+            "cells": [
+                "r3c2",
+                "r4c2",
+                "r5c1",
+                "r5c2"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-4",
+            "cells": [
+                "r2c3",
+                "r1c4",
+                "r1c5"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "thermo-5",
+            "cells": [
+                "r2c6",
+                "r3c5",
+                "r3c4"
+            ],
+            "style": "thermometer",
+            "color": "#CFCFCF"
+        }
+    ],
+    "constraints": [
+        {
+            "type": "rows"
+        },
+        {
+            "type": "columns"
+        },
+        {
+            "type": "boxes"
+        },
+        {
+            "type": "anti-knight"
+        },
+        {
+            "type": "thermometer",
+            "lines": [
+                [
+                    "r3c3",
+                    "r2c2",
+                    "r2c1"
+                ],
+                [
+                    "r9c4",
+                    "r9c5",
+                    "r8c5",
+                    "r7c4"
+                ],
+                [
+                    "r7c2",
+                    "r8c3",
+                    "r9c2",
+                    "r8c1"
+                ],
+                [
+                    "r3c2",
+                    "r4c2",
+                    "r5c1",
+                    "r5c2"
+                ],
+                [
+                    "r2c3",
+                    "r1c4",
+                    "r1c5"
+                ],
+                [
+                    "r2c6",
+                    "r3c5",
+                    "r3c4"
+                ]
+            ]
+        }
+    ],
+    "fog": {},
+    "source": "generated",
+    "generator": {
+        "tool": "variant-sudoku generator 1",
+        "recipe": "fog-knight",
+        "seed": 313385922005,
+        "grade": "easy",
+        "rounds": 27
+    }
+}

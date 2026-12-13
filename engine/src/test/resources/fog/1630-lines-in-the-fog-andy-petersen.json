@@ -1,0 +1,428 @@
+{
+    "id": "1630-lines-in-the-fog-andy-petersen",
+    "title": "Lines in the Fog",
+    "author": "Andy Petersen",
+    "rules": "Normal sudoku rules apply. The grid is covered in fog. Correctly entering digits will remove the fog in the surrounding cells. Each line has a distinct colour. Lines do not branch, cross, and only move orthoganally. All lines are renban (ie contain a set of non-repeating consecutive digits, in any order). All lines are “region sum” (ie along a line, each line segment within a different 3x3 box must sum to the same total (N). N may be different for each line.) All lines have a length of 3 or more. One line is also a thermometer and digits will increase from its bulb. (The bulb may be in the middle of the line.)",
+    "rows": 9,
+    "cols": 9,
+    "digits": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+    ],
+    "boxRows": 3,
+    "boxCols": 3,
+    "solution": [
+        4,
+        3,
+        1,
+        8,
+        7,
+        2,
+        5,
+        9,
+        6,
+        5,
+        7,
+        6,
+        9,
+        1,
+        4,
+        8,
+        3,
+        2,
+        2,
+        9,
+        8,
+        5,
+        6,
+        3,
+        1,
+        4,
+        7,
+        6,
+        5,
+        4,
+        7,
+        2,
+        9,
+        3,
+        8,
+        1,
+        9,
+        1,
+        2,
+        4,
+        3,
+        8,
+        6,
+        7,
+        5,
+        7,
+        8,
+        3,
+        1,
+        5,
+        6,
+        4,
+        2,
+        9,
+        1,
+        4,
+        5,
+        2,
+        8,
+        7,
+        9,
+        6,
+        3,
+        3,
+        2,
+        9,
+        6,
+        4,
+        5,
+        7,
+        1,
+        8,
+        8,
+        6,
+        7,
+        3,
+        9,
+        1,
+        2,
+        5,
+        4
+    ],
+    "features": [
+        {
+            "type": "line",
+            "id": "sp-line-0",
+            "cells": [
+                "r3c2",
+                "r4c2",
+                "r4c3",
+                "r4c4",
+                "r4c5",
+                "r3c5",
+                "r3c6",
+                "r3c7",
+                "r2c7"
+            ],
+            "color": "#F7D038"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-1",
+            "cells": [
+                "r6c2",
+                "r6c1",
+                "r7c1",
+                "r8c1",
+                "r8c2",
+                "r8c3",
+                "r8c4",
+                "r8c5",
+                "r8c6"
+            ],
+            "color": "#A3E048"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-2",
+            "cells": [
+                "r6c4",
+                "r5c4",
+                "r5c3",
+                "r6c3",
+                "r7c3"
+            ],
+            "style": "renban",
+            "color": "#D23BE7"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-3",
+            "cells": [
+                "r1c5",
+                "r1c4",
+                "r1c3",
+                "r1c2",
+                "r1c1",
+                "r2c1",
+                "r3c1",
+                "r4c1",
+                "r5c1"
+            ],
+            "color": "#EB7532"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-4",
+            "cells": [
+                "r7c5",
+                "r7c6",
+                "r7c7",
+                "r7c8"
+            ],
+            "style": "renban",
+            "color": "#E6261F"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-5",
+            "cells": [
+                "r1c7",
+                "r1c8",
+                "r2c8",
+                "r3c8",
+                "r4c8",
+                "r5c8",
+                "r5c7"
+            ],
+            "style": "region-sum",
+            "color": "#34BBE6"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-6",
+            "cells": [
+                "r2c2",
+                "r2c3",
+                "r3c3"
+            ],
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-7",
+            "cells": [
+                "r9c3",
+                "r9c2",
+                "r9c1"
+            ],
+            "color": "#CFCFCF"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-8",
+            "cells": [
+                "r9c9",
+                "r8c9",
+                "r7c9",
+                "r6c9",
+                "r5c9",
+                "r4c9",
+                "r3c9",
+                "r2c9",
+                "r1c9"
+            ],
+            "color": "#000000"
+        },
+        {
+            "type": "cell-mark",
+            "id": "sp-mark-9",
+            "cell": "r9c2",
+            "kind": "circle",
+            "color": "#CFCFCF"
+        }
+    ],
+    "constraints": [
+        {
+            "type": "rows"
+        },
+        {
+            "type": "columns"
+        },
+        {
+            "type": "boxes"
+        },
+        {
+            "type": "renban",
+            "lines": [
+                [
+                    "r3c2",
+                    "r4c2",
+                    "r4c3",
+                    "r4c4",
+                    "r4c5",
+                    "r3c5",
+                    "r3c6",
+                    "r3c7",
+                    "r2c7"
+                ],
+                [
+                    "r6c2",
+                    "r6c1",
+                    "r7c1",
+                    "r8c1",
+                    "r8c2",
+                    "r8c3",
+                    "r8c4",
+                    "r8c5",
+                    "r8c6"
+                ],
+                [
+                    "r6c4",
+                    "r5c4",
+                    "r5c3",
+                    "r6c3",
+                    "r7c3"
+                ],
+                [
+                    "r1c5",
+                    "r1c4",
+                    "r1c3",
+                    "r1c2",
+                    "r1c1",
+                    "r2c1",
+                    "r3c1",
+                    "r4c1",
+                    "r5c1"
+                ],
+                [
+                    "r7c5",
+                    "r7c6",
+                    "r7c7",
+                    "r7c8"
+                ],
+                [
+                    "r1c7",
+                    "r1c8",
+                    "r2c8",
+                    "r3c8",
+                    "r4c8",
+                    "r5c8",
+                    "r5c7"
+                ],
+                [
+                    "r2c2",
+                    "r2c3",
+                    "r3c3"
+                ],
+                [
+                    "r9c3",
+                    "r9c2",
+                    "r9c1"
+                ],
+                [
+                    "r9c9",
+                    "r8c9",
+                    "r7c9",
+                    "r6c9",
+                    "r5c9",
+                    "r4c9",
+                    "r3c9",
+                    "r2c9",
+                    "r1c9"
+                ]
+            ]
+        },
+        {
+            "type": "region-sum",
+            "lines": [
+                [
+                    "r3c2",
+                    "r4c2",
+                    "r4c3",
+                    "r4c4",
+                    "r4c5",
+                    "r3c5",
+                    "r3c6",
+                    "r3c7",
+                    "r2c7"
+                ],
+                [
+                    "r6c2",
+                    "r6c1",
+                    "r7c1",
+                    "r8c1",
+                    "r8c2",
+                    "r8c3",
+                    "r8c4",
+                    "r8c5",
+                    "r8c6"
+                ],
+                [
+                    "r6c4",
+                    "r5c4",
+                    "r5c3",
+                    "r6c3",
+                    "r7c3"
+                ],
+                [
+                    "r1c5",
+                    "r1c4",
+                    "r1c3",
+                    "r1c2",
+                    "r1c1",
+                    "r2c1",
+                    "r3c1",
+                    "r4c1",
+                    "r5c1"
+                ],
+                [
+                    "r7c5",
+                    "r7c6",
+                    "r7c7",
+                    "r7c8"
+                ],
+                [
+                    "r1c7",
+                    "r1c8",
+                    "r2c8",
+                    "r3c8",
+                    "r4c8",
+                    "r5c8",
+                    "r5c7"
+                ],
+                [
+                    "r2c2",
+                    "r2c3",
+                    "r3c3"
+                ],
+                [
+                    "r9c3",
+                    "r9c2",
+                    "r9c1"
+                ],
+                [
+                    "r9c9",
+                    "r8c9",
+                    "r7c9",
+                    "r6c9",
+                    "r5c9",
+                    "r4c9",
+                    "r3c9",
+                    "r2c9",
+                    "r1c9"
+                ]
+            ]
+        }
+    ],
+    "notes": [
+        "Converted from SudokuPad data; rules were inferred from the drawing and the rules text.",
+        "Every line carries: renban, region-sum."
+    ],
+    "fog": {
+        "lights": [
+            "r1c5",
+            "r2c7",
+            "r3c2",
+            "r6c4",
+            "r7c3",
+            "r7c8",
+            "r8c6",
+            "r5c7",
+            "r9c3",
+            "r1c9"
+        ]
+    }
+}

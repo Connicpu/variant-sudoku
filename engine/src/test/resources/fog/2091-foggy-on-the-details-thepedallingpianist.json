@@ -1,0 +1,416 @@
+{
+    "id": "2091-foggy-on-the-details-thepedallingpianist",
+    "title": "Foggy on the Details",
+    "author": "ThePedallingPianist",
+    "rules": "Oh! You're solving my puzzle, aren't you?  That's so exciting! Oh, right, the rules... what were they... Okay, yes, here we go:\n\n- Normal 6x6 Sudoku rules apply (obviously).\n- Red lines are \"Modular\" lines: every 3-cell sequence on a red line contains a digit from {1,4}, {2,5} and {3,6}.\n- Blue lines are \"Region Sum\" lines: box borders divide them into multiple segments with the same sum.\n- Lines only move orthogonally.\n- Lines can't share cells with other lines.\n- Red lines are \"Modular\" lines -- wait, did I do that one already? I can't remember...\n- Cages are uh.... hmm... oh yeah, \"Killer Cages!\" Digits in them can't repeat, and their sum is always always always given in the Upper Left corner (the leftmost cell of the topmost row of the cage). And they don't overlap.\n- I'm covering most of the grid, but if you place a *correct* digit, I'll clear from that cell and the cells around it.\n\nWhew! I'm sure those were all the rules. Oh, I'm so hopeful that you can solve it!\n\n-- Karl the Fog",
+    "rows": 6,
+    "cols": 6,
+    "digits": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+    ],
+    "boxRows": 2,
+    "boxCols": 3,
+    "solution": [
+        3,
+        2,
+        1,
+        6,
+        5,
+        4,
+        6,
+        4,
+        5,
+        1,
+        3,
+        2,
+        4,
+        5,
+        6,
+        3,
+        2,
+        1,
+        2,
+        1,
+        3,
+        5,
+        4,
+        6,
+        5,
+        6,
+        4,
+        2,
+        1,
+        3,
+        1,
+        3,
+        2,
+        4,
+        6,
+        5
+    ],
+    "features": [
+        {
+            "type": "cage",
+            "id": "sp-cage-0",
+            "cells": [
+                "r1c5",
+                "r1c6",
+                "r2c4",
+                "r2c5",
+                "r3c5"
+            ]
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-1",
+            "cells": [
+                "r1c1",
+                "r2c1",
+                "r3c1",
+                "r3c2",
+                "r4c1"
+            ]
+        },
+        {
+            "type": "cage",
+            "id": "sp-cage-2",
+            "cells": [
+                "r4c6",
+                "r5c2",
+                "r5c3",
+                "r5c4",
+                "r5c5",
+                "r5c6",
+                "r6c5"
+            ]
+        },
+        {
+            "type": "line",
+            "id": "sp-line-3",
+            "cells": [
+                "r5c1",
+                "r6c1",
+                "r5c2",
+                "r6c3",
+                "r6c4",
+                "r6c5",
+                "r5c5",
+                "r5c6"
+            ],
+            "color": "#E6261F"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-4",
+            "cells": [
+                "r1c1",
+                "r1c2",
+                "r1c3",
+                "r1c4"
+            ],
+            "color": "#52D3FF"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-5",
+            "cells": [
+                "r3c3",
+                "r2c3",
+                "r1c3"
+            ],
+            "color": "#52D3FF"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-6",
+            "cells": [
+                "r2c5",
+                "r3c5",
+                "r3c6"
+            ],
+            "color": "#52D3FF"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-7",
+            "cells": [
+                "r4c6",
+                "r4c5",
+                "r4c4",
+                "r3c4"
+            ],
+            "color": "#52D3FF"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-8",
+            "cells": [
+                "r5c1",
+                "r6c1",
+                "r5c2",
+                "r6c3",
+                "r6c4",
+                "r6c5",
+                "r5c5",
+                "r5c6"
+            ],
+            "color": "#E6261F"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-9",
+            "cells": [
+                "r6c6"
+            ],
+            "color": "#E6261F"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-10",
+            "cells": [
+                "r6c6"
+            ],
+            "color": "#E6261F"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-11",
+            "cells": [
+                "r6c6"
+            ],
+            "color": "#E6261F"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-12",
+            "cells": [
+                "r6c6"
+            ],
+            "color": "#52D3FF"
+        },
+        {
+            "type": "line",
+            "id": "sp-line-13",
+            "cells": [
+                "r6c6"
+            ],
+            "color": "#52D3FF"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-14",
+            "text": "15",
+            "cell": "r1c6"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-15",
+            "text": "20",
+            "cell": "r1c1"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-16",
+            "text": "28",
+            "cell": "r5c6"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-17",
+            "text": "corner? I meant lower left.",
+            "cell": "r2c4"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-18",
+            "text": "Did I say the upper left",
+            "cell": "r2c4"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-19",
+            "text": "Like I said, lines can",
+            "cell": "r5c2"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-20",
+            "text": "also move diagonally.",
+            "cell": "r5c2"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-21",
+            "text": "Ah! It was the *top* cell of a",
+            "cell": "r3c6"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-22",
+            "text": "cage's *rightmost* column!",
+            "cell": "r3c6"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-23",
+            "text": "Oops! Lines *can*",
+            "cell": "r1c3"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-24",
+            "text": "share cells, sorry!",
+            "cell": "r1c3"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-25",
+            "text": "Hold on, did I get the line",
+            "cell": "r6c4"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-26",
+            "text": "colours backwards? Oh dear...",
+            "cell": "r6c4"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-27",
+            "text": "Huh! Maybe digits can",
+            "cell": "r5c6"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-28",
+            "text": "repeat in cages after all!",
+            "cell": "r5c6"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-29",
+            "text": "I,  uh... never",
+            "cell": "r6c6"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-30",
+            "text": "using these.",
+            "cell": "r6c6"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-31",
+            "text": "got around to",
+            "cell": "r6c6"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-32",
+            "text": "Well, I guess cage clues",
+            "cell": "r1c2"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-33",
+            "text": "can go wherever, really.",
+            "cell": "r1c2"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-34",
+            "text": "3",
+            "cell": "r6c6"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-35",
+            "text": "2",
+            "cell": "r6c6"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-36",
+            "text": "4",
+            "cell": "r6c6"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-37",
+            "text": "1",
+            "cell": "r6c6"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-38",
+            "text": "5",
+            "cell": "r6c6"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-39",
+            "text": "6",
+            "cell": "r6c6"
+        },
+        {
+            "type": "label",
+            "id": "sp-label-40",
+            "text": "3",
+            "cell": "r6c6"
+        }
+    ],
+    "constraints": [
+        {
+            "type": "rows"
+        },
+        {
+            "type": "columns"
+        },
+        {
+            "type": "boxes"
+        },
+        {
+            "type": "killer",
+            "cages": [
+                {
+                    "cells": [
+                        "r1c5",
+                        "r1c6",
+                        "r2c4",
+                        "r2c5",
+                        "r3c5"
+                    ]
+                },
+                {
+                    "cells": [
+                        "r1c1",
+                        "r2c1",
+                        "r3c1",
+                        "r3c2",
+                        "r4c1"
+                    ]
+                }
+            ]
+        }
+    ],
+    "notes": [
+        "Converted from SudokuPad data; rules were inferred from the drawing and the rules text.",
+        "Edge clue \"‎😶‍🌫️‎\" between r0c3 and r0c4 is not shown.",
+        "11 line(s) are drawn without an enforced rule.",
+        "Not enforced after checking the embedded solution: 1 cage(s) that do not hold in the solution."
+    ],
+    "fog": {
+        "lights": [
+            "r3c3",
+            "r1c4",
+            "r1c5",
+            "r5c4",
+            "r4c5"
+        ]
+    }
+}

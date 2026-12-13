@@ -1,0 +1,378 @@
+{
+ "id": "1636-fog-x-yura-sitnikov",
+ "title": "Fog X",
+ "author": "Yura Sitnikov",
+ "rules": "Normal sudoku rules apply.\nNormal fog of war rules.\nDigits in a cage cannot repeat and sum to the number in the corner (if given).\nDigits don't repeat on a blue line.",
+ "rows": 6,
+ "cols": 6,
+ "digits": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "boxRows": 2,
+ "boxCols": 3,
+ "solution": [
+  4,
+  2,
+  1,
+  5,
+  3,
+  6,
+  5,
+  6,
+  3,
+  4,
+  2,
+  1,
+  3,
+  1,
+  2,
+  6,
+  4,
+  5,
+  6,
+  4,
+  5,
+  2,
+  1,
+  3,
+  2,
+  3,
+  6,
+  1,
+  5,
+  4,
+  1,
+  5,
+  4,
+  3,
+  6,
+  2
+ ],
+ "features": [
+  {
+   "type": "cage",
+   "id": "cage-0",
+   "cells": [
+    "r2c4",
+    "r2c5",
+    "r2c6"
+   ],
+   "total": 7
+  },
+  {
+   "type": "cage",
+   "id": "cage-1",
+   "cells": [
+    "r5c1",
+    "r6c1"
+   ],
+   "total": 3
+  },
+  {
+   "type": "cage",
+   "id": "cage-2",
+   "cells": [
+    "r2c1",
+    "r2c2",
+    "r3c1",
+    "r3c2"
+   ],
+   "total": 15
+  },
+  {
+   "type": "cage",
+   "id": "cage-3",
+   "cells": [
+    "r3c3",
+    "r4c2",
+    "r4c3",
+    "r5c3",
+    "r5c4",
+    "r6c4"
+   ]
+  },
+  {
+   "type": "cage",
+   "id": "cage-4",
+   "cells": [
+    "r4c4",
+    "r4c5",
+    "r5c5"
+   ],
+   "total": 8
+  },
+  {
+   "type": "cage",
+   "id": "cage-5",
+   "cells": [
+    "r1c6"
+   ],
+   "total": 3,
+   "label": ">3"
+  },
+  {
+   "type": "label",
+   "id": "label-7",
+   "text": "again :(",
+   "cell": "r6c6",
+   "color": "#000000"
+  },
+  {
+   "type": "label",
+   "id": "label-8",
+   "text": "Just to repeat the basics...",
+   "cell": "r3c5",
+   "color": "#000000"
+  },
+  {
+   "type": "label",
+   "id": "label-9",
+   "text": "Sorry, I",
+   "cell": "r5c6",
+   "color": "#000000"
+  },
+  {
+   "type": "label",
+   "id": "label-10",
+   "text": "failed you",
+   "cell": "r6c6",
+   "color": "#000000"
+  },
+  {
+   "type": "label",
+   "id": "label-11",
+   "text": "Digits don't repeat in a row or box.",
+   "cell": "r3c5",
+   "color": "#000000"
+  },
+  {
+   "type": "label",
+   "id": "label-12",
+   "text": "Sorry.",
+   "cell": "r1c6",
+   "color": "#000000"
+  },
+  {
+   "type": "label",
+   "id": "label-13",
+   "text": "No song.",
+   "cell": "r1c6",
+   "color": "#000000"
+  },
+  {
+   "type": "label",
+   "id": "label-14",
+   "text": "No confetti.",
+   "cell": "r1c6",
+   "color": "#000000"
+  },
+  {
+   "type": "label",
+   "id": "label-15",
+   "text": "💡",
+   "cell": "r1c4"
+  },
+  {
+   "type": "label",
+   "id": "label-16",
+   "text": "💡",
+   "cell": "r6c1"
+  },
+  {
+   "type": "cage",
+   "id": "cage-7",
+   "cells": [
+    "r1c1",
+    "r1c2",
+    "r1c3"
+   ],
+   "total": 7,
+   "label": "That's right. It's 7!"
+  },
+  {
+   "type": "line",
+   "id": "blue-line-0",
+   "cells": [
+    "r1c1",
+    "r2c2",
+    "r3c3",
+    "r4c3",
+    "r5c2",
+    "r6c1"
+   ],
+   "color": "#0000B4"
+  },
+  {
+   "type": "line",
+   "id": "blue-line-1",
+   "cells": [
+    "r1c6",
+    "r2c5"
+   ],
+   "color": "#0000B4"
+  },
+  {
+   "type": "line",
+   "id": "blue-line-2",
+   "cells": [
+    "r5c5",
+    "r4c4",
+    "r3c4"
+   ],
+   "color": "#0000B4"
+  },
+  {
+   "type": "line",
+   "id": "blue-line-3",
+   "cells": [
+    "r3c4",
+    "r3c5",
+    "r3c6"
+   ],
+   "color": "#0000B4"
+  }
+ ],
+ "constraints": [
+  {
+   "type": "rows"
+  },
+  {
+   "type": "columns"
+  },
+  {
+   "type": "boxes"
+  },
+  {
+   "type": "killer",
+   "cages": [
+    {
+     "cells": [
+      "r2c4",
+      "r2c5",
+      "r2c6"
+     ],
+     "sum": 7
+    },
+    {
+     "cells": [
+      "r5c1",
+      "r6c1"
+     ],
+     "sum": 3
+    },
+    {
+     "cells": [
+      "r2c1",
+      "r2c2",
+      "r3c1",
+      "r3c2"
+     ],
+     "sum": 15
+    },
+    {
+     "cells": [
+      "r3c3",
+      "r4c2",
+      "r4c3",
+      "r5c3",
+      "r5c4",
+      "r6c4"
+     ]
+    },
+    {
+     "cells": [
+      "r4c4",
+      "r4c5",
+      "r5c5"
+     ],
+     "sum": 8
+    },
+    {
+     "cells": [
+      "r1c1",
+      "r1c2",
+      "r1c3"
+     ],
+     "sum": 7
+    },
+    {
+     "cells": [
+      "r1c6"
+     ],
+     "sum": 3,
+     "op": ">"
+    }
+   ]
+  },
+  {
+   "type": "extra-region",
+   "regions": [
+    [
+     "r1c1",
+     "r2c2",
+     "r3c3",
+     "r4c3",
+     "r5c2",
+     "r6c1"
+    ],
+    [
+     "r1c6",
+     "r2c5"
+    ],
+    [
+     "r5c5",
+     "r4c4",
+     "r3c4"
+    ],
+    [
+     "r3c4",
+     "r3c5",
+     "r3c6"
+    ]
+   ]
+  }
+ ],
+ "fog": {
+  "lights": [
+   "r1c1",
+   "r1c2",
+   "r1c3",
+   "r1c5",
+   "r1c6",
+   "r2c1",
+   "r2c2",
+   "r2c3",
+   "r2c4",
+   "r2c5",
+   "r2c6",
+   "r3c1",
+   "r3c2",
+   "r3c3",
+   "r3c4",
+   "r3c5",
+   "r3c6",
+   "r4c1",
+   "r4c2",
+   "r4c3",
+   "r4c4",
+   "r4c5",
+   "r4c6",
+   "r5c1",
+   "r5c2",
+   "r5c3",
+   "r5c4",
+   "r5c5",
+   "r5c6",
+   "r6c2",
+   "r6c3",
+   "r6c4",
+   "r6c5",
+   "r6c6"
+  ]
+ }
+}

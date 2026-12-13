@@ -1,0 +1,350 @@
+{
+    "id": "1978-fakes-in-the-fog-marty-sears",
+    "title": "Fakes in the Fog",
+    "author": "Marty Sears",
+    "rules": "• Normal sudoku rules apply.\n• Enter correct digits to clear fog. No guessing is necessary.\n• In every row, column and box, there is exactly one 'pseudo cell'. The digits 1-9 each appear once in a pseudo cell.\n• The real value of a pseudo cell is calculated by adding its row number to its column number. Eg: if there is a pseudo cell in r8c5, it has the value of 13, regardless of which digit is in that cell.\n• On a lavender 'zipper' line, the values of any pair of cells that are an equal distance from the central spot  always sum to the value on that central spot.\n• On a turquoise 'same difference' line, the values of adjacent cells always have the same difference (but this difference may be different for different turquoise lines.)\n• Values joined by a V sum to 5.",
+    "rows": 9,
+    "cols": 9,
+    "digits": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+    ],
+    "boxRows": 3,
+    "boxCols": 3,
+    "solution": [
+        7,
+        6,
+        8,
+        2,
+        3,
+        9,
+        5,
+        1,
+        4,
+        1,
+        2,
+        9,
+        6,
+        4,
+        5,
+        8,
+        7,
+        3,
+        5,
+        3,
+        4,
+        1,
+        7,
+        8,
+        9,
+        6,
+        2,
+        2,
+        8,
+        7,
+        3,
+        6,
+        4,
+        1,
+        9,
+        5,
+        4,
+        9,
+        6,
+        8,
+        5,
+        1,
+        2,
+        3,
+        7,
+        3,
+        1,
+        5,
+        7,
+        9,
+        2,
+        6,
+        4,
+        8,
+        9,
+        4,
+        1,
+        5,
+        8,
+        3,
+        7,
+        2,
+        6,
+        6,
+        5,
+        2,
+        4,
+        1,
+        7,
+        3,
+        8,
+        9,
+        8,
+        7,
+        3,
+        9,
+        2,
+        6,
+        4,
+        5,
+        1
+    ],
+    "features": [
+        {
+            "type": "shape",
+            "id": "shape-0",
+            "kind": "circle",
+            "cells": [
+                "r4c7"
+            ],
+            "fill": "#c58efb"
+        },
+        {
+            "type": "shape",
+            "id": "shape-1",
+            "kind": "circle",
+            "cells": [
+                "r4c2"
+            ],
+            "fill": "#c58efb"
+        },
+        {
+            "type": "shape",
+            "id": "shape-2",
+            "kind": "circle",
+            "cells": [
+                "r6c5"
+            ],
+            "fill": "#c58efb"
+        },
+        {
+            "type": "shape",
+            "id": "shape-3",
+            "kind": "circle",
+            "cells": [
+                "r1c3"
+            ],
+            "fill": "#c58efb"
+        },
+        {
+            "type": "shape",
+            "id": "shape-4",
+            "kind": "circle",
+            "cells": [
+                "r7c4"
+            ],
+            "fill": "#c58efb"
+        },
+        {
+            "type": "edge",
+            "id": "edge-5",
+            "cells": [
+                "r5c7",
+                "r5c8"
+            ],
+            "kind": "xv-v",
+            "color": "#000000"
+        },
+        {
+            "type": "edge",
+            "id": "edge-6",
+            "cells": [
+                "r4c6",
+                "r5c6"
+            ],
+            "kind": "xv-v",
+            "color": "#000000"
+        },
+        {
+            "type": "edge",
+            "id": "edge-7",
+            "cells": [
+                "r3c3",
+                "r3c4"
+            ],
+            "kind": "xv-v",
+            "color": "#000000"
+        },
+        {
+            "type": "line",
+            "id": "line-8",
+            "cells": [
+                "r6c9",
+                "r6c8",
+                "r6c7",
+                "r5c7",
+                "r4c7",
+                "r4c8",
+                "r4c9",
+                "r5c9",
+                "r5c8"
+            ],
+            "color": "#d7b1fc"
+        },
+        {
+            "type": "line",
+            "id": "line-9",
+            "cells": [
+                "r6c4",
+                "r6c5",
+                "r6c6"
+            ],
+            "color": "#d7b1fc"
+        },
+        {
+            "type": "line",
+            "id": "line-10",
+            "cells": [
+                "r4c5",
+                "r4c4",
+                "r5c3",
+                "r4c2",
+                "r4c1",
+                "r3c1",
+                "r2c2"
+            ],
+            "color": "#d7b1fc"
+        },
+        {
+            "type": "line",
+            "id": "line-11",
+            "cells": [
+                "r2c4",
+                "r1c3",
+                "r1c4"
+            ],
+            "color": "#d7b1fc"
+        },
+        {
+            "type": "line",
+            "id": "line-12",
+            "cells": [
+                "r9c5",
+                "r8c4",
+                "r7c4",
+                "r8c5",
+                "r7c6"
+            ],
+            "color": "#d7b1fc"
+        },
+        {
+            "type": "line",
+            "id": "line-13",
+            "cells": [
+                "r5c6",
+                "r5c5",
+                "r5c4",
+                "r6c3",
+                "r5c2"
+            ],
+            "color": "#02fff1"
+        },
+        {
+            "type": "line",
+            "id": "line-14",
+            "cells": [
+                "r6c1",
+                "r5c1",
+                "r6c2"
+            ],
+            "color": "#02fff1"
+        },
+        {
+            "type": "line",
+            "id": "line-15",
+            "cells": [
+                "r3c2",
+                "r3c3",
+                "r2c3",
+                "r1c2",
+                "r1c1"
+            ],
+            "color": "#02fff1"
+        },
+        {
+            "type": "line",
+            "id": "line-16",
+            "cells": [
+                "r3c5",
+                "r3c6",
+                "r2c7"
+            ],
+            "color": "#02fff1"
+        },
+        {
+            "type": "line",
+            "id": "line-17",
+            "cells": [
+                "r8c3",
+                "r7c2",
+                "r8c1",
+                "r9c1",
+                "r8c2"
+            ],
+            "color": "#02fff1"
+        },
+        {
+            "type": "line",
+            "id": "line-18",
+            "cells": [
+                "r9c6",
+                "r8c7",
+                "r7c8"
+            ],
+            "color": "#02fff1"
+        }
+    ],
+    "constraints": [
+        {
+            "type": "rows"
+        },
+        {
+            "type": "columns"
+        },
+        {
+            "type": "boxes"
+        },
+        {
+            "type": "xv",
+            "v": [
+                [
+                    "r5c7",
+                    "r5c8"
+                ],
+                [
+                    "r4c6",
+                    "r5c6"
+                ],
+                [
+                    "r3c3",
+                    "r3c4"
+                ]
+            ]
+        }
+    ],
+    "fog": {
+        "lights": [
+            "r4c7",
+            "r4c8",
+            "r4c9",
+            "r5c7",
+            "r5c8",
+            "r5c9",
+            "r6c7",
+            "r6c8",
+            "r6c9"
+        ]
+    }
+}

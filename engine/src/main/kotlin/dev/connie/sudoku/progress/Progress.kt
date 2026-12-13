@@ -118,7 +118,9 @@ fun Puzzle.contentHash(): String {
         append(solution?.joinToString(",") ?: "").append('\n')
         append(fog?.lights?.sorted()?.joinToString(",") ?: "").append('\n')
         fog?.triggers.orEmpty().forEach { trigger ->
-            append(trigger.cells.joinToString(",")).append('>').append(trigger.reveal.joinToString(",")).append('\n')
+            append(trigger.cells.joinToString(",")).append('>').append(trigger.reveal.joinToString(","))
+            if (trigger.requiresReveal) append(">revealed")
+            append('\n')
         }
         val outsideFog = fog?.outsideCovered.orEmpty()
         if (outsideFog.isNotEmpty()) append(outsideFog.sorted().joinToString(",")).append('\n')

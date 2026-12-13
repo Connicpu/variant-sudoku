@@ -90,10 +90,12 @@ rounds fill the grid. Plain recipes allow at most 8 rounds; fog recipes allow 30
 the reveals. Difficulty on the catalog's 1–5 scale is 1 for 6 rounds or fewer and 2 otherwise,
 which matches how the catalog rates CTC "easy" puzzles.
 
-For fog of war the grader plays the way the app does: no cells start lit, a correct digit (a
-given counts) clears its cell and the eight around it, and the solver may use only the
-whole-grid rules, the digits already on the board, and drawn clues that are fully uncovered.
-It places digits only in uncovered cells. The puzzle passes when that loop clears the grid.
+For fog of war the grader models the puzzles this generator writes, not every fog puzzle the app can
+play: no cells start lit and there are no custom triggers, so a correct digit (a given counts)
+clears its cell and the eight around it. The app also supports lit cells (`fog.lights`) and custom
+triggers, which the grader does not read. The solver may use only the whole-grid rules, the digits
+already on the board, and drawn clues that are fully uncovered. It places digits only in
+uncovered cells. The puzzle passes when that loop clears the grid.
 
 ## Feeding the catalog
 

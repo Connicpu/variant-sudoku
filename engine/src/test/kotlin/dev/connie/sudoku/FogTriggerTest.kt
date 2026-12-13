@@ -139,4 +139,34 @@ class FogTriggerTest {
         val state = PlayState.start(puzzle).enterDigit(loaded, loaded.grid.indexOf("r4c4"), 1)
         assertTrue(shown(puzzle, state, "r1c1"))
     }
+
+    @Test
+    fun coveredGivenIsNotShownAndDelayedGivenDoesNotOpenTheFog() {
+        val puzzle = base.copy(
+            givens = mapOf("r4c4" to 1),
+            fog = Fog(
+                lights = listOf("r1c1"),
+                triggers = listOf(
+                    FogTrigger(listOf("r1c2"), listOf("r1c2")),
+                    FogTrigger(listOf("r4c4"), listOf("r4c3", "r3c4"), requiresReveal = true),
+                ),
+            ),
+        )
+        val state = PlayState.start(puzzle)
+        assertFalse(shown(puzzle, state, "r4c4"))
+        assertFalse(shown(puzzle, state, "r4c3"))
+        assertFalse(shown(puzzle, state, "r3c4"))
+    }
+
+    @Test
+    fun plainTriggerOnAGivenStillFiresAtTheStart() {
+        val puzzle = base.copy(
+            givens = mapOf("r4c4" to 1),
+            fog = Fog(
+                lights = listOf("r1c1"),
+                triggers = listOf(FogTrigger(listOf("r4c4"), listOf("r4c3"))),
+            ),
+        )
+        assertTrue(shown(puzzle, PlayState.start(puzzle), "r4c3"))
+    }
 }

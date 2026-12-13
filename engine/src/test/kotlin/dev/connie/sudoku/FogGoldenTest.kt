@@ -5,6 +5,7 @@ import dev.connie.sudoku.grid.Grid
 import dev.connie.sudoku.io.PuzzleJson
 import dev.connie.sudoku.model.EMPTY
 import dev.connie.sudoku.model.Puzzle
+import dev.connie.sudoku.progress.contentHash
 import dev.connie.sudoku.state.PlayState
 import dev.connie.sudoku.state.visibleFog
 import org.junit.jupiter.api.Test
@@ -85,6 +86,24 @@ class FogGoldenTest {
                     puzzle.id,
                 )
             }
+        }
+    }
+
+    /**
+     * Content hashes computed by the code before the requiresReveal flag existed. A saved
+     * session is matched to its puzzle by this hash, so it must not change for any
+     * puzzle that does not use the flag: lights only, triggers, and no lights.
+     */
+    @Test
+    fun contentHashesOfExistingFogPuzzlesAreUnchanged() {
+        val pinned = mapOf(
+            "2746-given-but-hidden-marty-sears" to "4e63a3a272012c40522fa57aecbc0436cfda87f87dfbbcba43d921b48e1d2701",
+            "2553-heavy-fog-james-kopp" to "bbe54674e624d659823797cb88bbb4fb7fd66db38a8adf52577cc668b19855c8",
+            "3300-forty-four-james-sinclair" to "1e42b9402d772afeca5ab468703b981036a7abe5adca43a1c2af0e1b02963411",
+        )
+        val byId = fogPuzzles().associateBy { it.id }
+        for ((id, hash) in pinned) {
+            assertEquals(hash, byId.getValue(id).contentHash(), id)
         }
     }
 }

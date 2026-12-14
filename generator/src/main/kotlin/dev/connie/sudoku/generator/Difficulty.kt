@@ -61,6 +61,12 @@ data class DifficultyProfile(
         Technique.ONE_STEP_CONTRADICTION to 2.0,
         Technique.TWO_STEP_CONTRADICTION to 5.0,
     ),
+    /**
+     * Fog discount: in a fog puzzle each technique use costs its [techniqueCost] times
+     * clamp(lit cells / all cells, this floor, 1), using the cells lit when its beat starts,
+     * because early logic searches a small lit area. 1 turns the discount off.
+     */
+    val fogCostFloor: Double = 1.0,
     /** Most total technique cost a puzzle may use. */
     val budget: Double = 18.5,
 ) {
@@ -87,8 +93,9 @@ object Difficulty {
 
     /**
      * Easy for designed puzzles: [Easy] plus an earned break-in (a step of cost 1 or more, or a
-     * two-source elimination, by the first placement). Harder designed profiles copy this one.
-     * Calibration of hand-made puzzles keeps [Easy].
+     * two-source elimination, by the first placement), a budget of 22 (about the upper quartile
+     * of hand-made easy puzzles that need no contradiction) and the fog discount with floor 0.25.
+     * Harder designed profiles copy this one. Calibration of hand-made puzzles keeps [Easy].
      */
-    val DesignedEasy = Easy.copy(breakInTechniqueCost = 1.0)
+    val DesignedEasy = Easy.copy(breakInTechniqueCost = 1.0, budget = 22.0, fogCostFloor = 0.25)
 }

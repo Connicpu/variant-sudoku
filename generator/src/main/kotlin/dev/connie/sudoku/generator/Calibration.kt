@@ -16,6 +16,9 @@ object Calibration {
     /** Time budget per puzzle; a puzzle that needs longer is reported as not scored. */
     const val BUDGET_MS = 20_000L
     /** Per-puzzle time limit; --puzzle-seconds overrides [BUDGET_MS]. */
+    /** Score only puzzles tagged fog-of-war (dev: --fog-only). */
+    var fogOnly = false
+
     var budgetMs = BUDGET_MS
 
 
@@ -26,7 +29,7 @@ object Calibration {
         val puzzlesDir = File(indexPath.parentFile, "puzzles")
         File(outDir, "design").mkdirs()
         val pool = java.util.concurrent.Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors())
-        val futures = index.puzzles.filter { it.source != "generated" }.map { entry -> pool.submit<Row> {
+        val futures = index.puzzles.filter { it.source != "generated" && (!fogOnly || "fog-of-war" in it.tags) }.map { entry -> pool.submit<Row> {
             val began = System.currentTimeMillis()
             val deadline = System.nanoTime() + budgetMs * 1_000_000
             val row = try {
@@ -140,6 +143,23 @@ object Calibration {
             appendLine("| Failure reason | Count | Examples |")
             appendLine("|---|---|---|")
             for ((reason, list) in reasons(scored)) appendLine("| $reason | ${list.size} | ${list.take(4).joinToString("; ") { it.title }} |")
+            appendLine()
+        }
+        val fog = rows.filter { it.fog && it.report != null && it.report.log.solved }
+        if (fog.isNotEmpty()) {
+            val discounted = profile.copy(fogCostFloor = Difficulty.DesignedEasy.fogCostFloor)
+            fun line(p: DifficultyProfile, label: String): String {
+                val used = fog.map { Scorer.budgetUsed(it.report!!.log, p) }.sorted()
+                return "| " + label + " | " + rate(used.count { it <= p.budget }, used.size) + " | " + "%.1f".format(used[used.size / 2]) + " | " + "%.1f".format(used[(used.size * 3) / 4]) + " |"
+            }
+            appendLine("## Fog cost discount")
+            appendLine()
+            appendLine("Technique cost of the solved hand-made fog puzzles, as scored and with the designed fog discount (floor " + discounted.fogCostFloor + "), against a budget of " + profile.budget + ".")
+            appendLine()
+            appendLine("| Costs | Budget pass | Median | Upper quartile |")
+            appendLine("|---|---|---|---|")
+            appendLine(line(profile, "profile (floor " + profile.fogCostFloor + ")"))
+            appendLine(line(discounted, "fog discount (floor " + discounted.fogCostFloor + ")"))
             appendLine()
         }
         appendLine("## Stall probes")

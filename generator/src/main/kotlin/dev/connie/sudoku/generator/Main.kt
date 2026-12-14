@@ -35,7 +35,7 @@ object GeneratorCli {
           --avoid FILE       an index.json whose titles and ids must not be reused (repeatable)
           --attempts N       seeds to try per puzzle before giving up (default 40)
           --list             print the recipes and exit
-          --calibrate INDEX --report DIR [--puzzle-seconds N]
+          --calibrate INDEX --report DIR [--puzzle-seconds N] [--fog-only]
           --designed N --out DIR [--recipe A,B] [--seed S] [--date D] [--avoid INDEX] [--attempts A]
                              build N designed catalog puzzles (designed-thermo, designed-knight-long-thermo)
           --design RECIPE[,RECIPE] --out DIR [--count N] [--seed S] [--attempts A]   (dev only)
@@ -312,6 +312,7 @@ object GeneratorCli {
     private fun calibrate(args: Array<String>): Int {
         val index = args.getOrNull(args.indexOf("--calibrate") + 1)
         val report = args.indexOf("--report").takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
+        if ("--fog-only" in args) Calibration.fogOnly = true
         args.indexOf("--puzzle-seconds").takeIf { it >= 0 }?.let { args.getOrNull(it + 1)?.toLongOrNull() }?.let { Calibration.budgetMs = it * 1000 }
         if (index == null || report == null) {
             System.err.println("Usage: --calibrate /path/to/index.json --report /path/to/report-dir")

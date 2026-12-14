@@ -178,7 +178,7 @@ It skips ids already in the site and rows that are not marked generated.
 
 The daily routine adds designed puzzles only. `--designed N` builds N puzzles with the
 designed builder, rotating through the designed recipes in `DesignedRecipes.kt`
-(`designed-thermo`, `designed-knight-long-thermo`, `designed-knight-arrow`), into a staging catalog folder plus
+(`designed-thermo`, `designed-knight-long-thermo`, `designed-knight-arrow`, `designed-fog-thermo`), into a staging catalog folder plus
 `reports/<id>.design.json` and `summary.md`. Ids are `dsn-DATE-RECIPE-SEED` and titles start
 with "Designed". It exits 4 when it builds fewer than N.
 

@@ -16,6 +16,7 @@ object DesignedRecipes {
         DesignedRecipe("designed-thermo", Recipes.byName("thermo")),
         DesignedRecipe("designed-knight-long-thermo", Recipes.byName("knight-long-thermo")),
         DesignedRecipe("designed-knight-arrow", Recipes.byName("knight-arrow")),
+        DesignedRecipe("designed-fog-thermo", Recipes.byName("fog-thermo")),
     )
 
     fun byName(name: String): DesignedRecipe =

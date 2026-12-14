@@ -38,7 +38,7 @@ object GeneratorCli {
           --calibrate INDEX --report DIR [--puzzle-seconds N] [--fog-only]
           --designed N --out DIR [--recipe A,B] [--seed S] [--date D] [--avoid INDEX] [--attempts A]
                              build N designed catalog puzzles (designed-thermo, designed-knight-long-thermo,
-                             designed-knight-arrow)
+                             designed-knight-arrow, designed-fog-thermo)
           --design RECIPE[,RECIPE] --out DIR [--count N] [--seed S] [--attempts A] [--no-fog-reach]   (dev only)
                              score the hand-made puzzles of INDEX (read-only) into DIR
     """.trimIndent()

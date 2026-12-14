@@ -299,12 +299,13 @@ object GeneratorCli {
         return "Designed " + recipe.nouns.first() + " " + java.lang.Long.toHexString(seed).takeLast(4).uppercase()
     }
 
-    /** The catalog row of a designed puzzle: the generated conventions, rated easy. */
+    /** The catalog row of a designed puzzle: the generated conventions, rated easy, tagged "designed". */
     fun designedEntry(puzzle: Puzzle, updatedAt: String = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString()): CatalogEntry {
         val tags = buildList {
             addAll(variantTags(puzzle))
             if ("anti-knight" in this) add("knight-move")
             add("easy")
+            add("designed")
         }.map { catalogTag(it) }.distinct()
         return CatalogEntry(id = puzzle.id, title = puzzle.title, author = puzzle.author, tags = tags, difficulty = 2, rating = "Generated: easy", updatedAt = updatedAt, source = "generated")
     }

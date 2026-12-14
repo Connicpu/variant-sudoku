@@ -180,7 +180,8 @@ The daily routine adds designed puzzles only. `--designed N` builds N puzzles wi
 designed builder, rotating through the designed recipes in `DesignedRecipes.kt`
 (`designed-thermo`, `designed-knight-long-thermo`, `designed-knight-arrow`, `designed-fog-thermo`), into a staging catalog folder plus
 `reports/<id>.design.json` and `summary.md`. Ids are `dsn-DATE-RECIPE-SEED` and titles start
-with "Designed". It exits 4 when it builds fewer than N.
+with "Designed". Each catalog row is tagged "designed", beside its rule and easy tags, and
+keeps source "generated". It exits 4 when it builds fewer than N.
 
 The build takes minutes per puzzle, so the catalog script runs it on the job runner:
 

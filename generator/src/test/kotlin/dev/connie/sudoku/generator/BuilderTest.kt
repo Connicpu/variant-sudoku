@@ -74,6 +74,6 @@ class BuilderTest {
         assertEquals("generated", row.source)
         assertEquals(2, row.difficulty)
         assertEquals("Generated: easy", row.rating)
-        assertTrue("knight-move" in row.tags && "easy" in row.tags, row.tags.toString())
+        assertTrue("knight-move" in row.tags && "easy" in row.tags && "designed" in row.tags, row.tags.toString())
     }
 }

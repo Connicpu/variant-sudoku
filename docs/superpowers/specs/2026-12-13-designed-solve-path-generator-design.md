@@ -852,6 +852,8 @@ Designed puzzles go through the same gate as every generated puzzle:
 
 - They keep `source: "generated"` and the same author and rating. A generated puzzle is
   never labelled hand-made.
+- Their catalog rows carry the tag `designed`, beside the rule tags and `easy`. `--designed`
+  writes it, and `add-designed.sh` adds it to a kept row that lacks it.
 - Each must pass `check-unique.sh` before promotion. The traced solver finishing is not a
   substitute.
 - `promote.py` and `publish.sh` are reused as they are, and `publish.sh` never runs with

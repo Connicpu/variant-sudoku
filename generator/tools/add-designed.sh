@@ -10,6 +10,7 @@
 # the box:
 #   - checks each staged puzzle is source "generated", has a dsn- id and a "Designed" title,
 #     passed its design report, and clashes with no id or title in the site
+#   - gives each kept row the tag "designed", beside its rule and easy tags, if it lacks it
 #   - audits the givens: every given equals the solution digit in its cell, and the givens are
 #     exactly the ones in the puzzle's design report
 #   - runs check-unique.sh on the staged files
@@ -104,6 +105,7 @@ ids = {r["id"] for r in site_index["puzzles"]}
 titles = {r["title"].lower() for r in site_index["puzzles"]}
 staged = json.loads((built / "index.json").read_text())
 kept = []
+tagged = False
 for row in staged["puzzles"]:
     pid = row["id"]
     body = json.loads((built / "puzzles" / f"{pid}.json").read_text())
@@ -129,11 +131,16 @@ for row in staged["puzzles"]:
     if reasons:
         print(f"skip {pid} {row['title']}: {'; '.join(reasons)}")
         continue
+    if "designed" not in (row.get("tags") or []):
+        row["tags"] = list(row.get("tags") or []) + ["designed"]
+        tagged = True
     if len(kept) < need:
         kept.append(pid)
         ids.add(pid); titles.add(row["title"].lower())
         print(f"keep {pid} {row['title']} givens={len(givens)} audit=ok")
 keep_path.write_text("".join(k + "\n" for k in kept))
+if tagged:
+    (built / "index.json").write_text(json.dumps(staged, indent=4, ensure_ascii=False) + "\n")
 if len(kept) < need:
     print(f"only {len(kept)} of {need} designed puzzles were built and passed the checks", file=sys.stderr)
     sys.exit(4)

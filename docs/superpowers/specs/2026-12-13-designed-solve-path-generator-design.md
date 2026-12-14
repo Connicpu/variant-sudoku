@@ -120,7 +120,7 @@ flowchart LR
 | Traced solver | `TracedSolver.kt` | New. `Grader` delegates to it. |
 | Clue proposer | `Builder.kt`, `ClueShapes.kt` | New. `Layout.kt` keeps its own shape code. |
 | Witness grid | `Builder.kt` (`GridSearch`) | New. Follows `Generator.randomSolution`. |
-| Builder | `Builder.kt` | New. Thermometers so far (see Builder). |
+| Builder | `Builder.kt` | New. Thermometers and arrows (see Builder). |
 | Scorer | `Scorer.kt` | New. |
 | Recipe settings | `Recipes.kt`, `Difficulty.kt` | `Difficulty.kt` holds the profile; `Recipes.kt` is unchanged. |
 | Fog model | `Design.kt`, engine `Puzzle.kt`, `PlayState.kt`, `Progress.kt` | Changed. |
@@ -286,8 +286,9 @@ that cell, and through it the visible part. Deeper covered cells, and clues with
 cell, stay unread, and a digit is only placed in a lit cell. The technique cost discount still
 counts lit cells only.
 
-Calibration's report adds a fog cost table when any hand-made fog puzzle solves, and
-`--fog-only` scores just the fog-of-war puzzles.
+Calibration's report includes a fog cost table when any hand-made fog puzzle solves. It compares
+their technique cost, as scored and with the designed fog discount, against the calibration
+`Easy` budget (18.5), not the designed budget of 22. `--fog-only` scores just the fog-of-war puzzles.
 
 Clue logic is the engine's per clue, including cage and arrow sum combinations (a cage keeps
 only digits that appear in some combination reaching its total; an arrow keeps only bulb values
@@ -529,7 +530,8 @@ Given the witness, the proposer lists candidate clues of the kinds the recipe al
 5. **Repeat** from step 3 until the traced solver solves the grid (at most 40 steps).
 6. **Tighten.** While the solve is longer than the round band, add a move that shortens it, up
    to 12 times. Moves aim at the late cells, the ones placed in the second half of the placing
-   beats: thermometers through them (up to 60), else up to 6 wished thermometers through them,
+   beats: clues through them (thermometers or arrows, up to 60 of each kind), else up to 6 wished
+   clues through them,
    else up to 30 of them as givens. Among the moves that shorten the solve, the builder takes
    the one whose trial log fails the fewest of checks 3 to 9, then the one with the fewest
    rounds; ties prefer clues. Moves only shorten: once the solve fits the band, anything added

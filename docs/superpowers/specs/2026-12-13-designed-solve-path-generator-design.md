@@ -466,8 +466,8 @@ The **grid search** looks for a new witness for a wish:
 Given the witness, the proposer lists candidate clues of the kinds the recipe allows.
 
 - The builder proposes thermometers. `ClueShapes.kt` holds the walks: `thermoWalks` enumerates
-  self-avoiding king walks within the recipe's length and turn limits (`thermoCells`,
-  `thermoMaxTurns`), with no reversal, kept step by step when they rise in the witness;
+  self-avoiding king walks within the recipe's length and turn limits (`thermoCells`, capped
+  at 8 cells because a 9-cell thermometer fixes all its digits on its own, and `thermoMaxTurns`), with no reversal, kept step by step when they rise in the witness;
   `randomWalk` draws shapes without values for wishes. `Space` keeps lines from sharing cells or
   crossing in one 2×2 block, the same rule as `Layout`'s `LineSpace`. `Layout.kt` keeps its own
   copies, so the random build's output does not change. Arrows, cages, dots and X/V are not yet
@@ -703,7 +703,7 @@ the final gate and also prunes.
 | --- | --- | --- | --- |
 | 1 | Solves without guessing | The traced solver fills the grid with the stored solution. The catalog's `check-unique.sh` still runs afterward. | |
 | 2 | Every clue and given is used | See Pruning. | |
-| 3 | Clear break-in | The first beat that places a digit is within the first 2 beats and either places 1 to 6 digits in at most 2 boxes or along one clue, or has at most 2 clues placing digits on their own (a placement that rests on exactly one clue or rule; placements that need several sources together are follow-ons and are not counted), however many digits or boxes. Long thermometers pass this way. In fog they also sit in the starting window. Beats that only refute a candidate do not count toward the 2 beats (see Steady flow). | 2 beats, 1–6 digits, 2 boxes, or 2 clues alone |
+| 3 | Clear break-in | The first beat that places a digit is within the first 2 beats and either places 1 to 6 digits in at most 2 boxes or along one clue, or has at most 2 clues placing digits on their own (a placement that rests on exactly one clue or rule; placements that need several sources together are follow-ons and are not counted), however many digits or boxes. Long thermometers pass this way. In fog they also sit in the starting window. Beats that only refute a candidate do not count toward the 2 beats (see Steady flow). With the designed profile the break-in must also be earned: by the first placement (a step before its round, or a technique that touched a cell placed in it) the solve uses a technique costing 1 or more (hidden pair, pointing, claiming, clue-pointing, innies, a contradiction) or an elimination that needs two sources together. A clue's own logic, sees and singles do not count. | 2 beats, 1–6 digits, 2 boxes, or 2 clues alone; designed: earned (cost 1) |
 | 4 | Steady flow | No two consecutive beats place nothing. A beat that places nothing but applies a contradiction refutation is progress, not idle, and counts as 0 placements for the flood limit and the round band; more than 2 such beats in a row are a stall.  No beat places more than 24 digits (30% of the grid) unless it starts when 49 or more cells (60%) are already filled, which is the final cleanup. | 24 digits, 60% |
 | 5 | No box hogs | No run of more than 3 consecutive beats that place only in one box. No box takes more than one third of the placements in the first half of the solve. | 3 beats, 33% |
 | 6 | Aha steps | At least the profile's minimum of aha steps. Easy requires none; harder profiles can. The report records an aha bonus (1 per step, up to 3) for ranking candidates; no check reads it. | Easy: 0 |
@@ -753,7 +753,9 @@ play, the log shows why.
 (default `Difficulty.Easy`) and optional `symmetryPin` and `windowPin` as constructor arguments,
 and only tests pin. The routine keeps building every recipe at random.
 
-`Difficulty` is an enum with one entry, `Easy`. Each entry maps to a **profile** in
+`Difficulty` holds two profiles: `Easy`, which calibration uses for hand-made puzzles, and
+`DesignedEasy`, the builder's default, which is `Easy` with an earned break-in
+(`breakInTechniqueCost` 1; 0 turns the rule off). Harder designed profiles copy `DesignedEasy`. Each entry maps to a **profile** in
 `Difficulty.kt` that holds every tunable the builder and scorer use: the round band, the
 progress range (2..8), the break-in limits (2 beats, 1–6 digits, 2 boxes, or 2 clues alone), the refutation-run cap (2), the flood cap and
 cleanup threshold (30%, 60%), the aha minimum and bonus (Easy: 0, 1 per step up to 3), the

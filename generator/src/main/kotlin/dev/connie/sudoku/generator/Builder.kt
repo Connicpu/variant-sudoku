@@ -26,7 +26,7 @@ internal data class Designed(val puzzle: Puzzle, val report: ScoreReport, val sy
 internal class Builder(
     private val recipe: Recipe,
     private val seed: Long,
-    private val profile: DifficultyProfile = Difficulty.Easy,
+    private val profile: DifficultyProfile = Difficulty.DesignedEasy,
     private val symmetryPin: Symmetry? = null,
     private val windowPin: StartWindow? = null,
 ) {
@@ -253,7 +253,7 @@ internal class Builder(
     private fun candidates(current: Trial, tie: Random, target: Set<Int>? = null): List<Clue.Thermo> {
         val open = target ?: (0 until Board.CELLS).filter { it !in givens && it !in current.placed }.toSet()
         val area = if (fog) current.visible else null
-        val found = ClueShapes.thermoWalks(recipe.thermoCells, recipe.thermoMaxTurns, used(), area) { path ->
+        val found = ClueShapes.thermoWalks(thermoCells, recipe.thermoMaxTurns, used(), area) { path ->
             witness[path.last()] > witness[path[path.size - 2]]
         }.filter { p -> p.any { it in open } }
         return found.shuffled(tie).sortedByDescending { p -> shapeSmoothness(Clue.Thermo(p)) + 10 * p.count { it in open } }
@@ -268,10 +268,13 @@ internal class Builder(
         var tries = 0
         while (out.size < WISHES_PER_STEP && tries++ < 400) {
             val start = (area?.filter { it in open } ?: open).randomOrNull(tie) ?: break
-            ClueShapes.randomWalk(start, recipe.thermoCells.random(tie), recipe.thermoMaxTurns, used(), area, tie)?.let { out += it }
+            ClueShapes.randomWalk(start, thermoCells.random(tie), recipe.thermoMaxTurns, used(), area, tie)?.let { out += it }
         }
         return out.map { Clue.Thermo(if (tie.nextBoolean()) it else it.reversed()) }
     }
+
+    /** The recipe's thermometer lengths, capped at [MAX_THERMO]: a 9-cell thermometer fixes every digit on its own. */
+    private val thermoCells = recipe.thermoCells.first..minOf(recipe.thermoCells.last, MAX_THERMO)
 
     private fun used(): ClueShapes.Space = ClueShapes.Space(clues.map { it.path })
 
@@ -316,6 +319,7 @@ internal class Builder(
         const val TOOL = "variant-sudoku designer 1"
         const val MAX_STEPS = 40
         const val MAX_TIGHTEN = 12
+        const val MAX_THERMO = 8
         const val CANDIDATE_CAP = 60
         const val WISHES_PER_STEP = 6
         const val GIVEN_CAP = 30

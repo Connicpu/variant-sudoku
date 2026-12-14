@@ -129,4 +129,26 @@ class ScorerTest {
         assertTrue(pruned.puzzle.givens.size < padded.givens.size)
         assertTrue(TracedSolver.solve(pruned.puzzle.load()).solved)
     }
+
+    @Test
+    fun designedBreakInMustBeEarned() {
+        val designed = Difficulty.DesignedEasy
+        assertEquals(0.0, Difficulty.Easy.breakInTechniqueCost)
+        assertEquals(Difficulty.Easy.copy(breakInTechniqueCost = 1.0), designed)
+        fun check3(l: SolveLog, p: DifficultyProfile = designed) = Scorer.evaluate(l, grid, emptyList(), emptyList(), p).single { it.number == 3 }
+        fun at(round: Int, s: Step) = s.copy(round = round)
+        val clueOnly = beats(listOf(clueStep(0, "t0")), listOf(clueStep(1, "t0"))).copy(aha = emptyList())
+        assertEquals("break-in: trivial", check3(clueOnly).reason)
+        assertTrue(check3(clueOnly, Difficulty.Easy).passed, "hand-made calibration keeps the clue-based break-in")
+        val ownLogic = Step(1, StepKind.Elimination, 9, listOf(2), setOf(Source.Clue("t0")), "thermometer")
+        val viaClue = beats(listOf(ownLogic), listOf(at(2, clueStep(0, "t0")))).copy(aha = emptyList())
+        assertEquals("break-in: trivial", check3(viaClue).reason, "a clue's own logic does not earn it")
+        val pointing = Step(1, StepKind.Elimination, 9, listOf(2), setOf(Source.House), Technique.POINTING)
+        val earned = beats(listOf(pointing), listOf(at(2, clueStep(0, "t0")))).copy(aha = emptyList())
+        assertEquals("via pointing", check3(earned).detail)
+        val viaPlacement = beats(listOf(clueStep(0, "t0").copy(via = setOf(Technique.HIDDEN_PAIR)))).copy(aha = emptyList())
+        assertEquals("via hidden-pair", check3(viaPlacement).detail)
+        val aha = viaClue.copy(aha = listOf(AhaStep(1, 1, 9, setOf(Source.Clue("t0"), Source.Clue("t1")), StepKind.Elimination)))
+        assertEquals("via two-source elimination", check3(aha).detail)
+    }
 }

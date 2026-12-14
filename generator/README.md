@@ -129,12 +129,14 @@ total must fit the budget; the report gives the budget used. It writes an
 
 A dev-only command builds puzzles along their solve path with the phase 3 builder
 (Builder.kt, ClueShapes.kt) and writes them, their design reports and a summary.md to a folder
-outside the catalog; it is not part of the routine:
+outside the catalog (an --out path inside /workspace/sudoku-catalog is refused, symlinks
+resolved); it is not part of the routine:
 
     ./gradlew :generator:generate --args="--design thermo,knight-long-thermo,fog-thermo --out /path/to/samples --count 3"
 
 The builder keeps a witness grid instead of a fixed solution, adds the best thermometer, wished
-thermometer or given whenever the traced solver is stuck, prunes what the solve does not need,
+thermometer or given whenever the traced solver is stuck, tightens a solve only while it is
+longer than the round band, with moves aimed at the cells it reaches late, prunes what the solve does not need,
 and keeps a puzzle only when the scorer passes every check and the solution is unique.
 
 Calibration scores the hand-made puzzles of a catalog index without changing it:

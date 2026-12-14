@@ -122,7 +122,7 @@ flowchart LR
 | Witness grid | `Builder.kt` (`GridSearch`) | New. Follows `Generator.randomSolution`. |
 | Builder | `Builder.kt` | New. Thermometers so far (see Builder). |
 | Scorer | `Scorer.kt` | New. |
-| Recipe settings | `Recipes.kt`, `Difficulty.kt` | Changed. |
+| Recipe settings | `Recipes.kt`, `Difficulty.kt` | `Difficulty.kt` holds the profile; `Recipes.kt` is unchanged. |
 | Fog model | `Design.kt`, engine `Puzzle.kt`, `PlayState.kt`, `Progress.kt` | Changed. |
 
 Package: `dev.connie.sudoku.generator`, as now. The engine change is in
@@ -466,8 +466,8 @@ The **grid search** looks for a new witness for a wish:
 Given the witness, the proposer lists candidate clues of the kinds the recipe allows.
 
 - The builder proposes thermometers. `ClueShapes.kt` holds the walks: `thermoWalks` enumerates
-  self-avoiding king walks within the recipe's length and turn limits (`thermoCells`,
-  `thermoMaxTurns`), with no reversal, kept step by step when they rise in the witness;
+  self-avoiding king walks within the recipe's length and turn limits (`thermoCells`, capped
+  at 8 cells because a 9-cell thermometer fixes all its digits on its own, and `thermoMaxTurns`), with no reversal, kept step by step when they rise in the witness;
   `randomWalk` draws shapes without values for wishes. `Space` keeps lines from sharing cells or
   crossing in one 2×2 block, the same rule as `Layout`'s `LineSpace`. `Layout.kt` keeps its own
   copies, so the random build's output does not change. Arrows, cages, dots and X/V are not yet
@@ -489,7 +489,8 @@ Given the witness, the proposer lists candidate clues of the kinds the recipe al
 1. **Setup.** Draw the witness with the grid search using only the whole-grid rules. Draw the
    symmetry preference with a generator seeded from the recipe seed: 180° rotation (`Rot180`)
    with probability 30%, left-right mirror (`MirrorH`) 15%, top-bottom mirror (`MirrorV`) 15%,
-   90° turn (`Rot90`) 10%, or no symmetry 30%. The recipe may pin the choice with `symmetry`.
+   90° turn (`Rot90`) 10%, or no symmetry 30%. Only tests pin the choice, through the builder's
+   `symmetryPin` argument; `Recipe` has no symmetry field.
    For fog, draw the starting window (below).
 2. **Break-in.** Choose the first clue with the break-in rule below.
 3. **Run.** Run the traced solver on everything placed so far, until it solves or is stuck.
@@ -499,12 +500,17 @@ Given the witness, the proposer lists candidate clues of the kinds the recipe al
    cells as givens. Trial-solve each: place it, run the traced solver, and measure what it
    adds. Keep the best-scoring move that places a digit. When no move places anything (an empty
    grid with short thermometers), place the clue that removes the most candidates as a setup
-   step.
+   step. In fog, when no clue removes anything either, pick the highest-scoring given (the candidates it removes, minus the given's cost) among the givens that uncover more of the grid.
 5. **Repeat** from step 3 until the traced solver solves the grid (at most 40 steps).
-6. **Tighten.** While the solve is longer than the round band, add the candidate (or else the
-   given) that shortens it most, up to 8 times.
+6. **Tighten.** While the solve is longer than the round band, add a move that shortens it, up
+   to 12 times. Moves aim at the late cells, the ones placed in the second half of the placing
+   beats: thermometers through them (up to 60), else up to 6 wished thermometers through them,
+   else up to 30 of them as givens. Among the moves that shorten the solve, the builder takes
+   the one whose trial log fails the fewest of checks 3 to 9, then the one with the fewest
+   rounds; ties prefer clues. Moves only shorten: once the solve fits the band, anything added
+   to fix a check would be an unused clue or given (check 2).
 7. **Prune.** Remove givens, then clues, latest first, whenever the puzzle still solves inside
-   the band.
+   the band and a passing break-in still passes.
 8. **Finish.** The scorer must pass every check and the engine's search must find exactly one
    solution; otherwise the seed fails with the reason.
 
@@ -644,8 +650,8 @@ total_beats`. The failure reason names the given.
 A designed fog puzzle starts with one box uncovered through `Fog.lights` (nine cells), even if
 it has no givens. This is the baseline break-in, because hand-set fog puzzles often start that
 way. The seed picks the window: the top-left box with probability 50%, and each of the other
-three corner boxes and the center box with probability 12.5%. The recipe can pin the choice
-with `startWindow`.
+three corner boxes and the center box with probability 12.5%. Only tests pin the choice,
+through the builder's `windowPin` argument; `Recipe` has no window field.
 
 The first clue must lie completely inside the window and give a deduction right away, with no
 givens. A given or two in the fog is only the fallback start, used when no clue inside the
@@ -653,8 +659,8 @@ window produces a placement.
 
 ### Givens
 
-Given kinds are used in this order of preference, and the builder tries each kind before the
-next:
+Given kinds rank in this order of preference. The builder currently makes only the first two:
+a designed fog puzzle has no givens or delayed givens, never never-clearing or normal ones.
 
 1. **None.** The best result and the goal.
 2. **Delayed given.** Clears fog only once its own cell has been uncovered
@@ -669,21 +675,21 @@ start and hand the player a second break-in, which is what the delayed kind exis
 
 ### What gets emitted
 
-For a designed fog puzzle `Design` writes a `Fog` with:
+For a designed fog puzzle the builder builds the plain puzzle with `Design` (`fog = false`)
+and adds a `Fog` with:
 
 - `lights`: the window.
 - `triggers`: for every non-given cell, a trigger with that cell alone as `cells` and its
-  king neighbours plus itself as `reveal`. For each delayed given, the same trigger with
-  `requiresReveal = true`. For a never-clearing given, no trigger. A normal given gets the
-  standard trigger without the flag.
+  king neighbours plus itself as `reveal`. For each given (always delayed), the same trigger
+  with `requiresReveal = true`.
 
-The `fog: Boolean` on `Design` becomes a `FogPlan` holding the window, the delayed givens and
-the never-clearing givens. A fog puzzle with no givens is allowed in designed mode, since the
+A fog puzzle with no givens is allowed in designed mode, since the
 window is the start. The check in `Generator.generate` that rejects fog puzzles with no givens
 (`recipe.fog && givens.isEmpty()`) applies only to the random build.
 
-The rules text gains a sentence for each feature the puzzle uses: that the window starts
-uncovered, that given digits do not clear fog, or that a given clears fog only once it has been
+The rules text gains a sentence that the grid is covered in fog except one box that starts
+uncovered, and that a correct digit clears the fog from its cell and the cells around it. When
+the puzzle has givens, another sentence says a given clears fog only once its own cell has been
 uncovered.
 
 ## Scorer (phase 2)
@@ -697,7 +703,7 @@ the final gate and also prunes.
 | --- | --- | --- | --- |
 | 1 | Solves without guessing | The traced solver fills the grid with the stored solution. The catalog's `check-unique.sh` still runs afterward. | |
 | 2 | Every clue and given is used | See Pruning. | |
-| 3 | Clear break-in | The first beat that places a digit is within the first 2 beats and either places 1 to 6 digits in at most 2 boxes or along one clue, or has at most 2 clues placing digits on their own (a placement that rests on exactly one clue or rule; placements that need several sources together are follow-ons and are not counted), however many digits or boxes. Long thermometers pass this way. In fog they also sit in the starting window. Beats that only refute a candidate do not count toward the 2 beats (see Steady flow). | 2 beats, 1–6 digits, 2 boxes, or 2 clues alone |
+| 3 | Clear break-in | The first beat that places a digit is within the first 2 beats and either places 1 to 6 digits in at most 2 boxes or along one clue, or has at most 2 clues placing digits on their own (a placement that rests on exactly one clue or rule; placements that need several sources together are follow-ons and are not counted), however many digits or boxes. Long thermometers pass this way. In fog they also sit in the starting window. Beats that only refute a candidate do not count toward the 2 beats (see Steady flow). With the designed profile the break-in must also be earned: by the first placement (a step before its round, or a technique that touched a cell placed in it) the solve uses a technique costing 1 or more (hidden pair, pointing, claiming, clue-pointing, innies, a contradiction) or a two-source step: an elimination that needs two sources together before the first placement round, or an aha step on a cell placed in that round. A clue's own logic, sees and singles do not count. | 2 beats, 1–6 digits, 2 boxes, or 2 clues alone; designed: earned (cost 1) |
 | 4 | Steady flow | No two consecutive beats place nothing. A beat that places nothing but applies a contradiction refutation is progress, not idle, and counts as 0 placements for the flood limit and the round band; more than 2 such beats in a row are a stall.  No beat places more than 24 digits (30% of the grid) unless it starts when 49 or more cells (60%) are already filled, which is the final cleanup. | 24 digits, 60% |
 | 5 | No box hogs | No run of more than 3 consecutive beats that place only in one box. No box takes more than one third of the placements in the first half of the solve. | 3 beats, 33% |
 | 6 | Aha steps | At least the profile's minimum of aha steps. Easy requires none; harder profiles can. The report records an aha bonus (1 per step, up to 3) for ranking candidates; no check reads it. | Easy: 0 |
@@ -741,19 +747,15 @@ in the staging folder, outside `puzzles/`, so `promote.py` does not copy it into
 and the app's file format does not change. It exists for tuning. When a puzzle feels off to
 play, the log shows why.
 
-## Recipe settings (profile in phase 2, recipe fields in phase 4)
+## Recipe settings and the difficulty profile
 
-`Recipe` gains three fields:
+`Recipe` has no build, difficulty, window or symmetry fields. The builder takes the profile
+(default `Difficulty.Easy`) and optional `symmetryPin` and `windowPin` as constructor arguments,
+and only tests pin. The routine keeps building every recipe at random.
 
-```kotlin
-val build: Build = Build.Random                  // Random or Designed
-val difficulty: Difficulty = Difficulty.Easy
-val startWindow: StartWindow? = null             // fog only; null means seeded choice
-val symmetry: SymmetryChoice? = null              // designed only; null means seeded choice, including none
-// SymmetryChoice is one of Rot180, MirrorH, MirrorV, Rot90, None
-```
-
-`Difficulty` is an enum with one entry, `Easy`. Each entry maps to a **profile** in
+`Difficulty` holds two profiles: `Easy`, which calibration uses for hand-made puzzles, and
+`DesignedEasy`, the builder's default, which is `Easy` with an earned break-in
+(`breakInTechniqueCost` 1; 0 turns the rule off). Harder designed profiles copy `DesignedEasy`. Each entry maps to a **profile** in
 `Difficulty.kt` that holds every tunable the builder and scorer use: the round band, the
 progress range (2..8), the break-in limits (2 beats, 1–6 digits, 2 boxes, or 2 clues alone), the refutation-run cap (2), the flood cap and
 cleanup threshold (30%, 60%), the aha minimum and bonus (Easy: 0, 1 per step up to 3), the

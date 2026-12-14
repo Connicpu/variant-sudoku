@@ -13,6 +13,12 @@ data class DifficultyProfile(
     val breakInBoxes: Int = 2,
     /** A first beat with more digits or boxes still passes when at most this many clues place on their own. */
     val breakInClues: Int = 2,
+    /**
+     * When above 0, the break-in must be earned: by the first placement the solve uses a step
+     * costing at least this much (see [techniqueCost]) or an elimination needing two sources
+     * together (an aha). A clue's own logic, sees and singles never qualify. 0 turns it off.
+     */
+    val breakInTechniqueCost: Double = 0.0,
     /** Consecutive beats that only refute a candidate before they count as a stall. */
     val maxRefutationRun: Int = 2,
     /** Longest allowed run of consecutive beats that place nothing. */
@@ -78,4 +84,11 @@ data class Weights(
 
 object Difficulty {
     val Easy = DifficultyProfile("easy")
+
+    /**
+     * Easy for designed puzzles: [Easy] plus an earned break-in (a step of cost 1 or more, or a
+     * two-source elimination, by the first placement). Harder designed profiles copy this one.
+     * Calibration of hand-made puzzles keeps [Easy].
+     */
+    val DesignedEasy = Easy.copy(breakInTechniqueCost = 1.0)
 }

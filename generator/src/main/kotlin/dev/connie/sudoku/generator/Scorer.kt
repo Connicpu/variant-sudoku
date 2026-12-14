@@ -101,6 +101,24 @@ object Scorer {
     fun unsolved(log: SolveLog, detail: String): ScoreReport =
         ScoreReport(log, listOf(CheckResult(1, NAMES[0], false, reason = "not solved", detail = detail)) + (2..NAMES.size).map { CheckResult(it, NAMES[it - 1], false, evaluated = false) }, emptyList(), emptyList(), 0.0)
 
+    /**
+     * What earns the break-in: the first technique costing at least [DifficultyProfile.breakInTechniqueCost]
+     * used before the first placement round (or by a cell placed in that round), else "two-source
+     * elimination" for an aha elimination before that round or an aha on a cell placed in it.
+     * Null when the first placements rest only on sees, singles and clues on their own.
+     */
+    fun breakInTechnique(log: SolveLog, profile: DifficultyProfile): String? {
+        val steps = log.beats.flatMap { it.steps }
+        val r0 = steps.filter { it.kind == StepKind.Placement }.minOfOrNull { it.round } ?: return null
+        fun costly(t: String) = (profile.techniqueCost[t] ?: 0.0) >= profile.breakInTechniqueCost
+        steps.firstOrNull { it.kind == StepKind.Elimination && it.round < r0 && costly(it.technique) }?.let { return it.technique }
+        val first = steps.filter { it.kind == StepKind.Placement && it.round == r0 }
+        first.flatMap { it.via }.firstOrNull(::costly)?.let { return it }
+        val placed = first.map { it.cell }.toSet()
+        if (log.aha.any { it.kind == StepKind.Elimination && it.round < r0 || it.round == r0 && it.cell in placed }) return "two-source elimination"
+        return null
+    }
+
     /** Checks 3 to 8, which read only the log (check 9, the budget, is added by [score]). */
     fun evaluate(log: SolveLog, grid: Grid, clueCells: List<Set<Int>>, givens: List<GivenUse>, profile: DifficultyProfile): List<CheckResult> {
         val n = grid.cellCount
@@ -135,10 +153,13 @@ object Scorer {
                 val alone = firstPlacing.placements.mapNotNull { p -> p.sources.filter { it != Source.House }.singleOrNull() }.toSet()
                 val fewClues = alone.size in 1..profile.breakInClues
                 val digits = firstPlacing.placements.size
+                val earned = if (profile.breakInTechniqueCost > 0) breakInTechnique(log, profile) else null
                 when {
                     !inView -> CheckResult(3, NAMES[2], false, reason = "break-in: outside the start view")
                     digits > profile.breakInMax && !fewClues -> CheckResult(3, NAMES[2], false, reason = "break-in: too many digits", detail = "${digits} digits from ${alone.size} clues alone in beat ${firstPlacing.index}")
                     boxes > profile.breakInBoxes && !oneClue && !fewClues -> CheckResult(3, NAMES[2], false, reason = "break-in: spread out", detail = "${boxes} boxes")
+                    profile.breakInTechniqueCost > 0 && earned == null -> CheckResult(3, NAMES[2], false, reason = "break-in: trivial", detail = "no step of cost " + profile.breakInTechniqueCost + " or two-source elimination by the first placement")
+                    earned != null -> CheckResult(3, NAMES[2], true, detail = "via " + earned)
                     else -> CheckResult(3, NAMES[2], true)
                 }
             }

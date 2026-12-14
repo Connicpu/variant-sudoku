@@ -64,7 +64,7 @@ object TracedSolver {
     private class Pending(val round: Int, val cell: Int, val digit: Int, val snapshot: Snapshot, val afterContradiction: Boolean = false)
     private class Snapshot(val values: IntArray, val candidates: LongArray, val runners: List<Runner>)
     private class PassResult(val state: SolveState?, val rounds: Int, val pending: Map<Int, Pending>)
-    private class Pass(val loaded: LoadedPuzzle, val runners: List<Runner>)
+    private class Pass(val loaded: LoadedPuzzle, val runners: List<Runner>, val trialRunners: List<Runner> = runners)
 
     private class Trace(val puzzle: Puzzle, val parts: List<SplitSpec>, givens: IntArray, val solution: IntArray, val options: Options) {
         val grid = puzzle.load().grid
@@ -107,6 +107,12 @@ object TracedSolver {
          * solving unsplit (and Kropki/XV marks always merge); partial views run on their own.
          */
         fun build(uses: List<Pair<Int, PartialView.Use>>): Pass {
+            val pass = buildRunners(uses, options.split)
+            // Trials judge one clue item at a time in both forms, so they always use the split runners.
+            return if (options.split || depthLimit == 0) pass else Pass(pass.loaded, pass.runners, buildRunners(uses, true).runners)
+        }
+
+        fun buildRunners(uses: List<Pair<Int, PartialView.Use>>, split: Boolean): Pass {
             val specs = mutableListOf<ConstraintSpec>()
             val sources = mutableListOf<Source>()
             var lastWhole = -1
@@ -114,7 +120,7 @@ object TracedSolver {
             for ((i, use) in uses) {
                 val part = parts[i]
                 if (use.whole) {
-                    val merge = (!options.split || part.together) && part.parent >= 0 && lastWhole >= 0 && parts[lastWhole].parent == part.parent && sources.last() == part.source
+                    val merge = (!split || part.together) && part.parent >= 0 && lastWhole >= 0 && parts[lastWhole].parent == part.parent && sources.last() == part.source
                     if (merge) specs[specs.lastIndex] = SpecSplitter.merge(listOf(specs.last(), part.spec)) else { specs += part.spec; sources += part.source }
                     lastWhole = i
                 } else {
@@ -310,10 +316,15 @@ object TracedSolver {
         /** True when [r] can act on [s]: [base] is a fixpoint, so a clue whose cells did not change finds nothing new. */
         fun canAct(r: Runner, changed: BooleanArray): Boolean = sourceCells[r.source]?.any { changed[it] } ?: true
 
-        /** The first single clue that finds no fill in [s], each judged on its own copy. */
-        fun clueBreaks(s: SolveState, clues: List<Runner>, changed: BooleanArray): Source? {
-            for (r in clues) {
-                if (!canAct(r, changed)) continue
+        /** The single clue items (split form) and their cells, from this pass's trial runners. */
+        fun trialClues(pass: Pass): List<Pair<Runner, IntArray?>> =
+            pass.trialRunners.filter { r -> r.source is Source.Clue && r.technique != Technique.INNIES && r.technique != Technique.CLUE_POINTING }
+                .map { it to sourceCells[it.source] }
+
+        /** The first single clue item that finds no fill in [s], each judged on its own copy. */
+        fun clueBreaks(s: SolveState, clues: List<Pair<Runner, IntArray?>>, changed: BooleanArray): Source? {
+            for ((r, cells) in clues) {
+                if (cells != null && cells.none { changed[it] }) continue
                 val t = SolveState(grid, s.values.copyOf(), s.candidates.copyOf())
                 r.run(t)
                 if (t.contradiction()) return r.source
@@ -326,7 +337,7 @@ object TracedSolver {
          * Depth 2: one round of the other techniques and its singles may come first. Returns the
          * source that breaks, or null when the guess survives.
          */
-        fun refute(pass: Pass, base: SolveState, required: LongArray, globals: List<Runner>, clues: List<Runner>, cell: Int, digit: Int, depth: Int): Source? {
+        fun refute(pass: Pass, base: SolveState, required: LongArray, globals: List<Runner>, clues: List<Pair<Runner, IntArray?>>, cell: Int, digit: Int, depth: Int): Source? {
             val s = SolveState(grid, base.values.copyOf(), base.candidates.copyOf())
             s.values[cell] = digit
             s.candidates[cell] = grid.codec.bit(digit)
@@ -334,7 +345,7 @@ object TracedSolver {
             if (houseBroken(s, required)) return Source.House
             if (depth >= 2) {
                 var changed = changedFrom(s, base)
-                for (r in pass.runners) {
+                for (r in pass.trialRunners) {
                     if (!canAct(r, changed)) continue
                     val before = s.candidates.copyOf()
                     r.run(s)
@@ -360,7 +371,7 @@ object TracedSolver {
          */
         fun contradictions(pass: Pass, state: SolveState, round: Int): Boolean {
             val globals = pass.runners.filter { it.source is Source.Global }
-            val clues = pass.runners.filter { r -> r.source is Source.Clue && r.technique != Technique.INNIES && r.technique != Technique.CLUE_POINTING }
+            val clues = trialClues(pass)
             val required = LongArray(houseLists.size) { h -> houseLists[h].second.fold(0L) { acc, c -> acc or (if (state.values[c] != EMPTY) grid.codec.bit(state.values[c]) else state.candidates[c]) } }
             val base = SolveState(grid, state.values.copyOf(), state.candidates.copyOf())
             val order = (0 until n).filter { base.values[it] == EMPTY }.sortedWith(compareBy({ java.lang.Long.bitCount(base.candidates[it]) }, { it }))

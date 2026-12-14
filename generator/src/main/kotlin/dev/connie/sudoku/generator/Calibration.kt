@@ -121,7 +121,7 @@ object Calibration {
         appendLine("# Solve-path scorer calibration")
         appendLine()
         appendLine("Index: ${indexPath}. Profile: ${profile.name} (thresholds untuned). Hand-made puzzles: ${rows.size}. Scored without pruning.")
-        appendLine("Check 1 is over every scored puzzle; checks 2-8 are over puzzles the traced solver finishes.")
+        appendLine("Check 1 is over every scored puzzle; checks 2-9 are over puzzles the traced solver finishes.")
         appendLine()
         for ((name, group) in groups) {
             val scored = group.filter { it.report != null }

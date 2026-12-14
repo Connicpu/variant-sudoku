@@ -97,7 +97,7 @@ object Scorer {
         return single + grouped
     }
 
-    /** A report for a puzzle the solver does not finish: check 1 fails, 2-8 are not evaluated. */
+    /** A report for a puzzle the solver does not finish: check 1 fails, 2-9 are not evaluated. */
     fun unsolved(log: SolveLog, detail: String): ScoreReport =
         ScoreReport(log, listOf(CheckResult(1, NAMES[0], false, reason = "not solved", detail = detail)) + (2..NAMES.size).map { CheckResult(it, NAMES[it - 1], false, evaluated = false) }, emptyList(), emptyList(), 0.0)
 

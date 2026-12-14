@@ -486,13 +486,17 @@ The **grid search** looks for a new witness for a wish:
 
 Given the witness, the proposer lists candidate clues of the kinds the recipe allows.
 
-- The builder proposes thermometers. `ClueShapes.kt` holds the walks: `thermoWalks` enumerates
+- The builder proposes thermometers and arrows, whichever the recipe allows (`thermos`,
+  `arrows`). `ClueShapes.kt` holds the walks: `thermoWalks` enumerates
   self-avoiding king walks within the recipe's length and turn limits (`thermoCells`, capped
   at 8 cells because a 9-cell thermometer fixes all its digits on its own, and `thermoMaxTurns`), with no reversal, kept step by step when they rise in the witness;
   `randomWalk` draws shapes without values for wishes. `Space` keeps lines from sharing cells or
   crossing in one 2×2 block, the same rule as `Layout`'s `LineSpace`. `Layout.kt` keeps its own
-  copies, so the random build's output does not change. Arrows, cages, dots and X/V are not yet
-  proposed.
+  copies, so the random build's output does not change.
+- Arrows are walks of 3 or 4 cells (a bulb and a 2- or 3-cell shaft, one bend at most), from the
+  same `thermoWalks` enumeration, kept when the shaft sums to the bulb in the witness. Wished
+  arrows are random walks of the same sizes, bulb first; the grid search makes them hold.
+  Cages, dots and X/V are not yet proposed.
 - Candidates must overlap at least one cell that is not yet determined, or they cannot help.
   In fog they must lie entirely in currently uncovered cells.
 - The list is capped at 60 candidates per step. If more qualify, the cap is filled by shape

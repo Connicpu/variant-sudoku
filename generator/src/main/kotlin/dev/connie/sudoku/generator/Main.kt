@@ -1,5 +1,6 @@
 package dev.connie.sudoku.generator
 
+import dev.connie.sudoku.engine.load
 import dev.connie.sudoku.catalog.CatalogEntry
 import dev.connie.sudoku.catalog.CatalogFiles
 import dev.connie.sudoku.catalog.catalogTag
@@ -34,6 +35,7 @@ object GeneratorCli {
           --attempts N       seeds to try per puzzle before giving up (default 40)
           --list             print the recipes and exit
           --calibrate INDEX --report DIR [--puzzle-seconds N]
+          --design RECIPE[,RECIPE] --out DIR [--count N] [--seed S] [--attempts A]   (dev only)
                              score the hand-made puzzles of INDEX (read-only) into DIR
     """.trimIndent()
 
@@ -43,6 +45,7 @@ object GeneratorCli {
             return 0
         }
         if ("--calibrate" in args) return calibrate(args)
+        if ("--design" in args) return design(args)
         if ("--list" in args) {
             Recipes.all.forEach { println("${it.name.padEnd(16)} ${it.description}") }
             return 0
@@ -142,6 +145,67 @@ object GeneratorCli {
         val avoid: List<File>,
         val attempts: Int,
     )
+
+    /**
+     * --design RECIPE[,RECIPE] --out DIR [--count N] [--seed S] [--attempts A]: dev-only designed
+     * build (phase 3). Writes <id>.json, <id>.design.json and summary.md to DIR, never a catalog.
+     */
+    private fun design(args: Array<String>): Int {
+        fun value(flag: String): String? = args.indexOf(flag).takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
+        val names = value("--design")?.split(',')?.map { it.trim() } ?: return usage()
+        val out = File(value("--out") ?: return usage())
+        require(!out.absoluteFile.normalize().path.startsWith("/workspace/sudoku-catalog")) { "--out must not be inside the catalog." }
+        val count = value("--count")?.toIntOrNull() ?: 3
+        var seed = value("--seed")?.toLongOrNull() ?: 1L
+        val attempts = value("--attempts")?.toIntOrNull() ?: 40
+        out.mkdirs()
+        val summary = StringBuilder("# Designed puzzles\n\n| Recipe | Puzzle | Seed | Attempts | Seconds | Givens | Clues | Rounds | Budget | Checks |\n|---|---|---|---|---|---|---|---|---|---|\n")
+        val failures = StringBuffer()
+        for (name in names) {
+            val recipe = Recipes.byName(name)
+            var made = 0
+            var tries = 0
+            var spent = 0L
+            val pool = java.util.concurrent.Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors())
+            while (made < count && tries < attempts * count) {
+                // A batch of seeds in parallel; results are taken in seed order, so output is reproducible.
+                val batch = (0 until minOf(Runtime.getRuntime().availableProcessors(), attempts * count - tries)).map { seed + it }
+                seed += batch.size
+                val futures = batch.map { current -> pool.submit<Triple<Long, Builder, Pair<Designed?, Long>>> {
+                    val began = System.currentTimeMillis()
+                    val builder = Builder(recipe, current)
+                    val id = "design-" + recipe.name + "-" + current
+                    val result = runCatching { builder.build(id, "Designed " + recipe.nouns[(current % recipe.nouns.size).toInt()] + " " + current) }.getOrElse { e -> null.also { failures.append("- " + recipe.name + " seed " + current + ": " + e + "\n") } }
+                    Triple(current, builder, result to System.currentTimeMillis() - began)
+                } }
+                for (f in futures) {
+                    val (current, builder, pair) = f.get()
+                    val (result, ms) = pair
+                    tries++
+                    spent += ms
+                    val id = "design-" + recipe.name + "-" + current
+                    if (result == null) {
+                        if (builder.failure.isNotEmpty()) failures.append("- " + recipe.name + " seed " + current + ": " + builder.failure + " (" + ms / 1000 + " s)\n")
+                        System.err.println(recipe.name + " seed " + current + " failed in " + ms + " ms: " + builder.failure)
+                        continue
+                    }
+                    if (made >= count) continue
+                    made++
+                    File(out, id + ".json").writeText(PuzzleJson.encode(result.puzzle))
+                    File(out, id + ".design.json").writeText(DesignReport.write(id, result.puzzle.load().grid, result.report))
+                    val checks = result.report.checks.joinToString(" ") { c -> c.number.toString() + (if (c.passed) "✓" else "✗") }
+                    summary.append("| " + recipe.name + " | " + id + " | " + current + " | " + tries + " | " + "%.1f".format(ms / 1000.0) + " | " + result.puzzle.givens.size + " | " + result.puzzle.features.size + " | " + result.report.log.rounds + " | " + "%.1f".format(result.report.budgetUsed) + " | " + checks + " |\n")
+                    println(recipe.name + " seed " + current + " built in " + ms + " ms")
+                }
+            }
+            pool.shutdown()
+            summary.append("\n" + recipe.name + ": " + made + " built from " + tries + " seeds, " + "%.1f".format(spent / 1000.0 / maxOf(1, tries)) + " s per seed.\n\n| Recipe | Puzzle | Seed | Attempts | Seconds | Givens | Clues | Rounds | Budget | Checks |\n|---|---|---|---|---|---|---|---|---|---|\n")
+        }
+        File(out, "summary.md").writeText(summary.toString() + "\n## Failed seeds\n\n" + failures)
+        return 0
+    }
+
+    private fun usage(): Int { System.err.println("Usage: --design RECIPE[,RECIPE] --out DIR [--count N] [--seed S] [--attempts A]"); return 2 }
 
     /** --calibrate INDEX --report DIR: scores the hand-made puzzles of a catalog index (read-only). */
     private fun calibrate(args: Array<String>): Int {

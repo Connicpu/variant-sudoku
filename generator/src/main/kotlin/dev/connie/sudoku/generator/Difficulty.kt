@@ -5,6 +5,8 @@ data class DifficultyProfile(
     val name: String,
     /** The first placing beat must come at or before this beat. */
     val breakInBeat: Int = 2,
+    /** Digits a builder step should unlock: full progress credit inside this range. */
+    val progressRange: IntRange = 2..8,
     val breakInMin: Int = 1,
     val breakInMax: Int = 6,
     /** The break-in may span this many boxes, or lie along one clue. */

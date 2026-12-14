@@ -1,0 +1,52 @@
+package dev.connie.sudoku.generator
+
+import dev.connie.sudoku.engine.load
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+class BuilderTest {
+    @Test
+    fun symmetryIsDrawnWithTheSpecShares() {
+        val r = Random(5)
+        val counts = (0 until 20_000).groupingBy { Builder.drawSymmetry(r) }.eachCount()
+        fun share(s: Symmetry?) = (counts[s] ?: 0) / 20_000.0
+        assertEquals(0.30, share(Symmetry.Rot180), 0.02)
+        assertEquals(0.15, share(Symmetry.MirrorH), 0.02)
+        assertEquals(0.15, share(Symmetry.MirrorV), 0.02)
+        assertEquals(0.10, share(Symmetry.Rot90), 0.02)
+        assertEquals(0.30, share(null), 0.02)
+    }
+
+    @Test
+    fun theFogWindowIsTopLeftHalfTheTime() {
+        val r = Random(6)
+        val counts = (0 until 20_000).groupingBy { Builder.drawWindow(r) }.eachCount()
+        assertEquals(0.5, (counts[StartWindow.TopLeft] ?: 0) / 20_000.0, 0.02)
+        for (w in StartWindow.entries - StartWindow.TopLeft) assertEquals(0.125, (counts[w] ?: 0) / 20_000.0, 0.02)
+    }
+
+    @Test
+    fun theGridSearchHonoursAWishedThermometerAndGivens() {
+        val wish = Clue.Thermo(listOf(9, 10, 11, 12, 13, 14, 15, 16, 17))
+        val grid = assertNotNull(GridSearch(emptySet(), Random(3)).find(listOf(wish), mapOf(80 to 5)))
+        assertEquals(5, grid[80])
+        assertEquals((1..9).toList(), wish.path.map { grid[it] }, "a 9-cell thermometer must read 1 to 9")
+        val design = Design(grid, emptySet(), listOf(wish), fog = false)
+        val puzzle = design.puzzle("t", "t", emptyList())
+        assertTrue(puzzle.load().validate(grid).isEmpty())
+    }
+
+    @Test
+    fun walksAvoidPlacedCellsAndCrossings() {
+        val placed = listOf(listOf(0, 10, 20))
+        val space = ClueShapes.Space(placed)
+        val walks = ClueShapes.thermoWalks(3..4, 1, space, null) { true }
+        assertTrue(walks.isNotEmpty())
+        assertTrue(walks.none { w -> w.any { it in placed[0] } })
+        // 1-9 and 9-1 would cross the 0-10 diagonal in the same 2x2 block.
+        assertTrue(walks.none { w -> w.zipWithNext().any { (a, b) -> setOf(a, b) == setOf(1, 9) } })
+    }
+}

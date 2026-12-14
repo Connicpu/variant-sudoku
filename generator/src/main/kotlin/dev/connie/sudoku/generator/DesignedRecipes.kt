@@ -15,6 +15,7 @@ object DesignedRecipes {
     val all: List<DesignedRecipe> = listOf(
         DesignedRecipe("designed-thermo", Recipes.byName("thermo")),
         DesignedRecipe("designed-knight-long-thermo", Recipes.byName("knight-long-thermo")),
+        DesignedRecipe("designed-knight-arrow", Recipes.byName("knight-arrow")),
     )
 
     fun byName(name: String): DesignedRecipe =

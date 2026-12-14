@@ -38,13 +38,13 @@ internal class Builder(
     private val globals = recipe.globals
     private val fog = recipe.fog
     private var witness = IntArray(Board.CELLS)
-    private val clues = mutableListOf<Clue.Thermo>()
+    private val clues = mutableListOf<Clue>()
     private val givens = LinkedHashMap<Int, Int>()
     private var symmetry: Symmetry? = null
     private var window: StartWindow? = null
     private var step = 0
     private var wishes = 0
-    private var pendingClue: Clue.Thermo? = null
+    private var pendingClue: Clue? = null
 
     fun build(id: String, title: String): Designed? {
         symmetry = symmetryPin ?: drawSymmetry(Random(seed * 7 + 1))
@@ -95,7 +95,7 @@ internal class Builder(
         val placementAha: Int = log.aha.count { it.kind == StepKind.Placement }
     }
 
-    private fun solve(extra: Clue.Thermo? = null, given: Pair<Int, Int>? = null, grid: IntArray = witness): Trial {
+    private fun solve(extra: Clue? = null, given: Pair<Int, Int>? = null, grid: IntArray = witness): Trial {
         val savedClues = clues.toList()
         if (extra != null) clues += extra
         if (given != null) givens[given.first] = given.second
@@ -112,12 +112,12 @@ internal class Builder(
         }
     }
 
-    private fun solveOrNull(extra: Clue.Thermo? = null, given: Pair<Int, Int>? = null, grid: IntArray = witness): Trial? =
+    private fun solveOrNull(extra: Clue? = null, given: Pair<Int, Int>? = null, grid: IntArray = witness): Trial? =
         try { solve(extra, given, grid) } catch (e: TracedSolver.OutOfTime) { null }
 
     // ---- choosing the next move ----
 
-    private class Move(val clue: Clue.Thermo?, val given: Pair<Int, Int>?, val grid: IntArray, val trial: Trial, val score: Double, val added: Int)
+    private class Move(val clue: Clue?, val given: Pair<Int, Int>?, val grid: IntArray, val trial: Trial, val score: Double, val added: Int)
 
     private fun apply(m: Move) {
         if (m.clue != null) clues += m.clue
@@ -161,7 +161,7 @@ internal class Builder(
         val beats = current.log.beats.filter { it.placements.isNotEmpty() }
         val late = beats.drop(beats.size / 2).flatMap { b -> b.placements.map { it.cell } }.toSet()
         val moves = mutableListOf<Pair<Move, Int>>()
-        fun consider(clue: Clue.Thermo?, given: Pair<Int, Int>?, grid: IntArray) {
+        fun consider(clue: Clue?, given: Pair<Int, Int>?, grid: IntArray) {
             val t = solveOrNull(clue, given, grid) ?: return
             if (!t.log.solved) return
             if (t.log.rounds < current.log.rounds) moves += Move(clue, given, grid, t, 0.0, 0) to failedChecks(t, clue)
@@ -183,10 +183,10 @@ internal class Builder(
     }
 
     /** Scorer checks the trial log fails (no uniqueness search), with [extra] counted as placed. */
-    private fun failedChecks(t: Trial, extra: Clue.Thermo?): Int = checks(t, extra).count { it.evaluated && !it.passed }
+    private fun failedChecks(t: Trial, extra: Clue?): Int = checks(t, extra).count { it.evaluated && !it.passed }
 
     /** Checks 3 to 8 from the log, plus the budget (check 9). */
-    private fun checks(t: Trial, extra: Clue.Thermo?): List<CheckResult> {
+    private fun checks(t: Trial, extra: Clue?): List<CheckResult> {
         val grid = t.puzzle.load().grid
         val clueCells = (clues + listOfNotNull(extra)).map { it.cells.toSet() }
         val budget = Scorer.budgetUsed(t.log, profile) <= profile.budget
@@ -194,7 +194,7 @@ internal class Builder(
             CheckResult(9, Scorer.NAMES[8], budget, reason = if (budget) null else "budget: over")
     }
 
-    private fun evaluate(current: Trial, clue: Clue.Thermo?, given: Pair<Int, Int>?, grid: IntArray): Move? {
+    private fun evaluate(current: Trial, clue: Clue?, given: Pair<Int, Int>?, grid: IntArray): Move? {
         val trial = solveOrNull(clue, given, grid) ?: return null
         val newCells = trial.placed - current.placed
         val added = newCells.size
@@ -215,7 +215,7 @@ internal class Builder(
         if (fog) score += w.reveal * minOf(1.0, (trial.visible - current.visible).size / 9.0)
         if (clue != null) {
             score += w.shape * shapeSmoothness(clue) / 100.0
-            if (recipe.preferLongThermos) score += w.length * clue.path.size / 9.0
+            if (recipe.preferLongThermos && clue is Clue.Thermo) score += w.length * clue.path.size / 9.0
             if (symmetric(clue)) score += w.symmetry
         }
         return Move(clue, given, grid, trial, score, added)
@@ -249,18 +249,26 @@ internal class Builder(
         return profile.givenBaseCost + profile.latenessCost * lateness
     }
 
-    private fun symmetric(clue: Clue.Thermo): Boolean {
+    private fun symmetric(clue: Clue): Boolean {
         val s = symmetry ?: return false
-        val image = clue.path.map { s.apply(it) }
-        return clues.any { it.path == image }
+        val image = clue.cells.map { s.apply(it) }
+        return clues.any { it.cells == image }
     }
 
     // ---- proposer ----
 
-    /** Thermometers rising in the witness that fit beside the placed ones (spec: Clue proposer). */
-    private fun candidates(current: Trial, tie: Random, target: Set<Int>? = null): List<Clue.Thermo> {
+    /** Clues of the recipe's kinds that hold in the witness and fit beside the placed ones (spec: Clue proposer). */
+    private fun candidates(current: Trial, tie: Random, target: Set<Int>? = null): List<Clue> {
         val open = target ?: (0 until Board.CELLS).filter { it !in givens && it !in current.placed }.toSet()
         val area = if (fog) current.visible else null
+        val out = ArrayList<Clue>()
+        if (thermos) out += thermoCandidates(open, area, tie)
+        if (arrows) out += arrowCandidates(open, area, tie)
+        return out
+    }
+
+    /** Thermometers rising in the witness. */
+    private fun thermoCandidates(open: Set<Int>, area: Set<Int>?, tie: Random): List<Clue.Thermo> {
         val found = ClueShapes.thermoWalks(thermoCells, recipe.thermoMaxTurns, used(), area) { path ->
             witness[path.last()] > witness[path[path.size - 2]]
         }.filter { p -> p.any { it in open } }
@@ -268,23 +276,37 @@ internal class Builder(
             .take(CANDIDATE_CAP).map { Clue.Thermo(it) }
     }
 
+    /** Arrows (a bulb and a 2- or 3-cell shaft, one bend at most) whose shaft sums to the bulb in the witness. */
+    private fun arrowCandidates(open: Set<Int>, area: Set<Int>?, tie: Random): List<Clue.Arrow> {
+        val found = ClueShapes.thermoWalks(ARROW_CELLS, ARROW_TURNS, used(), area) { true }
+            .filter { p -> p.size >= ARROW_CELLS.first && p.drop(1).sumOf { witness[it] } == witness[p[0]] && p.any { it in open } }
+        return found.shuffled(tie).sortedByDescending { p -> shapeSmoothness(Clue.Arrow(p[0], p.drop(1))) + 10 * p.count { it in open } }
+            .take(CANDIDATE_CAP).map { Clue.Arrow(it[0], it.drop(1)) }
+    }
+
     /** Shapes without values for wishes: random walks of the recipe's lengths that fit. */
-    private fun wishShapes(current: Trial, tie: Random, target: Set<Int>? = null): List<Clue.Thermo> {
+    private fun wishShapes(current: Trial, tie: Random, target: Set<Int>? = null): List<Clue> {
         val open = target?.toList() ?: (0 until Board.CELLS).filter { it !in givens && it !in current.placed }
         val area = if (fog) current.visible else null
-        val out = LinkedHashSet<List<Int>>()
+        val out = LinkedHashSet<Pair<List<Int>, Boolean>>()
         var tries = 0
         while (out.size < WISHES_PER_STEP && tries++ < 400) {
             val start = (area?.filter { it in open } ?: open).randomOrNull(tie) ?: break
-            ClueShapes.randomWalk(start, thermoCells.random(tie), recipe.thermoMaxTurns, used(), area, tie)?.let { out += it }
+            val arrow = arrows && (!thermos || tie.nextBoolean())
+            val length = if (arrow) ARROW_CELLS.random(tie) else thermoCells.random(tie)
+            ClueShapes.randomWalk(start, length, if (arrow) ARROW_TURNS else recipe.thermoMaxTurns, used(), area, tie)?.let { out += it to arrow }
         }
-        return out.map { Clue.Thermo(if (tie.nextBoolean()) it else it.reversed()) }
+        return out.map { (p, arrow) -> if (arrow) Clue.Arrow(p[0], p.drop(1)) else Clue.Thermo(if (tie.nextBoolean()) p else p.reversed()) }
     }
+
+    /** Clue kinds the recipe allows. */
+    private val thermos = recipe.thermos.last > 0
+    private val arrows = recipe.arrows.last > 0
 
     /** The recipe's thermometer lengths, capped at [MAX_THERMO]: a 9-cell thermometer fixes every digit on its own. */
     private val thermoCells = recipe.thermoCells.first..minOf(recipe.thermoCells.last, MAX_THERMO)
 
-    private fun used(): ClueShapes.Space = ClueShapes.Space(clues.map { it.path })
+    private fun used(): ClueShapes.Space = ClueShapes.Space(clues.map { it.cells })
 
     /** Visible, undetermined cells for a given, a seeded sample. */
     private fun givenCells(current: Trial, tie: Random): List<Int> =
@@ -331,6 +353,9 @@ internal class Builder(
         const val MAX_STEPS = 40
         const val MAX_TIGHTEN = 12
         const val MAX_THERMO = 8
+        /** Arrow cells counting the bulb (shaft 2 or 3), and bends allowed. */
+        val ARROW_CELLS = 3..4
+        const val ARROW_TURNS = 1
         const val CANDIDATE_CAP = 60
         const val WISHES_PER_STEP = 6
         const val GIVEN_CAP = 30

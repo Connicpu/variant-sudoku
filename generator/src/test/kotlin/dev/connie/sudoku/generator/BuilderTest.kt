@@ -62,4 +62,18 @@ class BuilderTest {
         assertFalse(insideCatalog(root.resolve("elsewhere").toFile(), catalog))
         assertFalse(insideCatalog(root.resolve("catalog-samples").toFile(), catalog))
     }
+
+    @Test
+    fun designedRecipesAndCatalogRows() {
+        assertEquals(listOf("designed-thermo", "designed-knight-long-thermo"), DesignedRecipes.all.map { it.name })
+        assertTrue(DesignedRecipes.all.all { it.profile == Difficulty.DesignedEasy })
+        assertEquals("knight-long-thermo", DesignedRecipes.byName("designed-knight-long-thermo").base.name)
+        val puzzle = dev.connie.sudoku.model.Puzzle(id = "dsn-20261213-thermo-1", title = "Designed Warm Thermos", rows = 9, cols = 9, digits = (1..9).toList(), boxRows = 3, boxCols = 3,
+            constraints = listOf(dev.connie.sudoku.model.RowsSpec(), dev.connie.sudoku.model.ColumnsSpec(), dev.connie.sudoku.model.BoxesSpec(), dev.connie.sudoku.model.AntiKnightSpec()))
+        val row = GeneratorCli.designedEntry(puzzle, "2026-12-13T00:00:00Z")
+        assertEquals("generated", row.source)
+        assertEquals(2, row.difficulty)
+        assertEquals("Generated: easy", row.rating)
+        assertTrue("knight-move" in row.tags && "easy" in row.tags, row.tags.toString())
+    }
 }

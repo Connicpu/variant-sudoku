@@ -4,6 +4,7 @@ import dev.connie.sudoku.engine.load
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -48,5 +49,17 @@ class BuilderTest {
         assertTrue(walks.none { w -> w.any { it in placed[0] } })
         // 1-9 and 9-1 would cross the 0-10 diagonal in the same 2x2 block.
         assertTrue(walks.none { w -> w.zipWithNext().any { (a, b) -> setOf(a, b) == setOf(1, 9) } })
+    }
+
+    @Test
+    fun catalogGuardResolvesSymlinks() {
+        val root = java.nio.file.Files.createTempDirectory("guard")
+        val catalog = root.resolve("catalog").toFile().apply { mkdirs() }
+        val link = root.resolve("link")
+        java.nio.file.Files.createSymbolicLink(link, catalog.toPath())
+        assertTrue(insideCatalog(link.resolve("new/out").toFile(), catalog))
+        assertTrue(insideCatalog(java.io.File(catalog, "x/../y"), catalog))
+        assertFalse(insideCatalog(root.resolve("elsewhere").toFile(), catalog))
+        assertFalse(insideCatalog(root.resolve("catalog-samples").toFile(), catalog))
     }
 }

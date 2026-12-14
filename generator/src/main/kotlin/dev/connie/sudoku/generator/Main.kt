@@ -154,7 +154,7 @@ object GeneratorCli {
         fun value(flag: String): String? = args.indexOf(flag).takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
         val names = value("--design")?.split(',')?.map { it.trim() } ?: return usage()
         val out = File(value("--out") ?: return usage())
-        require(!out.absoluteFile.normalize().path.startsWith("/workspace/sudoku-catalog")) { "--out must not be inside the catalog." }
+        require(!insideCatalog(out)) { "--out must not be inside the catalog." }
         val count = value("--count")?.toIntOrNull() ?: 3
         var seed = value("--seed")?.toLongOrNull() ?: 1L
         val attempts = value("--attempts")?.toIntOrNull() ?: 40
@@ -249,4 +249,16 @@ object GeneratorCli {
         }
         return Options(out ?: throw IllegalArgumentException("Pass --out."), count, recipes, seed, date, avoid, attempts)
     }
+}
+
+/** The live catalog's staging tree, which designed output must never touch. */
+internal const val CATALOG_DIR = "/workspace/sudoku-catalog"
+
+/**
+ * True when [out] is [catalog] or inside it, after resolving symlinks in the part of either path
+ * that exists, so a link that points into the catalog does not get past the guard.
+ */
+internal fun insideCatalog(out: File, catalog: File = File(CATALOG_DIR)): Boolean {
+    val plain = out.absoluteFile.normalize().toPath().startsWith(catalog.absoluteFile.normalize().toPath())
+    return plain || out.canonicalFile.toPath().startsWith(catalog.canonicalFile.toPath())
 }

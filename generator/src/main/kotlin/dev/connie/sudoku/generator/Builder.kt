@@ -57,12 +57,14 @@ internal class Builder(
             apply(next)
             current = next.trial
         }
-        // Shorten a solve that is longer than the band by adding what shortens it most.
+        // Tighten: while the solve is longer than the band, add the shortening move whose log
+        // fails the fewest scorer checks. (A move added only to fix a check once the solve fits
+        // the band would be an unused clue or given.)
         var extra = 0
         while (current.log.rounds > profile.band(fog).last) {
             if (++extra > MAX_TIGHTEN) return fail("solve stays longer than the band (" + current.log.rounds + " rounds)")
             step++
-            val next = shortest(current) ?: return fail("nothing shortens the solve")
+            val next = tighten(current) ?: return fail("nothing shortens the solve")
             apply(next)
             current = next.trial
         }
@@ -140,21 +142,56 @@ internal class Builder(
                 moves += Move(null, m.given, m.grid, m.trial, m.score - givenCost(current), m.added)
             }
         }
-        // Placing moves win; otherwise the clue that removes the most candidates (a setup step).
+        // Placing moves win; otherwise the clue that removes the most candidates (a setup step);
+        // in fog, otherwise a given that uncovers more of the grid.
         val pool = moves.filter { it.added > 0 }.ifEmpty { moves.filter { it.clue != null && it.score > 0 } }
+            .ifEmpty { moves.filter { it.given != null && fog && it.trial.visible.size > current.visible.size } }
         if (pool.isEmpty()) return null
         val best = pool.maxOf { it.score }
         return pool.filter { it.score >= best - 1e-9 }.random(tie)
     }
 
-    /** The move that shortens the solve the most, ties to the higher trial score. */
-    private fun shortest(current: Trial): Move? {
+    /**
+     * The shortening move whose log fails the fewest scorer checks, then has the fewest rounds.
+     * It aims at the cells the solve reaches late: thermometers through them, then
+     * wished thermometers, then givens on them. Ties prefer clues.
+     */
+    private fun tighten(current: Trial): Move? {
         val tie = Random(seed * 31 + step)
-        val moves = candidates(current, tie).mapNotNull { t -> solveOrNull(t)?.takeIf { it.log.solved }?.let { Move(t, null, witness, it, 0.0, 0) } }
-            .ifEmpty { givenCells(current, tie).mapNotNull { c -> solveOrNull(null, c to witness[c])?.takeIf { it.log.solved }?.let { Move(null, c to witness[c], witness, it, 0.0, 0) } } }
-        val best = moves.minOfOrNull { it.trial.log.rounds } ?: return null
-        if (best >= current.log.rounds) return null
-        return moves.filter { it.trial.log.rounds == best }.random(tie)
+        val beats = current.log.beats.filter { it.placements.isNotEmpty() }
+        val late = beats.drop(beats.size / 2).flatMap { b -> b.placements.map { it.cell } }.toSet()
+        val moves = mutableListOf<Pair<Move, Int>>()
+        fun consider(clue: Clue.Thermo?, given: Pair<Int, Int>?, grid: IntArray) {
+            val t = solveOrNull(clue, given, grid) ?: return
+            if (!t.log.solved) return
+            if (t.log.rounds < current.log.rounds) moves += Move(clue, given, grid, t, 0.0, 0) to failedChecks(t, clue)
+        }
+        for (t in candidates(current, tie, late)) consider(t, null, witness)
+        if (moves.isEmpty()) {
+            for (shape in wishShapes(current, tie, late)) {
+                val grid = GridSearch(globals, Random(seed * 1_000_003 + step * 97 + wishes)).find(clues + shape, givens, nodes = 5_000, restarts = 5) ?: continue
+                wishes++
+                consider(shape, null, grid)
+            }
+        }
+        if (moves.isEmpty()) for (c in late.shuffled(tie).take(GIVEN_CAP)) consider(null, c to witness[c], witness)
+        if (moves.isEmpty()) return null
+        val fewest = moves.minOf { it.second }
+        val rounds = moves.filter { it.second == fewest }.minOf { it.first.trial.log.rounds }
+        val best = moves.filter { it.second == fewest && it.first.trial.log.rounds == rounds }.map { it.first }
+        return best.filter { it.clue != null }.ifEmpty { best }.random(tie)
+    }
+
+    /** Scorer checks the trial log fails (no uniqueness search), with [extra] counted as placed. */
+    private fun failedChecks(t: Trial, extra: Clue.Thermo?): Int = checks(t, extra).count { it.evaluated && !it.passed }
+
+    /** Checks 3 to 8 from the log, plus the budget (check 9). */
+    private fun checks(t: Trial, extra: Clue.Thermo?): List<CheckResult> {
+        val grid = t.puzzle.load().grid
+        val clueCells = (clues + listOfNotNull(extra)).map { it.cells.toSet() }
+        val budget = Scorer.budgetUsed(t.log, profile) <= profile.budget
+        return Scorer.evaluate(t.log, grid, clueCells, emptyList(), profile) +
+            CheckResult(9, Scorer.NAMES[8], budget, reason = if (budget) null else "budget: over")
     }
 
     private fun evaluate(current: Trial, clue: Clue.Thermo?, given: Pair<Int, Int>?, grid: IntArray): Move? {
@@ -213,8 +250,8 @@ internal class Builder(
     // ---- proposer ----
 
     /** Thermometers rising in the witness that fit beside the placed ones (spec: Clue proposer). */
-    private fun candidates(current: Trial, tie: Random): List<Clue.Thermo> {
-        val open = (0 until Board.CELLS).filter { it !in givens && it !in current.placed }.toSet()
+    private fun candidates(current: Trial, tie: Random, target: Set<Int>? = null): List<Clue.Thermo> {
+        val open = target ?: (0 until Board.CELLS).filter { it !in givens && it !in current.placed }.toSet()
         val area = if (fog) current.visible else null
         val found = ClueShapes.thermoWalks(recipe.thermoCells, recipe.thermoMaxTurns, used(), area) { path ->
             witness[path.last()] > witness[path[path.size - 2]]
@@ -224,8 +261,8 @@ internal class Builder(
     }
 
     /** Shapes without values for wishes: random walks of the recipe's lengths that fit. */
-    private fun wishShapes(current: Trial, tie: Random): List<Clue.Thermo> {
-        val open = (0 until Board.CELLS).filter { it !in givens && it !in current.placed }
+    private fun wishShapes(current: Trial, tie: Random, target: Set<Int>? = null): List<Clue.Thermo> {
+        val open = target?.toList() ?: (0 until Board.CELLS).filter { it !in givens && it !in current.placed }
         val area = if (fog) current.visible else null
         val out = LinkedHashSet<List<Int>>()
         var tries = 0
@@ -261,23 +298,24 @@ internal class Builder(
 
     /** Drops clues and givens the solve does not need (later ones first), keeping it solved inside the band. */
     private fun prune() {
+        fun keeps(t: Trial?) = t != null && t.log.solved && t.log.rounds <= profile.band(fog).last
         for (cell in givens.keys.toList().reversed()) {
             val digit = givens.remove(cell)!!
             val t = solveOrNull()
-            if (t == null || !t.log.solved || t.log.rounds > profile.band(fog).last) givens[cell] = digit
+            if (!keeps(t)) givens[cell] = digit
         }
         for (clue in clues.toList().reversed()) {
             val at = clues.indexOf(clue)
             clues.removeAt(at)
             val t = solveOrNull()
-            if (t == null || !t.log.solved || t.log.rounds > profile.band(fog).last) clues.add(at, clue)
+            if (!keeps(t)) clues.add(at, clue)
         }
     }
 
     companion object {
         const val TOOL = "variant-sudoku designer 1"
         const val MAX_STEPS = 40
-        const val MAX_TIGHTEN = 8
+        const val MAX_TIGHTEN = 12
         const val CANDIDATE_CAP = 60
         const val WISHES_PER_STEP = 6
         const val GIVEN_CAP = 30

@@ -103,29 +103,37 @@ The traced solver (TracedSolver.kt) solves with logic only and logs every step. 
 item is its own source: one thermometer line, arrow, cage, line or little-killer clue.
 Kropki and XV marks have their own fog visibility but run and log as one source per spec.
 Every first elimination and every placement is logged with its sources and technique, and a
-placement that needs two clue or global sources together is an aha. A beat is one round
+placement or elimination that needs two clue or global sources together is an aha. A beat is one round
 without fog and one reveal pass with fog; under fog it calls the engine's visibleFog, so
 lights, triggers and reveal-gated triggers work for hand-made puzzles too.
 
 Its full mode, used by the scorer, adds hidden pairs, pointing and claiming to the house
 logic (Techniques.kt), clue pointing and the 45 rule for cages, renbans and thermos
 (ClueLogic.kt), and under fog uses the visible part of partly covered clues
-(PartialView.kt). An aha step is a placement or elimination that needs two clue or global
-sources together; at Easy it is a score bonus, not a requirement. Its Grader-compatible mode makes exactly Grader's deductions. Random
+(PartialView.kt). Last, only in a round where nothing else moves, it removes a candidate whose
+placement is refuted directly: after plain sees one clue alone, a house or a cell breaks
+(one-step-contradiction), or, at depth 2, after one more round of the other techniques
+(two-step-contradiction, cells with up to three candidates). A stalled round removes only the
+first refuted candidate, trying depth 1 first and cells with fewer candidates first. Each step
+logs its depth and the
+breaking clue. Aha steps are not required at Easy; the report records a bonus for them. Its Grader-compatible mode makes exactly Grader's deductions. Random
 recipes still grade with Grader; tests keep that mode equal to Grader and pin each recipe's
 output byte for byte.
 
 The scorer (Scorer.kt) checks a puzzle against the solve-path rules with the thresholds in
-Difficulty.kt: solved, every clue and given used, an early small break-in, no stalls or
-floods, no box hogging, at least one aha, the round band and given lateness. It writes an
+Difficulty.kt: solved, every clue and given used, an early small break-in (small, or from at most two clues placing on their own), no stalls (a round that only refutes a candidate is progress, at most twice in a row) or
+floods, no box hogging, the profile's minimum of aha steps (none at Easy), the round band, given
+lateness, and the difficulty budget: each technique use has a cost in Difficulty.kt and the
+total must fit the budget; the report gives the budget used. It writes an
 <id>.design.json with the checks, a short beat log and each given's first use.
 
 Calibration scores the hand-made puzzles of a catalog index without changing it:
 
     ./gradlew :generator:generate --args="--calibrate /workspace/sudoku-catalog/site/index.json --report /path/to/report-dir"
 
-It writes report.md, report.json and design/<id>.design.json. Each puzzle has a 10 s budget;
-slower ones are listed as not scored.
+It writes report.md, report.json and design/<id>.design.json. Each puzzle has a 20 s time
+limit, which --puzzle-seconds N changes; slower ones are listed as not scored. The homelab job
+runner (sudoku-job-client) runs calibrations with more threads and a longer limit.
 For each puzzle that stalls, the report also lists which harder techniques (naked or hidden
 triples, X-wing, a guess the Easy techniques refute) would make progress at the stall (StallProbe.kt).
 A puzzle with no stored solution is first solved by the full solver with fog off; if that

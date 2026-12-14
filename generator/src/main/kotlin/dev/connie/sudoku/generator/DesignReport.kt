@@ -29,6 +29,10 @@ object DesignReport {
                     for (p in b.placements) add("${addr(p.cell)}=${p.digits.single()} by " + p.sources.filter { it != Source.House }.joinToString("+").ifEmpty { "house" } + " via " + p.via.sorted().joinToString("+"))
                 }
                 put("eliminations", b.steps.count { it.kind == StepKind.Elimination })
+                val refuted = b.steps.filter { it.depth > 0 }
+                if (refuted.isNotEmpty()) putJsonArray("contradictions") {
+                    for (st in refuted) add(addr(st.cell) + "≠" + st.digits.single() + " by " + st.sources.joinToString("+") + " (depth " + st.depth + ")")
+                }
             }
         }
         putJsonArray("aha") {
@@ -45,6 +49,7 @@ object DesignReport {
         }
         put("totalGivenLateness", report.totalLateness)
         put("ahaBonus", report.ahaBonus)
+        put("budgetUsed", report.budgetUsed)
         putJsonArray("unused") { report.unused.forEach { add(it) } }
     }
 

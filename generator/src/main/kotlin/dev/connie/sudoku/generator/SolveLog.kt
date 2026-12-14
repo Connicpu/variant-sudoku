@@ -21,6 +21,8 @@ data class Step(
     val technique: String = "",
     /** For a placement, every technique that removed a candidate from the cell. */
     val via: Set<String> = emptySet(),
+    /** For a contradiction step, how many rounds the refutation used (1 or 2); 0 otherwise. */
+    val depth: Int = 0,
 )
 
 /**

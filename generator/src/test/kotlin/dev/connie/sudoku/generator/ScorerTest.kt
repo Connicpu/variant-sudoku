@@ -24,15 +24,45 @@ class ScorerTest {
     private fun check(number: Int, l: SolveLog, givens: List<GivenUse> = emptyList()) = Scorer.evaluate(l, grid, emptyList(), givens, profile).single { it.number == number }
 
     @Test
-    fun breakInIsThreeToSixDigitsEarlyInAtMostTwoBoxes() {
+    fun breakInIsOneToSixDigitsEarlyInAtMostTwoBoxes() {
         assertTrue(check(3, log(listOf(0, 1, 2), listOf(40), listOf(80), listOf(30))).passed)
         assertTrue(check(3, log(listOf(0, 1, 4), listOf(40), listOf(80), listOf(30))).passed)
-        assertEquals("break-in: too few digits", check(3, log(listOf(0, 1), listOf(40), listOf(80), listOf(30))).reason)
+        assertTrue(check(3, log(listOf(0), listOf(40, 41), listOf(80), listOf(30))).passed, "one digit is enough at Easy")
+        val strict = Scorer.evaluate(log(listOf(0, 1), listOf(40), listOf(80), listOf(30)), grid, emptyList(), emptyList(), profile.copy(breakInMin = 3)).single { it.number == 3 }
+        assertEquals("break-in: too few digits", strict.reason)
         assertEquals("break-in: late", check(3, log(emptyList(), emptyList(), listOf(0, 1, 2), listOf(3))).reason)
         assertEquals("break-in: spread out", check(3, log(listOf(0, 40, 80), listOf(41), listOf(30), listOf(31))).reason)
         assertEquals("break-in: too many digits", check(3, log((0..6).map { it * 9 }, listOf(40), listOf(41), listOf(42))).reason)
         val alongClue = Scorer.evaluate(log(listOf(0, 40, 80), listOf(41)), grid, listOf(setOf(0, 40, 80)), emptyList(), profile).single { it.number == 3 }
         assertTrue(alongClue.passed)
+    }
+
+    private fun clueStep(cell: Int, vararg ids: String) = Step(1, StepKind.Placement, cell, listOf(1), ids.map { Source.Clue(it) }.toSet())
+    private fun refutation(cell: Int) = Step(1, StepKind.Elimination, cell, listOf(1), setOf(Source.Clue("c")), Technique.ONE_STEP_CONTRADICTION, depth = 1)
+    private fun beats(vararg steps: List<Step>): SolveLog {
+        val l = log(listOf(0))
+        return l.copy(beats = steps.mapIndexed { i, st -> Beat(i + 1, (i + 1)..(i + 1), st, (0 until 81).toSet()) })
+    }
+
+    @Test
+    fun aBreakInFromAtMostTwoCluesAloneIgnoresDigitCountAndBoxes() {
+        val twenty = (0 until 20).map { clueStep(it * 4, if (it < 10) "t0" else "t1") }
+        assertTrue(check(3, beats(twenty, listOf(clueStep(1, "t0")))).passed)
+        val three = (0 until 12).map { clueStep(it * 4, "t" + it % 3) }
+        assertEquals("break-in: too many digits", check(3, beats(three, listOf(clueStep(1, "t0")))).reason)
+        val followOns = (0 until 3).map { clueStep(it * 4, if (it < 2) "t0" else "t1") } + (0 until 9).map { clueStep(50 + it, "t0", "t1", "t2") }
+        assertTrue(check(3, beats(followOns, listOf(clueStep(1, "t0")))).passed, "placements that need several sources are follow-ons")
+    }
+
+    @Test
+    fun aRefutationRoundIsProgressUpToTwoInARow() {
+        val place = listOf(clueStep(0, "a"))
+        val refute = listOf(refutation(5))
+        assertTrue(check(4, beats(refute, refute, place, refute, place)).passed)
+        assertTrue(check(3, beats(refute, refute, place)).passed, "refutation rounds do not delay the break-in")
+        assertEquals("flow: stall", check(4, beats(place, refute, refute, refute, place)).reason)
+        assertEquals("break-in: late", check(3, beats(refute, refute, refute, refute, place)).reason)
+        assertEquals("flow: stall", check(4, beats(place, emptyList(), emptyList(), place)).reason)
     }
 
     @Test
@@ -80,7 +110,7 @@ class ScorerTest {
     fun scoringAGeneratedPuzzleGivesEightChecksAndADesignRecord() {
         val generated = Generator(Recipes.all.first(), 100).generate("score-test", "Score test")!!
         val report = Scorer.score(generated.puzzle.load())
-        assertEquals((1..8).toList(), report.checks.map { it.number })
+        assertEquals((1..9).toList(), report.checks.map { it.number })
         assertTrue(report.checks.first().passed)
         assertEquals(generated.puzzle.givens.size, report.givens.size)
         val text = DesignReport.write("score-test", generated.puzzle.load().grid, report)

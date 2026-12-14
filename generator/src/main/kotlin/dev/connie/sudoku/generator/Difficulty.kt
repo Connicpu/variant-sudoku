@@ -5,10 +5,14 @@ data class DifficultyProfile(
     val name: String,
     /** The first placing beat must come at or before this beat. */
     val breakInBeat: Int = 2,
-    val breakInMin: Int = 3,
+    val breakInMin: Int = 1,
     val breakInMax: Int = 6,
     /** The break-in may span this many boxes, or lie along one clue. */
     val breakInBoxes: Int = 2,
+    /** A first beat with more digits or boxes still passes when at most this many clues place on their own. */
+    val breakInClues: Int = 2,
+    /** Consecutive beats that only refute a candidate before they count as a stall. */
+    val maxRefutationRun: Int = 2,
     /** Longest allowed run of consecutive beats that place nothing. */
     val maxStall: Int = 1,
     /** One beat may place at most this share of the cells... */
@@ -36,7 +40,25 @@ data class DifficultyProfile(
     val houseTechniques: Set<String> = Technique.EASY_HOUSE,
     /** Clue-and-house techniques (clue pointing, the 45 rule) allowed at this level. */
     val clueTechniques: Set<String> = Technique.EASY_CLUE,
+    /** Deepest contradiction the solver may use: 0 none, 1 one-step, 2 two-step. */
+    val contradictionDepth: Int = 2,
+    /** Cost of one use of each technique; techniques not listed (sees, singles, clues on their own) cost 0. */
+    val techniqueCost: Map<String, Double> = mapOf(
+        Technique.NAKED_PAIR to 0.5,
+        Technique.HIDDEN_PAIR to 1.0,
+        Technique.POINTING to 1.0,
+        Technique.CLAIMING to 1.0,
+        Technique.CLUE_POINTING to 1.0,
+        Technique.INNIES to 2.0,
+        Technique.ONE_STEP_CONTRADICTION to 2.0,
+        Technique.TWO_STEP_CONTRADICTION to 5.0,
+    ),
+    /** Most total technique cost a puzzle may use. */
+    val budget: Double = 18.5,
 ) {
+    /** Solver options with this profile's techniques. */
+    fun solverOptions(deadline: Long = Long.MAX_VALUE) = TracedSolver.Options(deadline = deadline, houseTechniques = houseTechniques, clueTechniques = clueTechniques, contradictionDepth = contradictionDepth)
+
     fun band(fog: Boolean): IntRange = if (fog) fogBand else plainBand
 }
 

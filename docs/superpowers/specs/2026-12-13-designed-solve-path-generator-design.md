@@ -71,8 +71,11 @@ A designed puzzle must have all five properties. Each becomes a scorer check (se
 4. **No box hogs the solve.** The solve may not stay inside one box for a long run, and one box
    may not take too large a share of the early progress. Boxes that open late are fine. A
    puzzle where half the boxes see no action until the rest are half solved is acceptable.
-5. **An aha step.** At least one step needs two different sources together: two clues, or a
-   clue and a whole-grid rule such as anti-knight, beyond plain row, column and box logic.
+5. **Aha steps.** Some steps need two different sources together: two clues, or a clue and a
+   whole-grid rule such as anti-knight, beyond plain row, column and box logic. Easy rewards
+   them but does not require one; harder levels can.
+6. **Within a difficulty budget.** Each technique has a cost, and the whole solve must fit the
+   level's budget, so harder moves such as contradictions are allowed but rationed.
 
 ## Scope
 
@@ -226,6 +229,45 @@ Two clue-and-house techniques follow (`ClueLogic.kt`; `Difficulty.Easy.clueTechn
 | `clue-pointing` | A group that must all differ (killer cage, renban line, strict thermometer) must contain some digits: every digit of every cage combination still possible, or all its candidates when there are as many as cells. When such a digit's spots in the group lie in one row, column or box, the rest of that house loses it. This covers a cage acting as a naked pair or triple. |
 | `innies` | The 45 rule: exact cages inside a full row, column or box leave up to three remaining cells a known total (a derived cage); cages that cover the house and stick out leave up to two outside cells a known total. Under fog it uses only wholly visible cages. |
 
+Last in the order comes the contradiction, which runs only in a round where every other
+technique made no progress, so break-ins and aha steps come from ordinary deductions when they
+exist. It tries each remaining candidate d of each empty cell:
+
+| Technique | Deduction |
+| --- | --- |
+| `one-step-contradiction` (depth 1) | Placing d removes d from the cell's row, column and box and from its whole-grid rule peers (anti-knight and so on), as plain sees. Then one clue judged on its own (one cage, thermo, arrow, Kropki spec, line) finds no fill, a house has no place left for a digit, or a peer has no candidates. Then d is removed, logged with the clue that broke (or the house) as its source. No follow-up placements, no second clue combined, no further rounds. |
+| `two-step-contradiction` (depth 2) | As depth 1, but one round of the other Easy techniques, then its naked singles and their sees, may run before the break must appear. No nested guess. Tried only in cells with at most three candidates, where a person would try a guess. |
+
+A stalled round tries guesses the way a person picks them: depth 1 before depth 2, and within a
+depth cells with fewer candidates first, then by cell index, digits ascending. It removes only
+the first refuted candidate; the next round goes back to the cheaper techniques. Depth is a
+profile setting (`contradictionDepth`, Easy 2) and each step logs its depth. Under fog the
+trial sees only what the beat sees: visible digits, visible clues and the visible parts of
+partial clues. A placement that follows a contradiction in the same round is not tested for an
+aha, because the round cannot be replayed without the guess. Grader-compatible mode never uses
+it.
+
+### Difficulty budget
+
+Each technique use has a cost from the profile (`techniqueCost`). One use is one technique
+applied by one source in one round (a pointing that clears three cells is one use); each
+refuted candidate is its own use. Sees, singles and a clue's own logic cost nothing. The total
+must fit the profile's `budget`.
+
+| Technique | Easy cost |
+| --- | --- |
+| sees, naked and hidden singles, a clue's own logic | 0 |
+| naked pair | 0.5 |
+| hidden pair, pointing, claiming, clue pointing | 1 |
+| innies | 2 |
+| one-step contradiction | 2 |
+| two-step contradiction | 5 |
+
+The Easy budget is 18.5: the lower quartile of the budget used by the 34 solved hand-made easy
+9x9 puzzles that need no contradiction (13.5; minimum 6, median 16.5, upper quartile 22) plus 5.
+The five extra points let a light solve afford about two one-step contradictions or one
+two-step contradiction on top of its ordinary techniques; two-step costs 2.5 times one-step.
+
 Clue logic is the engine's per clue, including cage and arrow sum combinations (a cage keeps
 only digits that appear in some combination reaching its total; an arrow keeps only bulb values
 and shaft digits that some shaft total can match). Every step records its technique: a house
@@ -357,19 +399,17 @@ anti-knight puzzle that is nearly every cell.
 
 The Easy set leaves these deductions out on purpose. Calibration lists which of them would make
 progress where a hand-made puzzle stalls (`StallProbe.kt`), with the 2026-12-13 counts over the
-71 stalled easy 9x9 puzzles:
+42 easy 9x9 puzzles that still stall with contradictions up to depth 2:
 
 | Deduction | Example at the stall | Stalled easy 9x9 it helps |
 | --- | --- | --- |
-| Naked or hidden triple | Andy Warhol: a hidden triple after 20 digits | 4 naked, 6 hidden |
-| X-wing | Odd/Even: an X-wing after 55 digits | 2 |
-| Refuted guess (bifurcation) | Frozen Picnic: r1c3 = 1 breaks a clue within one round of Easy logic, so r1c3 is not 1 | 65 |
+| Naked or hidden triple | Tiger (naked), Zip-a-Dee-Doo-Dah (hidden) | 3 naked, 3 hidden |
+| X-wing | Tiger | 1 |
+| Refuted guess (longer chain) | A guess that Easy logic refutes only after three or more rounds, or with a nested guess | 36 |
 
-A refuted guess within one round usually stands for a clue-and-house interaction a person sees
-directly (a digit that would leave a thermometer, arrow or cage with no fill), but there is no
-general sound rule for it short of trial, so it stays out of Easy. Hand-made fog puzzles stall
-for the same reason, not because of fog: 28 of the 30 also stall with every clue visible, and
-27 place nothing in their first beat because their opening is a guess of this kind.
+Longer chains stay beyond Easy. Hand-made fog puzzles mostly stall for the same reason, not
+because of fog: 23 of the 30 also stall with every clue visible. The other 7 solve with fog off
+but not under fog, where the opening depends on clues the first view does not show.
 
 ## Witness grid and wishes (phase 3)
 
@@ -650,12 +690,13 @@ the final gate and also prunes.
 | --- | --- | --- | --- |
 | 1 | Solves without guessing | The traced solver fills the grid with the stored solution. The catalog's `check-unique.sh` still runs afterward. | |
 | 2 | Every clue and given is used | See Pruning. | |
-| 3 | Clear break-in | The first beat that places a digit is within the first 2 beats, places 3 to 6 digits, and they sit in at most 2 boxes or along one clue. In fog they also sit in the starting window. | 2 beats, 3–6 digits, 2 boxes |
-| 4 | Steady flow | No two consecutive beats place nothing. No beat places more than 24 digits (30% of the grid) unless it starts when 49 or more cells (60%) are already filled, which is the final cleanup. | 24 digits, 60% |
+| 3 | Clear break-in | The first beat that places a digit is within the first 2 beats and either places 1 to 6 digits in at most 2 boxes or along one clue, or has at most 2 clues placing digits on their own (a placement that rests on exactly one clue or rule; placements that need several sources together are follow-ons and are not counted), however many digits or boxes. Long thermometers pass this way. In fog they also sit in the starting window. Beats that only refute a candidate do not count toward the 2 beats (see Steady flow). | 2 beats, 1–6 digits, 2 boxes, or 2 clues alone |
+| 4 | Steady flow | No two consecutive beats place nothing. A beat that places nothing but applies a contradiction refutation is progress, not idle, and counts as 0 placements for the flood limit and the round band; more than 2 such beats in a row are a stall.  No beat places more than 24 digits (30% of the grid) unless it starts when 49 or more cells (60%) are already filled, which is the final cleanup. | 24 digits, 60% |
 | 5 | No box hogs | No run of more than 3 consecutive beats that place only in one box. No box takes more than one third of the placements in the first half of the solve. | 3 beats, 33% |
-| 6 | Aha steps | At least the profile's minimum of aha steps. Easy requires none: each aha step (up to 3) adds a bonus of 1 to the score instead, and harder profiles can require them. | Easy: 0, bonus 1 × up to 3 |
+| 6 | Aha steps | At least the profile's minimum of aha steps. Easy requires none; harder profiles can. The report records an aha bonus (1 per step, up to 3) for ranking candidates; no check reads it. | Easy: 0 |
 | 7 | Difficulty band | The round count is inside the recipe's band. | Plain 3..7; fog 6..24 |
 | 8 | Given lateness | No given is first used more than half the solve after it became visible (see Given lateness). | 0.5 |
+| 9 | Budget | The solve's total technique cost fits the profile budget (see Difficulty budget). The report gives the budget used. | Easy: 18.5 |
 
 Notes:
 
@@ -707,9 +748,9 @@ val symmetry: SymmetryChoice? = null              // designed only; null means s
 
 `Difficulty` is an enum with one entry, `Easy`. Each entry maps to a **profile** in
 `Difficulty.kt` that holds every tunable the builder and scorer use: the round band, the
-progress range (2..8), the break-in limits (2 beats, 3–6 digits, 2 boxes), the flood cap and
+progress range (2..8), the break-in limits (2 beats, 1–6 digits, 2 boxes, or 2 clues alone), the refutation-run cap (2), the flood cap and
 cleanup threshold (30%, 60%), the aha minimum and bonus (Easy: 0, 1 per step up to 3), the
-house and clue techniques, the box limits (3 beats, one third), the given costs
+house and clue techniques, the contradiction depth (2), the technique costs and budget, the box limits (3 beats, one third), the given costs
 (`base_given_cost` 4, `lateness_weight` 8, `expected_beats`), the given lateness ceiling (0.5),
 and the candidate weights, including the symmetry weight (0.5).
 Adding a level later means adding a profile.
@@ -797,8 +838,10 @@ Tests are in `generator/src/test` and `engine/src/test`.
 - Split and combined clue specs give identical results.
 - Source attribution on small hand-built puzzles with known answers.
 - Each scorer check, with a passing and a failing puzzle: break-in too wide or too late, a
-  two-beat stall, a 25-digit flood, a four-beat run in one box, no aha step, rounds outside the
-  band.
+  two-beat stall, a 25-digit flood past the 30% cap, a break-in from two clues alone with many digits, refutation rounds as progress and the 2-round cap, a four-beat run in one box, fewer aha
+  steps than a profile's minimum, rounds outside the band, a solve over budget.
+- Contradictions: a depth-1 refutation names the breaking clue, depth 0 and Grader mode never
+  refute, a contradiction round has no other technique, and the budget counts uses as above.
 - The aha test on a puzzle where two sources are both needed and on one where one source would
   have been enough.
 - Pruning removes a decorative clue and a decorative given and keeps the rest.

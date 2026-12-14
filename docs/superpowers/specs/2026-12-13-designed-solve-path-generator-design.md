@@ -527,6 +527,10 @@ Given the witness, the proposer lists candidate clues of the kinds the recipe al
    adds. Keep the best-scoring move that places a digit. When no move places anything (an empty
    grid with short thermometers), place the clue that removes the most candidates as a setup
    step. In fog, when no clue removes anything either, pick the highest-scoring given (the candidates it removes, minus the given's cost) among the givens that uncover more of the grid.
+   Every placing move after the first is checked on its own trial log: it is dropped if it
+   undoes a passing break-in (check 3) or sets off a flood (check 4), since a new clue can shift
+   earlier beats. In fog, a move whose biggest beat places more digits than before (beyond the
+   progress range) loses up to the reveal weight, so reveals open a few cells per beat.
 5. **Repeat** from step 3 until the traced solver solves the grid (at most 40 steps).
 6. **Tighten.** While the solve is longer than the round band, add a move that shortens it, up
    to 12 times. Moves aim at the late cells, the ones placed in the second half of the placing

@@ -510,7 +510,7 @@ Given the witness, the proposer lists candidate clues of the kinds the recipe al
    rounds; ties prefer clues. Moves only shorten: once the solve fits the band, anything added
    to fix a check would be an unused clue or given (check 2).
 7. **Prune.** Remove givens, then clues, latest first, whenever the puzzle still solves inside
-   the band.
+   the band and a passing break-in still passes.
 8. **Finish.** The scorer must pass every check and the engine's search must find exactly one
    solution; otherwise the seed fails with the reason.
 

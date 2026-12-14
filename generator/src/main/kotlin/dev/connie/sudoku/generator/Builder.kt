@@ -204,6 +204,9 @@ internal class Builder(
         val w = profile.weights
         // Before anything places, a step is judged by the candidates it removes (spec: setup steps).
         var score = if (added > 0) w.progress * progress(added) else minOf(1.0, eliminations(trial) / 40.0) - minOf(1.0, eliminations(current) / 40.0)
+        // Before the break-in, a setup step that adds an earning step (one the profile's break-in
+        // rule accepts) is worth more: it is what the first placement will need.
+        if (added == 0 && current.placed.isEmpty() && profile.breakInTechniqueCost > 0 && earning(trial) > earning(current)) score += w.interactionPair
         val recent = current.log.beats.filter { it.placements.isNotEmpty() }.takeLast(2).flatMap { b -> b.placements.map { Board.box(it.cell) } }.toSet()
         if (added > 0) score += w.freshness * newCells.count { Board.box(it) !in recent }.toDouble() / added
         val filledShare = (givens.size + current.placed.size).toDouble() / Board.CELLS
@@ -217,6 +220,11 @@ internal class Builder(
         }
         return Move(clue, given, grid, trial, score, added)
     }
+
+    /** Eliminations that would earn the break-in: a costly technique, or two sources together. */
+    private fun earning(t: Trial): Int =
+        t.log.beats.sumOf { b -> b.steps.count { it.kind == StepKind.Elimination && (profile.techniqueCost[it.technique] ?: 0.0) >= profile.breakInTechniqueCost } } +
+            t.log.aha.count { it.kind == StepKind.Elimination }
 
     private fun eliminations(t: Trial): Int = t.log.beats.sumOf { b -> b.steps.filter { it.kind == StepKind.Elimination }.sumOf { it.digits.size } }
 
@@ -301,7 +309,10 @@ internal class Builder(
 
     /** Drops clues and givens the solve does not need (later ones first), keeping it solved inside the band. */
     private fun prune() {
-        fun keeps(t: Trial?) = t != null && t.log.solved && t.log.rounds <= profile.band(fog).last
+        // A removal must keep the solve inside the band and must not undo an earned break-in.
+        val breakIn = solveOrNull()?.let { t -> checks(t, null).single { it.number == 3 }.passed } ?: false
+        fun keeps(t: Trial?) = t != null && t.log.solved && t.log.rounds <= profile.band(fog).last &&
+            (!breakIn || checks(t, null).single { it.number == 3 }.passed)
         for (cell in givens.keys.toList().reversed()) {
             val digit = givens.remove(cell)!!
             val t = solveOrNull()

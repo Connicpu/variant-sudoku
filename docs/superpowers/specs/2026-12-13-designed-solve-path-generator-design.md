@@ -777,8 +777,8 @@ play, the log shows why.
 ## Recipe settings and the difficulty profile
 
 `Recipe` has no build, difficulty, window or symmetry fields. The builder takes the profile
-(default `Difficulty.Easy`) and optional `symmetryPin` and `windowPin` as constructor arguments,
-and only tests pin. The routine keeps building every recipe at random.
+(default `Difficulty.DesignedEasy`) and optional `symmetryPin` and `windowPin` as constructor arguments,
+and only tests pin. The random build is unchanged and still builds from `Recipes.all`.
 
 `Difficulty` holds two profiles: `Easy`, which calibration uses for hand-made puzzles, and
 `DesignedEasy`, the builder's default, which is `Easy` with an earned break-in
@@ -792,31 +792,32 @@ house and clue techniques, the contradiction depth (2), the technique costs and 
 and the candidate weights, including the symmetry weight (0.5).
 Adding a level later means adding a profile.
 
-In designed mode the clue ranges already on `Recipe` (`thermos`, `arrows`, `cages`,
-`dots`, `xv`) mean "at least the first, at most the last" in the finished puzzle. The
-builder stops adding a kind at the maximum, and the scorer requires the minimum. `maxRounds`,
-`maxGivens` and `minGivens` are ignored by the designed build, since the profile and the
-scorer take over those jobs. The random build ignores the new fields, so existing recipes are
-unchanged.
+In designed mode the clue ranges on `Recipe` (`thermos`, `arrows`) only decide which kinds
+the builder proposes: a kind whose range ends above 0 is proposed. The builder does not count
+clues against the range, and the scorer does not check it. The builder fails a puzzle with
+more givens than the recipe's `maxGivens`. `maxRounds` and `minGivens` are not used by the
+designed build; the profile's round band takes over from `maxRounds`.
 
 Rules for `Recipes.all`:
 
-- Designed recipes are listed in `--list`, marked as designed, and can be named with
-  `--recipe`.
-- When `--recipe` is not given, the default rotation covers only random recipes until
-  Connie approves the designed ones, so the default does not change.
-- `GeneratorInfo.recipe` names the designed recipe, so the catalog records which build a
-  puzzle came from. `GeneratorInfo` keeps its current fields.
+- Designed recipes live in `DesignedRecipes.kt`, apart from `Recipes.all`. `--designed
+  --recipe A,B` names them. They are not in `--list`, which prints the random recipes.
+- The random build's default rotation is `Recipes.all` and does not include designed
+  recipes.
+- `GeneratorInfo.recipe` names the base recipe (for example `thermo` for
+  `designed-thermo`), and `GeneratorInfo.grade` is `designed easy`.
 
-First designed recipes:
+Designed recipes, each built on the random recipe of the same rules:
 
-| Recipe | Rules | Clues |
+| Recipe | Base recipe | Rules |
 | --- | --- | --- |
-| `designed-knight-long-thermo` | Anti-knight, long thermometers (6–9 cells, up to 4 bends) | 4..7 thermometers |
-| `designed-fog-thermo` | Fog of war with thermometers, starting window | 4..10 thermometers |
+| `designed-thermo` | `thermo` | Thermometers |
+| `designed-knight-long-thermo` | `knight-long-thermo` | Anti-knight, long thermometers (6–9 cells, up to 4 bends) |
+| `designed-knight-arrow` | `knight-arrow` | Anti-knight, arrows |
+| `designed-fog-thermo` | `fog-thermo` | Fog of war with thermometers, starting window |
 
-More follow in the same way, because the builder is general. The designed fog recipes use
-`fog = true` plus the window.
+More can follow in the same way, because the builder is general. The designed fog recipes use
+the base recipe's `fog = true` plus the window.
 
 ## Budgets and failure
 
@@ -852,9 +853,9 @@ Designed puzzles go through the same gate as every generated puzzle:
 - `promote.py` and `publish.sh` are reused as they are, and `publish.sh` never runs with
   `--delete`.
 - `add-generated.sh` is specific to `knight-long-thermo` (it filters on at least four
-  thermometers and at least six givens). It gains a `--recipe` option, with the current
-  recipe as its default. The given-count filter applies only to `knight-long-thermo`, because
-  designed puzzles aim for few or no givens.
+  thermometers and at least six givens). Designed puzzles go through the separate
+  `tools/add-designed.sh`, which builds them with `--designed` on the job runner and takes
+  `--recipe` to pick designed recipes.
 
 ## Testing
 
@@ -906,7 +907,7 @@ Tests are in `generator/src/test` and `engine/src/test`.
 
 **Recipes (phase 4)**
 
-- `everyRecipeMakesAUniqueEasyPuzzle` also covers the designed recipes.
+- `BuilderTest` checks the designed recipe list, that each uses `DesignedEasy`, and the catalog rows.
 - Default rotation excludes designed recipes.
 
 ### Calibration

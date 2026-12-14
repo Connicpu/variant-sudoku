@@ -185,6 +185,21 @@ internal class Builder(
     /** Scorer checks the trial log fails (no uniqueness search), with [extra] counted as placed. */
     private fun failedChecks(t: Trial, extra: Clue?): Int = checks(t, extra).count { it.evaluated && !it.passed }
 
+    private var stepChecksFor: Trial? = null
+    private var stepChecksValue: List<CheckResult> = emptyList()
+
+    /** [checks] of the current trial, computed once per step. */
+    private fun stepChecks(current: Trial): List<CheckResult> {
+        if (stepChecksFor !== current) { stepChecksFor = current; stepChecksValue = checks(current, null) }
+        return stepChecksValue
+    }
+
+    private fun List<CheckResult>.passes(number: Int) = single { it.number == number }.passed
+    private fun List<CheckResult>.flood() = any { it.reason == "flow: flood" }
+
+    /** Most digits one beat places. */
+    private fun burst(t: Trial): Int = t.log.beats.maxOfOrNull { it.placements.size } ?: 0
+
     /** Checks 3 to 8 from the log, plus the budget (check 9). */
     private fun checks(t: Trial, extra: Clue?): List<CheckResult> {
         val grid = t.puzzle.load().grid
@@ -200,6 +215,14 @@ internal class Builder(
         val added = newCells.size
         pendingClue = clue
         if (added > 0 && current.placed.isEmpty() && !breakInOk(trial)) return null
+        // Every later move must keep an earned break-in and must not set off a flood: both are
+        // checked on the move's own log, since a new clue can shift earlier beats.
+        if (added > 0 && current.placed.isNotEmpty()) {
+            val before = stepChecks(current)
+            val after = checks(trial, clue)
+            if (before.passes(3) && !after.passes(3)) return null
+            if (!before.flood() && after.flood()) return null
+        }
         if (fog && clue != null && !clue.cells.all { it in current.visible }) return null
         val w = profile.weights
         // Before anything places, a step is judged by the candidates it removes (spec: setup steps).
@@ -213,6 +236,8 @@ internal class Builder(
         val slotOpen = current.placementAha == 0 && filledShare >= 0.33
         if (trial.placementAha > current.placementAha) score += if (slotOpen) w.interactionTriple else w.interactionPair
         if (fog) score += w.reveal * minOf(1.0, (trial.visible - current.visible).size / 9.0)
+        // In fog, prefer reveals that open a few cells per beat over a cascade.
+        if (fog && added > 0) score -= w.reveal * maxOf(0, burst(trial) - maxOf(burst(current), profile.progressRange.last)) / 9.0
         if (clue != null) {
             score += w.shape * shapeSmoothness(clue) / 100.0
             if (recipe.preferLongThermos && clue is Clue.Thermo) score += w.length * clue.path.size / 9.0

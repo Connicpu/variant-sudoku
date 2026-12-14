@@ -127,6 +127,16 @@ lateness, and the difficulty budget: each technique use has a cost in Difficulty
 total must fit the budget; the report gives the budget used. It writes an
 <id>.design.json with the checks, a short beat log and each given's first use.
 
+A dev-only command builds puzzles along their solve path with the phase 3 builder
+(Builder.kt, ClueShapes.kt) and writes them, their design reports and a summary.md to a folder
+outside the catalog; it is not part of the routine:
+
+    ./gradlew :generator:generate --args="--design thermo,knight-long-thermo,fog-thermo --out /path/to/samples --count 3"
+
+The builder keeps a witness grid instead of a fixed solution, adds the best thermometer, wished
+thermometer or given whenever the traced solver is stuck, prunes what the solve does not need,
+and keeps a puzzle only when the scorer passes every check and the solution is unique.
+
 Calibration scores the hand-made puzzles of a catalog index without changing it:
 
     ./gradlew :generator:generate --args="--calibrate /workspace/sudoku-catalog/site/index.json --report /path/to/report-dir"

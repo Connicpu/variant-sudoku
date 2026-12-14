@@ -118,9 +118,9 @@ flowchart LR
 | Piece | File | New or changed |
 | --- | --- | --- |
 | Traced solver | `TracedSolver.kt` | New. `Grader` delegates to it. |
-| Clue proposer | `Proposer.kt`, `ClueShapes.kt` | New. The shape code moves out of `Layout.kt`. |
-| Witness grid | `Witness.kt` | New. Extends `Generator.randomSolution`. |
-| Builder | `Builder.kt` | New. |
+| Clue proposer | `Builder.kt`, `ClueShapes.kt` | New. `Layout.kt` keeps its own shape code. |
+| Witness grid | `Builder.kt` (`GridSearch`) | New. Follows `Generator.randomSolution`. |
+| Builder | `Builder.kt` | New. Thermometers so far (see Builder). |
 | Scorer | `Scorer.kt` | New. |
 | Recipe settings | `Recipes.kt`, `Difficulty.kt` | Changed. |
 | Fog model | `Design.kt`, engine `Puzzle.kt`, `PlayState.kt`, `Progress.kt` | Changed. |
@@ -447,15 +447,15 @@ A **wish** is a clue shape the builder wants but the witness cannot supply:
 
 The **grid search** looks for a new witness for a wish:
 
-- It extends `Generator.randomSolution`, the existing depth-first search with random branch
-  order, `Random(seed)`, and the engine's `propagate`. That search already takes a starting
-  `values` array, so placed givens go in as starting digits. For clues, it builds the loaded
-  puzzle from a `Design` that holds the placed clues plus the wished one. `Design.constraints()`
-  already knows how to turn every clue kind into its engine constraint.
-- A small addition to `Design` builds a puzzle from explicit given digits. Today
-  `Design.puzzle` prints digits from `Design.solution`, which the builder does not have yet.
-- Its limit per call is the existing 5,000 nodes per attempt, with up to 5 restarts instead of the
-  random build's 20, so a hopeless wish fails cheaply.
+- `GridSearch` (in `Builder.kt`) is `Generator.randomSolution`'s depth-first search with random
+  branch order and the engine's `propagate`, taking the placed givens as starting digits and the
+  placed clues plus the wished one through a `Design` (`Design.constraints()` turns every clue
+  kind into its engine constraint). Partial grids are only checked for contradiction; a full
+  grid is validated against every rule.
+- The builder prints givens from the witness, which is the unique solution once the puzzle is
+  finished, so `Design` is used unchanged.
+- Its limit per call is 5,000 nodes per attempt with up to 5 restarts for a wish (20 for the
+  setup witness), so a hopeless wish fails cheaply.
 - If it finds a grid, that grid becomes the witness and the clue is placed. If it does not, the
   wish is dropped and the builder tries another candidate or wish.
 - Its random choices come from a generator seeded from the recipe seed and the step number, so
@@ -465,15 +465,13 @@ The **grid search** looks for a new witness for a wish:
 
 Given the witness, the proposer lists candidate clues of the kinds the recipe allows.
 
-- It reuses the shape code in `Layout.kt`: `findThermos`, `findArrows`, `findCages`,
-  `findDots`, `findXvs`, `validArrow`, the smoothness scores in `Aesthetic.kt`, and the
-  `LineSpace` rules that keep lines from sharing cells or crossing in one 2×2 block. Today those
-  are private to `Layout.kt`. They move to a new file, `ClueShapes.kt`, with internal
-  visibility, and `Layout` calls them from there. The random build's behaviour does not change.
-- The proposer also needs shapes without a witness for wishes. The walk that
-  `findThermos` uses to enumerate paths is split in two: one part enumerates self-avoiding
-  walks within a length and a turn limit (`thermoCells`, `thermoMaxTurns`), and the other
-  keeps those that rise in a given grid. Wishes use the first part alone.
+- The builder proposes thermometers. `ClueShapes.kt` holds the walks: `thermoWalks` enumerates
+  self-avoiding king walks within the recipe's length and turn limits (`thermoCells`,
+  `thermoMaxTurns`), with no reversal, kept step by step when they rise in the witness;
+  `randomWalk` draws shapes without values for wishes. `Space` keeps lines from sharing cells or
+  crossing in one 2×2 block, the same rule as `Layout`'s `LineSpace`. `Layout.kt` keeps its own
+  copies, so the random build's output does not change. Arrows, cages, dots and X/V are not yet
+  proposed.
 - Candidates must overlap at least one cell that is not yet determined, or they cannot help.
   In fog they must lie entirely in currently uncovered cells.
 - The list is capped at 60 candidates per step. If more qualify, the cap is filled by shape
@@ -495,11 +493,20 @@ Given the witness, the proposer lists candidate clues of the kinds the recipe al
    For fog, draw the starting window (below).
 2. **Break-in.** Choose the first clue with the break-in rule below.
 3. **Run.** Run the traced solver on everything placed so far, until it solves or is stuck.
-4. **Stuck.** Gather candidates from the proposer and wishes. Trial-solve each one: place it,
-   run the traced solver, and measure what it adds. Score each trial and keep the best. If the
-   best is a wish, run the grid search first, and only place the clue if it finds a grid.
-5. **Repeat** from step 3 until the traced solver solves the grid.
-6. **Finish.** Hand the design to the scorer.
+4. **Stuck.** Gather candidates from the proposer (up to 60). If none places 2 or more digits,
+   draw up to 6 wished shapes and run the grid search for each; a found grid becomes the
+   witness for that trial. If still none places 2 or more, try up to 30 visible undetermined
+   cells as givens. Trial-solve each: place it, run the traced solver, and measure what it
+   adds. Keep the best-scoring move that places a digit. When no move places anything (an empty
+   grid with short thermometers), place the clue that removes the most candidates as a setup
+   step.
+5. **Repeat** from step 3 until the traced solver solves the grid (at most 40 steps).
+6. **Tighten.** While the solve is longer than the round band, add the candidate (or else the
+   given) that shortens it most, up to 8 times.
+7. **Prune.** Remove givens, then clues, latest first, whenever the puzzle still solves inside
+   the band.
+8. **Finish.** The scorer must pass every check and the engine's search must find exactly one
+   solution; otherwise the seed fails with the reason.
 
 Adding a clue only adds eliminations, so earlier deductions remain valid. A clue added for a
 later stage may also fire in an earlier round of the final solve. The log of the finished puzzle,
@@ -520,7 +527,7 @@ calibrated (see Testing).
 | Length (recipes with `preferLongThermos`) | Thermometer length divided by 9. | 1 |
 | Symmetry | 1 if the candidate or wish is the image, under the chosen symmetry, of a clue of the same kind already placed; 0 otherwise. Always 0 when no symmetry was chosen. | 0.5 |
 
-A trial with `n = 0` is discarded. Ties are broken by a draw from `Random(seed * 31 + step)`.
+A trial with `n = 0` only counts as a setup step (step 4). Ties are broken by a draw from `Random(seed * 31 + step)`.
 
 ### Symmetry as a soft preference
 

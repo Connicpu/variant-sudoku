@@ -120,7 +120,7 @@ flowchart LR
 | Traced solver | `TracedSolver.kt` | New. `Grader` delegates to it. |
 | Clue proposer | `Builder.kt`, `ClueShapes.kt` | New. `Layout.kt` keeps its own shape code. |
 | Witness grid | `Builder.kt` (`GridSearch`) | New. Follows `Generator.randomSolution`. |
-| Builder | `Builder.kt` | New. Thermometers so far (see Builder). |
+| Builder | `Builder.kt` | New. Thermometers and arrows (see Builder). |
 | Scorer | `Scorer.kt` | New. |
 | Recipe settings | `Recipes.kt`, `Difficulty.kt` | `Difficulty.kt` holds the profile; `Recipes.kt` is unchanged. |
 | Fog model | `Design.kt`, engine `Puzzle.kt`, `PlayState.kt`, `Progress.kt` | Changed. |
@@ -286,8 +286,9 @@ that cell, and through it the visible part. Deeper covered cells, and clues with
 cell, stay unread, and a digit is only placed in a lit cell. The technique cost discount still
 counts lit cells only.
 
-Calibration's report adds a fog cost table when any hand-made fog puzzle solves, and
-`--fog-only` scores just the fog-of-war puzzles.
+Calibration's report includes a fog cost table when any hand-made fog puzzle solves. It compares
+their technique cost, as scored and with the designed fog discount, against the calibration
+`Easy` budget (18.5), not the designed budget of 22. `--fog-only` scores just the fog-of-war puzzles.
 
 Clue logic is the engine's per clue, including cage and arrow sum combinations (a cage keeps
 only digits that appear in some combination reaching its total; an arrow keeps only bulb values
@@ -486,13 +487,17 @@ The **grid search** looks for a new witness for a wish:
 
 Given the witness, the proposer lists candidate clues of the kinds the recipe allows.
 
-- The builder proposes thermometers. `ClueShapes.kt` holds the walks: `thermoWalks` enumerates
+- The builder proposes thermometers and arrows, whichever the recipe allows (`thermos`,
+  `arrows`). `ClueShapes.kt` holds the walks: `thermoWalks` enumerates
   self-avoiding king walks within the recipe's length and turn limits (`thermoCells`, capped
   at 8 cells because a 9-cell thermometer fixes all its digits on its own, and `thermoMaxTurns`), with no reversal, kept step by step when they rise in the witness;
   `randomWalk` draws shapes without values for wishes. `Space` keeps lines from sharing cells or
   crossing in one 2×2 block, the same rule as `Layout`'s `LineSpace`. `Layout.kt` keeps its own
-  copies, so the random build's output does not change. Arrows, cages, dots and X/V are not yet
-  proposed.
+  copies, so the random build's output does not change.
+- Arrows are walks of 3 or 4 cells (a bulb and a 2- or 3-cell shaft, one bend at most), from the
+  same `thermoWalks` enumeration, kept when the shaft sums to the bulb in the witness. Wished
+  arrows are random walks of the same sizes, bulb first; the grid search makes them hold.
+  Cages, dots and X/V are not yet proposed.
 - Candidates must overlap at least one cell that is not yet determined, or they cannot help.
   In fog they must lie entirely in currently uncovered cells.
 - The list is capped at 60 candidates per step. If more qualify, the cap is filled by shape
@@ -525,7 +530,8 @@ Given the witness, the proposer lists candidate clues of the kinds the recipe al
 5. **Repeat** from step 3 until the traced solver solves the grid (at most 40 steps).
 6. **Tighten.** While the solve is longer than the round band, add a move that shortens it, up
    to 12 times. Moves aim at the late cells, the ones placed in the second half of the placing
-   beats: thermometers through them (up to 60), else up to 6 wished thermometers through them,
+   beats: clues through them (thermometers or arrows, up to 60 of each kind), else up to 6 wished
+   clues through them,
    else up to 30 of them as givens. Among the moves that shorten the solve, the builder takes
    the one whose trial log fails the fewest of checks 3 to 9, then the one with the fewest
    rounds; ties prefer clues. Moves only shorten: once the solve fits the band, anything added
@@ -771,8 +777,8 @@ play, the log shows why.
 ## Recipe settings and the difficulty profile
 
 `Recipe` has no build, difficulty, window or symmetry fields. The builder takes the profile
-(default `Difficulty.Easy`) and optional `symmetryPin` and `windowPin` as constructor arguments,
-and only tests pin. The routine keeps building every recipe at random.
+(default `Difficulty.DesignedEasy`) and optional `symmetryPin` and `windowPin` as constructor arguments,
+and only tests pin. The random build is unchanged and still builds from `Recipes.all`.
 
 `Difficulty` holds two profiles: `Easy`, which calibration uses for hand-made puzzles, and
 `DesignedEasy`, the builder's default, which is `Easy` with an earned break-in
@@ -786,31 +792,32 @@ house and clue techniques, the contradiction depth (2), the technique costs and 
 and the candidate weights, including the symmetry weight (0.5).
 Adding a level later means adding a profile.
 
-In designed mode the clue ranges already on `Recipe` (`thermos`, `arrows`, `cages`,
-`dots`, `xv`) mean "at least the first, at most the last" in the finished puzzle. The
-builder stops adding a kind at the maximum, and the scorer requires the minimum. `maxRounds`,
-`maxGivens` and `minGivens` are ignored by the designed build, since the profile and the
-scorer take over those jobs. The random build ignores the new fields, so existing recipes are
-unchanged.
+In designed mode the clue ranges on `Recipe` (`thermos`, `arrows`) only decide which kinds
+the builder proposes: a kind whose range ends above 0 is proposed. The builder does not count
+clues against the range, and the scorer does not check it. The builder fails a puzzle with
+more givens than the recipe's `maxGivens`. `maxRounds` and `minGivens` are not used by the
+designed build; the profile's round band takes over from `maxRounds`.
 
 Rules for `Recipes.all`:
 
-- Designed recipes are listed in `--list`, marked as designed, and can be named with
-  `--recipe`.
-- When `--recipe` is not given, the default rotation covers only random recipes until
-  Connie approves the designed ones, so the default does not change.
-- `GeneratorInfo.recipe` names the designed recipe, so the catalog records which build a
-  puzzle came from. `GeneratorInfo` keeps its current fields.
+- Designed recipes live in `DesignedRecipes.kt`, apart from `Recipes.all`. `--designed
+  --recipe A,B` names them. They are not in `--list`, which prints the random recipes.
+- The random build's default rotation is `Recipes.all` and does not include designed
+  recipes.
+- `GeneratorInfo.recipe` names the base recipe (for example `thermo` for
+  `designed-thermo`), and `GeneratorInfo.grade` is `designed easy`.
 
-First designed recipes:
+Designed recipes, each built on the random recipe of the same rules:
 
-| Recipe | Rules | Clues |
+| Recipe | Base recipe | Rules |
 | --- | --- | --- |
-| `designed-knight-long-thermo` | Anti-knight, long thermometers (6–9 cells, up to 4 bends) | 4..7 thermometers |
-| `designed-fog-thermo` | Fog of war with thermometers, starting window | 4..10 thermometers |
+| `designed-thermo` | `thermo` | Thermometers |
+| `designed-knight-long-thermo` | `knight-long-thermo` | Anti-knight, long thermometers (6–9 cells, up to 4 bends) |
+| `designed-knight-arrow` | `knight-arrow` | Anti-knight, arrows |
+| `designed-fog-thermo` | `fog-thermo` | Fog of war with thermometers, starting window |
 
-More follow in the same way, because the builder is general. The designed fog recipes use
-`fog = true` plus the window.
+More can follow in the same way, because the builder is general. The designed fog recipes use
+the base recipe's `fog = true` plus the window.
 
 ## Budgets and failure
 
@@ -846,9 +853,9 @@ Designed puzzles go through the same gate as every generated puzzle:
 - `promote.py` and `publish.sh` are reused as they are, and `publish.sh` never runs with
   `--delete`.
 - `add-generated.sh` is specific to `knight-long-thermo` (it filters on at least four
-  thermometers and at least six givens). It gains a `--recipe` option, with the current
-  recipe as its default. The given-count filter applies only to `knight-long-thermo`, because
-  designed puzzles aim for few or no givens.
+  thermometers and at least six givens). Designed puzzles go through the separate
+  `tools/add-designed.sh`, which builds them with `--designed` on the job runner and takes
+  `--recipe` to pick designed recipes.
 
 ## Testing
 
@@ -900,7 +907,7 @@ Tests are in `generator/src/test` and `engine/src/test`.
 
 **Recipes (phase 4)**
 
-- `everyRecipeMakesAUniqueEasyPuzzle` also covers the designed recipes.
+- `BuilderTest` checks the designed recipe list, that each uses `DesignedEasy`, and the catalog rows.
 - Default rotation excludes designed recipes.
 
 ### Calibration

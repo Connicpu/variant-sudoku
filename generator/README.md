@@ -134,8 +134,8 @@ resolved); it is not part of the routine:
 
     ./gradlew :generator:generate --args="--design thermo,knight-long-thermo,fog-thermo --out /path/to/samples --count 3"
 
-The builder keeps a witness grid instead of a fixed solution, adds the best thermometer, wished
-thermometer or given whenever the traced solver is stuck, tightens a solve only while it is
+The builder keeps a witness grid instead of a fixed solution, adds the best thermometer or arrow, wished
+clue or given whenever the traced solver is stuck, tightens a solve only while it is
 longer than the round band, with moves aimed at the cells it reaches late, prunes what the solve does not need,
 and keeps a puzzle only when the scorer passes every check and the solution is unique.
 
@@ -178,7 +178,7 @@ It skips ids already in the site and rows that are not marked generated.
 
 The daily routine adds designed puzzles only. `--designed N` builds N puzzles with the
 designed builder, rotating through the designed recipes in `DesignedRecipes.kt`
-(`designed-thermo`, `designed-knight-long-thermo`), into a staging catalog folder plus
+(`designed-thermo`, `designed-knight-long-thermo`, `designed-knight-arrow`), into a staging catalog folder plus
 `reports/<id>.design.json` and `summary.md`. Ids are `dsn-DATE-RECIPE-SEED` and titles start
 with "Designed". It exits 4 when it builds fewer than N.
 

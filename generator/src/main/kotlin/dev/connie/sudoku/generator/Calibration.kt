@@ -15,10 +15,10 @@ import java.io.File
 object Calibration {
     /** Time budget per puzzle; a puzzle that needs longer is reported as not scored. */
     const val BUDGET_MS = 20_000L
-    /** Per-puzzle time limit; --puzzle-seconds overrides [BUDGET_MS]. */
     /** Score only puzzles tagged fog-of-war (dev: --fog-only). */
     var fogOnly = false
 
+    /** Per-puzzle time limit; --puzzle-seconds overrides [BUDGET_MS]. */
     var budgetMs = BUDGET_MS
 
 

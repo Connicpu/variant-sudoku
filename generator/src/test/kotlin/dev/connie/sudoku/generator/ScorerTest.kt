@@ -134,7 +134,7 @@ class ScorerTest {
     fun designedBreakInMustBeEarned() {
         val designed = Difficulty.DesignedEasy
         assertEquals(0.0, Difficulty.Easy.breakInTechniqueCost)
-        assertEquals(Difficulty.Easy.copy(breakInTechniqueCost = 1.0), designed)
+        assertEquals(Difficulty.Easy.copy(breakInTechniqueCost = 1.0, budget = 22.0, fogCostFloor = 0.25, fogClueReach = true), designed)
         fun check3(l: SolveLog, p: DifficultyProfile = designed) = Scorer.evaluate(l, grid, emptyList(), emptyList(), p).single { it.number == 3 }
         fun at(round: Int, s: Step) = s.copy(round = round)
         val clueOnly = beats(listOf(clueStep(0, "t0")), listOf(clueStep(1, "t0"))).copy(aha = emptyList())
@@ -150,5 +150,25 @@ class ScorerTest {
         assertEquals("via hidden-pair", check3(viaPlacement).detail)
         val aha = viaClue.copy(aha = listOf(AhaStep(1, 1, 9, setOf(Source.Clue("t0"), Source.Clue("t1")), StepKind.Elimination)))
         assertEquals("via two-source elimination", check3(aha).detail)
+    }
+
+    @Test
+    fun fogDiscountScalesTechniqueCostByTheLitShare() {
+        assertEquals(18.5, Difficulty.Easy.budget)
+        assertEquals(1.0, Difficulty.Easy.fogCostFloor)
+        assertEquals(22.0, Difficulty.DesignedEasy.budget)
+        assertEquals(0.25, Difficulty.DesignedEasy.fogCostFloor)
+        val pointing = Step(1, StepKind.Elimination, 9, listOf(2), setOf(Source.House), Technique.POINTING)
+        val innies = Step(2, StepKind.Elimination, 10, listOf(3), setOf(Source.Clue("c")), Technique.INNIES)
+        val base = log(listOf(0))
+        val fog = base.copy(fog = true, beats = listOf(
+            Beat(1, 1..1, listOf(pointing), (0 until 9).toSet()),
+            Beat(2, 2..2, listOf(innies), (0 until 54).toSet()),
+        ))
+        val designed = Difficulty.DesignedEasy
+        // 9 lit cells: floor 0.25 applies; 54 lit: 54/81 of the cost.
+        assertEquals(1.0 * 0.25 + 2.0 * 54.0 / 81.0, Scorer.budgetUsed(fog, designed), 1e-9)
+        assertEquals(3.0, Scorer.budgetUsed(fog, Difficulty.Easy), 1e-9, "floor 1 turns the discount off")
+        assertEquals(3.0, Scorer.budgetUsed(fog.copy(fog = false), designed), 1e-9, "plain puzzles pay full cost")
     }
 }

@@ -268,6 +268,27 @@ The Easy budget is 18.5: the lower quartile of the budget used by the 34 solved 
 The five extra points let a light solve afford about two one-step contradictions or one
 two-step contradiction on top of its ordinary techniques; two-step costs 2.5 times one-step.
 
+The `DesignedEasy` budget is 22, the upper quartile of the same 34 puzzles, so designed puzzles
+may use a little more logic than the easiest hand-made ones.
+
+**Fog discount.** In a fog puzzle a harder deduction is easier to spot early, because it can only
+use lit cells and visible clues (the fog solver enforces that) and the lit area is small. The
+profile's `fogCostFloor` scales each technique use by clamp(lit cells / all cells, floor, 1),
+counting the cells lit when its beat starts. `DesignedEasy` uses floor 0.25: a pointing pair
+in the starting box costs 0.25, the same pointing with the whole grid lit costs 1. `Easy` keeps
+floor 1 (no discount); none of the 30 hand-made fog puzzles solves with the Easy techniques, so
+the discount would not change their calibration.
+
+**Fog clue reach.** With the profile's `fogClueReach` (on in `DesignedEasy`, off in `Easy`), a
+visible clue in a fog puzzle may also read its covered cells that touch one of its visible cells,
+orthogonally or diagonally: a thermometer or arrow that runs one cell into the fog constrains
+that cell, and through it the visible part. Deeper covered cells, and clues with no visible
+cell, stay unread, and a digit is only placed in a lit cell. The technique cost discount still
+counts lit cells only.
+
+Calibration's report adds a fog cost table when any hand-made fog puzzle solves, and
+`--fog-only` scores just the fog-of-war puzzles.
+
 Clue logic is the engine's per clue, including cage and arrow sum combinations (a cage keeps
 only digits that appear in some combination reaching its total; an arrow keeps only bulb values
 and shaft digits that some shaft total can match). Every step records its technique: a house
@@ -709,7 +730,7 @@ the final gate and also prunes.
 | 6 | Aha steps | At least the profile's minimum of aha steps. Easy requires none; harder profiles can. The report records an aha bonus (1 per step, up to 3) for ranking candidates; no check reads it. | Easy: 0 |
 | 7 | Difficulty band | The round count is inside the recipe's band. | Plain 3..7; fog 6..24 |
 | 8 | Given lateness | No given is first used more than half the solve after it became visible (see Given lateness). | 0.5 |
-| 9 | Budget | The solve's total technique cost fits the profile budget (see Difficulty budget). The report gives the budget used. | Easy: 18.5 |
+| 9 | Budget | The solve's total technique cost fits the profile budget (see Difficulty budget), with the fog discount when the profile has one. The report gives the budget used. | Easy: 18.5; designed: 22, fog floor 0.25 |
 
 Notes:
 
@@ -755,7 +776,8 @@ and only tests pin. The routine keeps building every recipe at random.
 
 `Difficulty` holds two profiles: `Easy`, which calibration uses for hand-made puzzles, and
 `DesignedEasy`, the builder's default, which is `Easy` with an earned break-in
-(`breakInTechniqueCost` 1; 0 turns the rule off). Harder designed profiles copy `DesignedEasy`. Each entry maps to a **profile** in
+(`breakInTechniqueCost` 1; 0 turns the rule off), a budget of 22 and the fog discount
+(`fogCostFloor` 0.25). Harder designed profiles copy `DesignedEasy`. Each entry maps to a **profile** in
 `Difficulty.kt` that holds every tunable the builder and scorer use: the round band, the
 progress range (2..8), the break-in limits (2 beats, 1–6 digits, 2 boxes, or 2 clues alone), the refutation-run cap (2), the flood cap and
 cleanup threshold (30%, 60%), the aha minimum and bonus (Easy: 0, 1 per step up to 3), the

@@ -90,12 +90,25 @@ object Scorer {
      * (a pointing that clears three cells is one use); each refuted guess is its own use.
      */
     fun budgetUsed(log: SolveLog, profile: DifficultyProfile): Double {
-        val steps = log.beats.flatMap { it.steps }.filter { it.kind == StepKind.Elimination }
         val contradiction = setOf(Technique.ONE_STEP_CONTRADICTION, Technique.TWO_STEP_CONTRADICTION)
-        val single = steps.filter { it.technique in contradiction }.sumOf { profile.techniqueCost[it.technique] ?: 0.0 }
-        val grouped = steps.filter { it.technique !in contradiction }.map { Triple(it.round, it.technique, it.sources) }.distinct().sumOf { profile.techniqueCost[it.second] ?: 0.0 }
-        return single + grouped
+        var single = 0.0
+        val grouped = LinkedHashMap<Triple<Int, String, Set<Source>>, Double>()
+        for (beat in log.beats) {
+            val m = fogMultiplier(log, beat, profile)
+            for (step in beat.steps) {
+                if (step.kind != StepKind.Elimination) continue
+                val cost = (profile.techniqueCost[step.technique] ?: 0.0) * m
+                if (step.technique in contradiction) single += cost
+                else grouped.putIfAbsent(Triple(step.round, step.technique, step.sources), cost)
+            }
+        }
+        return single + grouped.values.sum()
     }
+
+    /** The fog discount for steps in [beat]: clamp(lit share at the beat's start, floor, 1); 1 without fog. */
+    fun fogMultiplier(log: SolveLog, beat: Beat, profile: DifficultyProfile): Double =
+        if (!log.fog || profile.fogCostFloor >= 1.0) 1.0
+        else (beat.visibleAtStart.size.toDouble() / log.board.size).coerceIn(profile.fogCostFloor, 1.0)
 
     /** A report for a puzzle the solver does not finish: check 1 fails, 2-9 are not evaluated. */
     fun unsolved(log: SolveLog, detail: String): ScoreReport =

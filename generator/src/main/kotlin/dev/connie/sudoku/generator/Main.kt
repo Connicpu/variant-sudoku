@@ -35,10 +35,10 @@ object GeneratorCli {
           --avoid FILE       an index.json whose titles and ids must not be reused (repeatable)
           --attempts N       seeds to try per puzzle before giving up (default 40)
           --list             print the recipes and exit
-          --calibrate INDEX --report DIR [--puzzle-seconds N]
+          --calibrate INDEX --report DIR [--puzzle-seconds N] [--fog-only]
           --designed N --out DIR [--recipe A,B] [--seed S] [--date D] [--avoid INDEX] [--attempts A]
                              build N designed catalog puzzles (designed-thermo, designed-knight-long-thermo)
-          --design RECIPE[,RECIPE] --out DIR [--count N] [--seed S] [--attempts A]   (dev only)
+          --design RECIPE[,RECIPE] --out DIR [--count N] [--seed S] [--attempts A] [--no-fog-reach]   (dev only)
                              score the hand-made puzzles of INDEX (read-only) into DIR
     """.trimIndent()
 
@@ -162,6 +162,8 @@ object GeneratorCli {
         val count = value("--count")?.toIntOrNull() ?: 3
         var seed = value("--seed")?.toLongOrNull() ?: 1L
         val attempts = value("--attempts")?.toIntOrNull() ?: 40
+        // Dev comparison: --no-fog-reach builds with DesignedEasy minus fog clue reach.
+        val profile = if ("--no-fog-reach" in args) Difficulty.DesignedEasy.copy(fogClueReach = false) else Difficulty.DesignedEasy
         out.mkdirs()
         val summary = StringBuilder("# Designed puzzles\n\n| Recipe | Puzzle | Seed | Attempts | Seconds | Givens | Clues | Rounds | Budget | Checks |\n|---|---|---|---|---|---|---|---|---|---|\n")
         val failures = StringBuffer()
@@ -177,7 +179,7 @@ object GeneratorCli {
                 seed += batch.size
                 val futures = batch.map { current -> pool.submit<Triple<Long, Builder, Pair<Designed?, Long>>> {
                     val began = System.currentTimeMillis()
-                    val builder = Builder(recipe, current)
+                    val builder = Builder(recipe, current, profile)
                     val id = "design-" + recipe.name + "-" + current
                     val result = runCatching { builder.build(id, "Designed " + recipe.nouns[(current % recipe.nouns.size).toInt()] + " " + current) }.getOrElse { e -> null.also { failures.append("- " + recipe.name + " seed " + current + ": " + e + "\n") } }
                     Triple(current, builder, result to System.currentTimeMillis() - began)
@@ -312,6 +314,7 @@ object GeneratorCli {
     private fun calibrate(args: Array<String>): Int {
         val index = args.getOrNull(args.indexOf("--calibrate") + 1)
         val report = args.indexOf("--report").takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
+        if ("--fog-only" in args) Calibration.fogOnly = true
         args.indexOf("--puzzle-seconds").takeIf { it >= 0 }?.let { args.getOrNull(it + 1)?.toLongOrNull() }?.let { Calibration.budgetMs = it * 1000 }
         if (index == null || report == null) {
             System.err.println("Usage: --calibrate /path/to/index.json --report /path/to/report-dir")

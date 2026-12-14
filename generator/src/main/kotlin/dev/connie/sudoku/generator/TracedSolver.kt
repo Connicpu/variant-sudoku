@@ -43,7 +43,24 @@ object TracedSolver {
         val clueTechniques: Set<String> = Technique.EASY_CLUE,
         /** Contradiction depth in full mode: 0 off, 1 one-step, 2 also two-step. */
         val contradictionDepth: Int = 0,
+        /**
+         * Fog: a visible clue may also read the covered cells of that clue that touch one of its
+         * visible cells (orthogonally or diagonally), such as the next cell of a thermometer that
+         * runs into the fog. Deeper covered cells, and clues with no visible cell, stay unread.
+         */
+        val fogClueReach: Boolean = false,
     )
+
+    /**
+     * The covered cells of one clue that [Options.fogClueReach] lets it read: cells of the clue that
+     * are not visible but touch (king-adjacent) a visible cell of the same clue.
+     */
+    fun fogReach(clueCells: Collection<Int>, visible: (Int) -> Boolean, cols: Int): Set<Int> {
+        val lit = clueCells.filter(visible)
+        if (lit.isEmpty()) return emptySet()
+        fun touches(a: Int, b: Int) = a != b && kotlin.math.abs(a / cols - b / cols) <= 1 && kotlin.math.abs(a % cols - b % cols) <= 1
+        return clueCells.filter { c -> !visible(c) && lit.any { touches(it, c) } }.toSet()
+    }
 
     class OutOfTime : RuntimeException("solver time budget used up")
 
@@ -194,9 +211,11 @@ object TracedSolver {
                 val known = IntArray(n) { if (visible[it]) board[it] else EMPTY }
                 val seen = { address: String -> visible[grid.indexOf(address)] }
                 val uses = parts.indices.mapNotNull { i ->
+                    val reach = if (options.fogClueReach && parts[i].source is Source.Clue) fogReach(partCells[i], { visible[it] }, grid.cols) else emptySet()
                     val use = when {
-                        partCells[i].all { visible[it] } -> PartialView.Use(whole = true)
-                        full -> PartialView.use(parts[i], grid, seen, outsideCovered)
+                        partCells[i].all { visible[it] || it in reach } -> PartialView.Use(whole = true)
+                        full && reach.isEmpty() -> PartialView.use(parts[i], grid, seen, outsideCovered)
+                        full -> PartialView.use(parts[i], grid, { address -> seen(address) || grid.indexOf(address) in reach }, outsideCovered)
                         else -> null
                     }
                     if (use == null || use.empty) null else i to use

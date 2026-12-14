@@ -403,9 +403,9 @@ progress where a hand-made puzzle stalls (`StallProbe.kt`), with the 2026-12-13 
 
 | Deduction | Example at the stall | Stalled easy 9x9 it helps |
 | --- | --- | --- |
-| Naked or hidden triple | Andy Warhol stalled with a hidden triple available before contradictions were Easy | 3 naked, 3 hidden |
-| X-wing | Odd/Even, Tiger | 1 |
-| Longer contradiction chain | A guess that Easy logic refutes only after three or more rounds, or with a nested guess | 36 |
+| Naked or hidden triple | Tiger (naked), Zip-a-Dee-Doo-Dah (hidden) | 3 naked, 3 hidden |
+| X-wing | Tiger | 1 |
+| Refuted guess (longer chain) | A guess that Easy logic refutes only after three or more rounds, or with a nested guess | 36 |
 
 Longer chains stay beyond Easy. Hand-made fog puzzles mostly stall for the same reason, not
 because of fog: 23 of the 30 also stall with every clue visible. The other 7 solve with fog off

@@ -174,6 +174,28 @@ python3 generator/promote.py /workspace/sudoku-puzzles/generated/20261204 /works
 `promote.py` takes `--only ID …` to promote a subset and `--dry-run` to list what it would add.
 It skips ids already in the site and rows that are not marked generated.
 
+### Designed puzzles
+
+The daily routine adds designed puzzles only. `--designed N` builds N puzzles with the
+designed builder, rotating through the designed recipes in `DesignedRecipes.kt`
+(`designed-thermo`, `designed-knight-long-thermo`), into a staging catalog folder plus
+`reports/<id>.design.json` and `summary.md`. Ids are `dsn-DATE-RECIPE-SEED` and titles start
+with "Designed". It exits 4 when it builds fewer than N.
+
+The build takes minutes per puzzle, so the catalog script runs it on the job runner:
+
+```
+/workspace/sudoku-catalog/tools/add-designed.sh N [--no-publish] [--recipe A,B] [--site DIR] [--ref REF | --dir PATH]
+```
+
+The script builds on the job runner (`--ref`, default `main`, or `--dir` for a working tree),
+collects into a fresh folder under `/workspace/sudoku-puzzles/designed/`, checks each puzzle
+(source "generated", designed id and title, passed design report, no id or title clash),
+audits the givens against the solution and the design report, runs `check-unique.sh`, backs
+up `index.json` into `backups/`, promotes with `promote.py --only`, and publishes without
+`--delete` unless `--no-publish`. If fewer than N puzzles pass, it promotes nothing and exits 4.
+`--site DIR` promotes into a scratch copy of the catalog instead (only with `--no-publish`).
+
 ## Tests
 
 `./gradlew :generator:test` makes one puzzle per recipe and checks uniqueness, givens against

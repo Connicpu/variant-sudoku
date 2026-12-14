@@ -65,7 +65,7 @@ class BuilderTest {
 
     @Test
     fun designedRecipesAndCatalogRows() {
-        assertEquals(listOf("designed-thermo", "designed-knight-long-thermo", "designed-knight-arrow"), DesignedRecipes.all.map { it.name })
+        assertEquals(listOf("designed-thermo", "designed-knight-long-thermo", "designed-knight-arrow", "designed-fog-thermo"), DesignedRecipes.all.map { it.name })
         assertTrue(DesignedRecipes.all.all { it.profile == Difficulty.DesignedEasy })
         assertEquals("knight-long-thermo", DesignedRecipes.byName("designed-knight-long-thermo").base.name)
         val puzzle = dev.connie.sudoku.model.Puzzle(id = "dsn-20261213-thermo-1", title = "Designed Warm Thermos", rows = 9, cols = 9, digits = (1..9).toList(), boxRows = 3, boxCols = 3,

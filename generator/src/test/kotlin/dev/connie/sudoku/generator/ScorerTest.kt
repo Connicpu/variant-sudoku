@@ -134,7 +134,7 @@ class ScorerTest {
     fun designedBreakInMustBeEarned() {
         val designed = Difficulty.DesignedEasy
         assertEquals(0.0, Difficulty.Easy.breakInTechniqueCost)
-        assertEquals(Difficulty.Easy.copy(breakInTechniqueCost = 1.0, budget = 22.0, fogCostFloor = 0.25), designed)
+        assertEquals(Difficulty.Easy.copy(breakInTechniqueCost = 1.0, budget = 22.0, fogCostFloor = 0.25, fogClueReach = true), designed)
         fun check3(l: SolveLog, p: DifficultyProfile = designed) = Scorer.evaluate(l, grid, emptyList(), emptyList(), p).single { it.number == 3 }
         fun at(round: Int, s: Step) = s.copy(round = round)
         val clueOnly = beats(listOf(clueStep(0, "t0")), listOf(clueStep(1, "t0"))).copy(aha = emptyList())

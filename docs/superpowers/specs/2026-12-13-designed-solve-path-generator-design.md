@@ -284,8 +284,10 @@ visible clue in a fog puzzle may also read its covered cells that touch one of i
 orthogonally or diagonally: a thermometer or arrow that runs one cell into the fog constrains
 that cell, and through it the visible part. Deeper covered cells, and clues with no visible
 cell, stay unread, and a digit is only placed in a lit cell. The technique cost discount still
-counts lit cells only. Calibration's report adds a fog cost table
-when any hand-made fog puzzle solves, and `--fog-only` scores just the fog-of-war puzzles.
+counts lit cells only.
+
+Calibration's report adds a fog cost table when any hand-made fog puzzle solves, and
+`--fog-only` scores just the fog-of-war puzzles.
 
 Clue logic is the engine's per clue, including cage and arrow sum combinations (a cage keeps
 only digits that appear in some combination reaching its total; an arrow keeps only bulb values

@@ -67,11 +67,13 @@ data class DifficultyProfile(
      * because early logic searches a small lit area. 1 turns the discount off.
      */
     val fogCostFloor: Double = 1.0,
+    /** Fog: let a visible clue read its covered cells next to its visible ones (see [TracedSolver.Options.fogClueReach]). */
+    val fogClueReach: Boolean = false,
     /** Most total technique cost a puzzle may use. */
     val budget: Double = 18.5,
 ) {
     /** Solver options with this profile's techniques. */
-    fun solverOptions(deadline: Long = Long.MAX_VALUE) = TracedSolver.Options(deadline = deadline, houseTechniques = houseTechniques, clueTechniques = clueTechniques, contradictionDepth = contradictionDepth)
+    fun solverOptions(deadline: Long = Long.MAX_VALUE) = TracedSolver.Options(deadline = deadline, houseTechniques = houseTechniques, clueTechniques = clueTechniques, contradictionDepth = contradictionDepth, fogClueReach = fogClueReach)
 
     fun band(fog: Boolean): IntRange = if (fog) fogBand else plainBand
 }
@@ -94,8 +96,9 @@ object Difficulty {
     /**
      * Easy for designed puzzles: [Easy] plus an earned break-in (a step of cost 1 or more, or a
      * two-source elimination, by the first placement), a budget of 22 (about the upper quartile
-     * of hand-made easy puzzles that need no contradiction) and the fog discount with floor 0.25.
+     * of hand-made easy puzzles that need no contradiction), the fog discount with floor 0.25,
+     * and fog clue reach (a visible clue reads its covered cells next to its visible ones).
      * Harder designed profiles copy this one. Calibration of hand-made puzzles keeps [Easy].
      */
-    val DesignedEasy = Easy.copy(breakInTechniqueCost = 1.0, budget = 22.0, fogCostFloor = 0.25)
+    val DesignedEasy = Easy.copy(breakInTechniqueCost = 1.0, budget = 22.0, fogCostFloor = 0.25, fogClueReach = true)
 }

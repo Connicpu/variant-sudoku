@@ -277,7 +277,14 @@ profile's `fogCostFloor` scales each technique use by clamp(lit cells / all cell
 counting the cells lit when its beat starts. `DesignedEasy` uses floor 0.25: a pointing pair
 in the starting box costs 0.25, the same pointing with the whole grid lit costs 1. `Easy` keeps
 floor 1 (no discount); none of the 30 hand-made fog puzzles solves with the Easy techniques, so
-the discount would not change their calibration. Calibration's report adds a fog cost table
+the discount would not change their calibration.
+
+**Fog clue reach.** With the profile's `fogClueReach` (on in `DesignedEasy`, off in `Easy`), a
+visible clue in a fog puzzle may also read its covered cells that touch one of its visible cells,
+orthogonally or diagonally: a thermometer or arrow that runs one cell into the fog constrains
+that cell, and through it the visible part. Deeper covered cells, and clues with no visible
+cell, stay unread, and a digit is only placed in a lit cell. The technique cost discount still
+counts lit cells only. Calibration's report adds a fog cost table
 when any hand-made fog puzzle solves, and `--fog-only` scores just the fog-of-war puzzles.
 
 Clue logic is the engine's per clue, including cage and arrow sum combinations (a cage keeps

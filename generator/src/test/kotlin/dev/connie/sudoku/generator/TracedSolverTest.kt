@@ -145,4 +145,22 @@ class TracedSolverTest {
         assertTrue(shown.beats.first().placements.any { it.cell == r4c3 && it.digits.single() == 2 })
         assertFalse(hidden.board == shown.board && hidden.beats == shown.beats)
     }
+
+    @Test
+    fun fogReachReadsCoveredClueCellsNextToVisibleOnes() {
+        // A thermometer r1c1-r1c2-r1c3-r1c4 with r1c1 and r1c2 lit: r1c3 runs one cell into the fog.
+        val thermo = listOf(0, 1, 2, 3)
+        val lit = setOf(0, 1)
+        assertEquals(setOf(2), TracedSolver.fogReach(thermo, { it in lit }, 9), "only the covered cell next to a visible one")
+        // Deeper covered cells stay unread, and a clue with nothing visible reads nothing.
+        assertEquals(emptySet(), TracedSolver.fogReach(listOf(3, 4, 5), { it in lit }, 9))
+        // Diagonal neighbours count; a covered cell that touches a lit cell of another clue only does not.
+        assertEquals(setOf(10), TracedSolver.fogReach(listOf(0, 10, 20), { it == 0 }, 9))
+        assertEquals(emptySet(), TracedSolver.fogReach(listOf(2, 11), { it == 1 }, 9))
+        // Rows do not wrap: r1c9 does not touch r2c1.
+        assertEquals(emptySet(), TracedSolver.fogReach(listOf(8, 9), { it == 8 }, 9).filter { it == 9 }.toSet())
+        assertEquals(false, TracedSolver.Options().fogClueReach)
+        assertEquals(true, Difficulty.DesignedEasy.solverOptions().fogClueReach)
+        assertEquals(false, Difficulty.Easy.solverOptions().fogClueReach)
+    }
 }

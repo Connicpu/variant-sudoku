@@ -3,7 +3,7 @@
 #
 # Usage:
 #   /workspace/sudoku-catalog/tools/add-designed.sh N [--no-publish] [--recipe A,B] [--seed S]
-#       [--date YYYYMMDD] [--site DIR] [--ref REF | --dir PATH] [--attempts A]
+#       [--date YYYYMMDD] [--site DIR] [--ref REF | --dir PATH] [--attempts A] [--cpus N]
 #
 # Builds N designed puzzles on the job runner (the build is too slow for the box), rotating
 # through the designed recipes (default: all; see --designed in the generator help), then on
@@ -36,6 +36,7 @@ SITE="$LIVE_SITE"
 REF=main
 DIR=""
 ATTEMPTS=15
+CPUS=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --no-publish) PUBLISH=0; shift ;;
@@ -46,6 +47,7 @@ while [[ $# -gt 0 ]]; do
     --ref) REF="$2"; shift 2 ;;
     --dir) DIR="$2"; shift 2 ;;
     --attempts) ATTEMPTS="$2"; shift 2 ;;
+    --cpus) CPUS="$2"; shift 2 ;;
     -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
     *)
       if [[ -z $N && $1 =~ ^[0-9]+$ && $1 -gt 0 ]]; then N="$1"; shift
@@ -74,6 +76,7 @@ args=(--designed "$N" --out /out/staging --date "$DATE" --attempts "$ATTEMPTS" -
 [[ -n $RECIPES ]] && args+=(--recipe "$RECIPES")
 [[ -n $SEED ]] && args+=(--seed "$SEED")
 if [[ -n $DIR ]]; then source_args=(--dir "$DIR"); else source_args=("$REF"); fi
+[[ -n $CPUS ]] && source_args+=(--cpus "$CPUS")
 
 echo "building $N designed puzzles on the job runner..."
 id="$("$JOB" run "${source_args[@]}" -- "${args[@]}" | grep -oE '^[0-9]{8}-[0-9]{6}-[A-Za-z0-9-]+' | head -1)"

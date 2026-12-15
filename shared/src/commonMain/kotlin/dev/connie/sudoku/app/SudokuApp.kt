@@ -1556,7 +1556,8 @@ private fun PuzzleScreen(
                     if (letters) {
                         loaded.grid.digits.filter { letterExhausted(play.letters, it, loaded.grid.rows) }.toSet()
                     } else {
-                        loaded.grid.digits.filter { digitExhausted(play.shownValues(loaded), it, loaded.placementTargets) }.toSet()
+                        val shown = play.shownValues(loaded)
+                        loaded.grid.digits.filter { digitExhausted(shown, it, loaded.placementTargets) }.toSet()
                     }
                 }
                 FlowRow(modifier = Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

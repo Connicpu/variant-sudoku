@@ -3,9 +3,8 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
-    id("org.jetbrains.kotlin.plugin.serialization")
+    id("org.jetbrains.compose")
 }
 
 val signingDir = rootProject.layout.projectDirectory.dir(".signing").asFile
@@ -33,7 +32,7 @@ fun ensureLocalReleaseKeystore() {
         repeat(24) { append(alphabet[random.nextInt(alphabet.length)]) }
     }
     val alias = "variant-sudoku"
-    exec {
+    providers.exec {
         commandLine(
             keytoolExecutable(),
             "-genkeypair", "-v",
@@ -46,7 +45,7 @@ fun ensureLocalReleaseKeystore() {
             "-keypass", password,
             "-dname", "CN=Variant Sudoku, OU=Sideload, O=Local, C=US",
         )
-    }
+    }.result.get()
     signingPropsFile.writeText(
         """
         storeFile=${keystoreFile.absolutePath}
@@ -65,7 +64,9 @@ val signingProps = Properties().apply {
 
 android {
     namespace = "dev.connie.sudoku"
-    compileSdk = 35
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "dev.connie.sudoku"
@@ -108,17 +109,11 @@ kotlin {
 }
 
 dependencies {
-    implementation(project(":engine"))
-    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.foundation:foundation")
-    implementation("androidx.compose.material3:material3")
+    implementation(project(":shared"))
     implementation("androidx.activity:activity-compose:1.9.3")
-    implementation("androidx.navigation:navigation-compose:2.8.5")
     implementation("androidx.core:core-ktx:1.15.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
-    debugImplementation("androidx.compose.ui:ui-tooling")
+    debugImplementation("org.jetbrains.compose.ui:ui-tooling:1.13.0")
+    testImplementation(project(":engine"))
     testImplementation("junit:junit:4.13.2")
 }
 

@@ -2,16 +2,22 @@
 
 A Kotlin framework for variant sudoku, aimed at the range of puzzles featured on Cracking the Cryptic and shared as SudokuPad or f-puzzles links.
 
-The rules engine is a plain JVM library with no Android dependencies, so it is unit-tested on its own. The Android app is a thin Jetpack Compose shell: it draws the grid (regions, thermos, arrows, cages, kropki dots, outside clues, pencil marks) and accepts digits. The description and the Rules list under it fold into one row, and the grid uses the height that frees. That row stays as it was left, including after another puzzle is opened. The Rules list names each constraint that is actually attached, including the standard houses and fog, with a one-line definition of the variant that puzzle uses. A short list stays open. A long one can be folded. The grid stays on the cream theme when the phone is in night mode. An author cell shade fills the whole cell first, in the colour on the feature. A selected cell is a soft blue wash, a peer is a warm grey, a same-digit cell is a pale lilac, a center-mark match is a soft sage, and a conflict is peach. Lines, cages, arrows, and the other features are painted over those washes, and a thin outline in the same hue marks selection, same-digit cells, and conflicts. On fog the outline is a light tint of that hue and the cell is not filled. Fog covers unrevealed cells after the features. Digits and pencil marks are drawn last, including on fog. Bundled samples are always available. A home-server catalog can add puzzles without reinstalling. There are no ads and no analytics. The only network use is that optional catalog.
+The rules engine is a Kotlin Multiplatform library. Shared puzzle logic, including the importer, lives in `commonMain`. The JVM target keeps the catalog command-line tools and the file catalog writer. File progress, SHA-256, and raw deflate call the JDK on JVM and Android, which is what the generator and the engine tests run. Android and wasmJs compile the shared logic. The Android app is a thin shell around a Compose Multiplatform UI: it draws the grid (regions, thermos, arrows, cages, kropki dots, outside clues, pencil marks) and accepts digits. The description and the Rules list under it fold into one row, and the grid uses the height that frees. That row stays as it was left, including after another puzzle is opened. The Rules list names each constraint that is actually attached, including the standard houses and fog, with a one-line definition of the variant that puzzle uses. A short list stays open. A long one can be folded. The grid stays on the cream theme when the phone is in night mode. An author cell shade fills the whole cell first, in the colour on the feature. A selected cell is a soft blue wash, a peer is a warm grey, a same-digit cell is a pale lilac, a center-mark match is a soft sage, and a conflict is peach. Lines, cages, arrows, and the other features are painted over those washes, and a thin outline in the same hue marks selection, same-digit cells, and conflicts. On fog the outline is a light tint of that hue and the cell is not filled. Fog covers unrevealed cells after the features. Digits and pencil marks are drawn last, including on fog. Bundled samples are always available. A home-server catalog can add puzzles without reinstalling. There are no ads and no analytics. The only network use is that optional catalog.
 
 The launcher icon is an adaptive icon. Its background is the app's green field. Its foreground is a cream 3×3 grid with the digits 1–9, one per cell, in reading order. The grid sits inside the 66dp safe zone of the 108dp canvas, and the grid lines are thinner than the digits. A monochrome layer repeats that grid in a single opaque color on a transparent ground, for Android 13 themed icons.
 
 ## Layout
 
 ```
-engine/     Puzzle model, rules, importer, solver, samples, catalog tool. Pure Kotlin/JVM.
-app/        Compose UI. Depends on :engine.
-generator/  Procedural puzzle generator (pure Kotlin/JVM, depends on :engine). See generator/README.md.
+engine/     Puzzle model, rules, importer, solver, samples, catalog tool.
+            Kotlin Multiplatform. commonMain is the shared logic, including the
+            importer. jvmMain holds the catalog CLI. File progress, SHA-256, and
+            raw deflate call the JDK on JVM and Android.
+shared/     Compose Multiplatform UI. Android is the phone app. wasmJs compiles a
+            browser bundle with in-memory storage; canvas text is not drawn there.
+            Depends on :engine.
+app/        Android application. Application id dev.connie.sudoku. Depends on :shared.
+generator/  Procedural puzzle generator (Kotlin/JVM, depends on :engine). See generator/README.md.
 catalog/    Static files to host: index.json and puzzles/<id>.json.
 ```
 

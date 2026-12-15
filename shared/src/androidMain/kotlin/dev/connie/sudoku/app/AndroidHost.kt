@@ -1,0 +1,231 @@
+package dev.connie.sudoku.app
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
+import android.os.SystemClock
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.connie.sudoku.model.Puzzle
+import dev.connie.sudoku.progress.ProgressFiles
+import dev.connie.sudoku.progress.ProgressNote
+import dev.connie.sudoku.progress.SavedProgress
+import dev.connie.sudoku.state.PlayState
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+
+internal actual val IoDispatcher: CoroutineDispatcher = Dispatchers.IO
+
+internal actual fun epochMillis(): Long = System.currentTimeMillis()
+
+internal actual fun uptimeMillis(): Long = SystemClock.uptimeMillis()
+
+@Composable
+internal actual fun ObserveForeground(key: Any?, onStop: () -> Unit, onStart: () -> Unit) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, key) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> onStop()
+                Lifecycle.Event.ON_START -> onStart()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+}
+
+internal actual class Glyphs actual constructor() {
+    private fun paint(
+        sizePx: Float,
+        argb: Int,
+        align: GlyphAlign,
+        fakeBold: Boolean,
+        boldFace: Boolean,
+    ): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = argb
+        textAlign = if (align == GlyphAlign.Center) Paint.Align.CENTER else Paint.Align.LEFT
+        textSize = sizePx
+        isFakeBoldText = fakeBold
+        if (boldFace) typeface = Typeface.DEFAULT_BOLD
+    }
+
+    actual fun draw(
+        scope: DrawScope,
+        text: String,
+        x: Float,
+        baseline: Float,
+        sizePx: Float,
+        argb: Int,
+        align: GlyphAlign,
+        fakeBold: Boolean,
+        boldFace: Boolean,
+        start: Int,
+        end: Int,
+    ) {
+        val glyph = paint(sizePx, argb, align, fakeBold, boldFace)
+        scope.drawContext.canvas.nativeCanvas.drawText(text, start, end, x, baseline, glyph)
+    }
+
+    actual fun measure(
+        text: String,
+        sizePx: Float,
+        fakeBold: Boolean,
+        boldFace: Boolean,
+        start: Int,
+        end: Int,
+    ): Float = paint(sizePx, 0, GlyphAlign.Left, fakeBold, boldFace).measureText(text, start, end)
+
+    actual fun baseline(centerY: Float, sizePx: Float, boldFace: Boolean): Float {
+        val metrics = paint(sizePx, 0, GlyphAlign.Center, false, boldFace).fontMetrics
+        return centerY - (metrics.ascent + metrics.descent) / 2f
+    }
+
+    actual fun halfHeight(sizePx: Float, boldFace: Boolean): Float {
+        val metrics = paint(sizePx, 0, GlyphAlign.Center, false, boldFace).fontMetrics
+        return (metrics.descent - metrics.ascent) / 2f
+    }
+}
+
+internal actual fun parseHexColor(hex: String): Color = try {
+    Color(android.graphics.Color.parseColor(if (hex.startsWith("#")) hex else "#$hex"))
+} catch (_: IllegalArgumentException) {
+    Color(0xFFB0B7C3)
+}
+
+internal actual fun packRgb(red: Int, green: Int, blue: Int): Int =
+    android.graphics.Color.rgb(red, green, blue)
+
+class AndroidHost(private val context: Context) : SudokuHost {
+    private val catalogRoot = File(context.filesDir, "catalog")
+    override val progress: ProgressStore = FileProgressStore(File(context.filesDir, "progress"))
+    override val library: PuzzleLibrary = PuzzleLibrary(
+        files = CatalogFilesOnDisk(catalogRoot),
+        prefs = SharedPrefStore(context.getSharedPreferences(PuzzleLibrary.PREFS, Context.MODE_PRIVATE)),
+        http = AndroidHttp,
+    )
+
+    override fun unmeteredNetwork(): Boolean = try {
+        val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        val network = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
+        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    } catch (_: Exception) {
+        false
+    }
+
+    override fun openUrl(url: String) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: ActivityNotFoundException) {
+            // No browser or YouTube app can take this link.
+        }
+    }
+}
+
+class FileProgressStore(private val directory: File) : ProgressStore {
+    override fun read(puzzle: Puzzle): SavedProgress? = ProgressFiles.read(directory, puzzle)
+
+    override fun write(
+        puzzle: Puzzle,
+        state: PlayState,
+        solvedNow: Boolean,
+        cageStrikes: Map<String, List<String>>?,
+    ) {
+        ProgressFiles.write(directory, puzzle, state, solvedNow, cageStrikes)
+    }
+
+    override fun readIndex(nowEpochMillis: Long): Map<String, ProgressNote> =
+        ProgressFiles.readIndex(directory, nowEpochMillis)
+
+    override fun ids(): Set<String> = ProgressFiles.ids(directory)
+
+    override fun restart(puzzle: Puzzle, fresh: PlayState): PlayState =
+        ProgressFiles.restart(directory, puzzle, fresh)
+}
+
+private class CatalogFilesOnDisk(private val root: File) : TextFiles {
+    private fun file(path: String) = File(root, path)
+
+    override fun read(path: String): String? {
+        val file = file(path)
+        if (!file.isFile) return null
+        return file.readText()
+    }
+
+    override fun write(path: String, text: String) {
+        val file = file(path)
+        file.parentFile?.mkdirs()
+        file.writeText(text)
+    }
+
+    override fun list(directory: String): List<String> {
+        val dir = file(directory)
+        if (!dir.isDirectory) return emptyList()
+        return dir.listFiles().orEmpty().filter { it.isFile }.map { it.name }
+    }
+
+    override fun deleteRecursively(path: String) {
+        file(path).deleteRecursively()
+    }
+}
+
+private class SharedPrefStore(private val prefs: SharedPreferences) : PrefStore {
+    override fun contains(key: String): Boolean = prefs.contains(key)
+
+    override fun getBoolean(key: String, default: Boolean): Boolean = prefs.getBoolean(key, default)
+
+    override fun putBoolean(key: String, value: Boolean) {
+        prefs.edit().putBoolean(key, value).apply()
+    }
+
+    override fun remove(key: String) {
+        prefs.edit().remove(key).apply()
+    }
+}
+
+private object AndroidHttp : HttpGet {
+    override fun get(url: String): String {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            instanceFollowRedirects = true
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) throw HttpStatus(code, url)
+            return body
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
+
+internal actual class Latest<T> actual constructor(initial: T) {
+    private val ref = java.util.concurrent.atomic.AtomicReference(initial)
+    actual fun get(): T = ref.get()
+    actual fun set(value: T) {
+        ref.set(value)
+    }
+}

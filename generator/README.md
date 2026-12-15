@@ -1,7 +1,7 @@
 # Puzzle generator
 
-Makes quick, easy 9×9 variant sudoku for the catalog. It is a pure Kotlin/JVM Gradle module
-that uses the app engine (`:engine`) for its rules, propagation, uniqueness search, and catalog
+Makes quick, easy 9×9 variant sudoku for the catalog. It is a Kotlin/JVM Gradle module
+that uses the engine's JVM target (`:engine`) for its rules, propagation, uniqueness search, and catalog
 files, so a generated puzzle is checked by the same code the app plays it with.
 
 Every puzzle it writes is marked as generated: `"source": "generated"` on the index row and in

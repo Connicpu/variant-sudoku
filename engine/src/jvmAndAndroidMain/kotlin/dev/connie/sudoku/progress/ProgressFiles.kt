@@ -1,0 +1,123 @@
+package dev.connie.sudoku.progress
+
+import dev.connie.sudoku.io.PuzzleJson
+import dev.connie.sudoku.model.Puzzle
+import dev.connie.sudoku.state.PlayState
+import java.io.File
+
+object ProgressFiles {
+    fun status(directory: File, puzzle: Puzzle): ProgressStatus = glance(directory, puzzle).status
+
+    fun glance(directory: File, puzzle: Puzzle, nowEpochMillis: Long = System.currentTimeMillis()): ProgressGlance {
+        val saved = read(directory, puzzle) ?: return ProgressGlance(ProgressStatus.NotStarted)
+        val status = when {
+            saved.completed -> ProgressStatus.Completed
+            saved.state.hasWork(puzzle) -> ProgressStatus.InProgress
+            else -> ProgressStatus.NotStarted
+        }
+        return ProgressGlance(status, saved.state.displayedElapsed(nowEpochMillis))
+    }
+
+    fun read(directory: File, puzzle: Puzzle): SavedProgress? {
+        val file = fileFor(directory, puzzle)
+        if (!file.isFile) return null
+        val saved = runCatching {
+            PuzzleJson.json.decodeFromString(SavedProgress.serializer(), file.readText())
+        }.getOrNull() ?: return null
+        if (saved.puzzleId != puzzle.id || saved.contentHash != puzzle.contentHash()) return null
+        if (saved.state.puzzleId != puzzle.id) return null
+        return saved
+    }
+
+    /**
+     * Writes the session. Completion sticks for this content hash: finishing once
+     * keeps the puzzle completed even if the board is later cleared.
+     */
+    fun write(
+        directory: File,
+        puzzle: Puzzle,
+        state: PlayState,
+        solvedNow: Boolean,
+        cageStrikes: Map<String, List<String>>? = null,
+    ) {
+        val hash = puzzle.contentHash()
+        val previous = read(directory, puzzle)
+        val completed = solvedNow || previous?.completed == true
+        val inProgress = !completed && state.hasWork(puzzle)
+        val labeled = state.hasLetterEntry()
+        val strikes = (cageStrikes ?: previous?.cageStrikes ?: emptyMap())
+            .mapValues { (_, combos) -> combos.distinct() }
+            .filterValues { it.isNotEmpty() }
+        if (!completed && !inProgress && !labeled && strikes.isEmpty()) {
+            fileFor(directory, puzzle).delete()
+            return
+        }
+        val saved = SavedProgress(
+            puzzleId = puzzle.id,
+            contentHash = hash,
+            completed = completed,
+            inProgress = inProgress,
+            state = state.copy(puzzleId = puzzle.id),
+            cageStrikes = strikes,
+        )
+        directory.mkdirs()
+        fileFor(directory, puzzle).writeText(PuzzleJson.json.encodeToString(SavedProgress.serializer(), saved) + "\n")
+    }
+
+    /**
+     * Every saved session, one entry per puzzle id. When several files share an id,
+     * the newest file wins. Built from the progress directory alone.
+     */
+    fun readIndex(directory: File, nowEpochMillis: Long): Map<String, ProgressNote> {
+        if (!directory.isDirectory) return emptyMap()
+        val best = HashMap<String, Pair<Long, ProgressNote>>()
+        for (file in directory.listFiles().orEmpty()) {
+            if (!file.isFile) continue
+            val saved = runCatching {
+                PuzzleJson.json.decodeFromString(SavedProgress.serializer(), file.readText())
+            }.getOrNull() ?: continue
+            val status = when {
+                saved.completed -> ProgressStatus.Completed
+                saved.state.hasLetterEntry() || saved.inProgress -> ProgressStatus.InProgress
+                else -> continue
+            }
+            val note = ProgressNote(
+                saved.puzzleId,
+                saved.contentHash,
+                status,
+                saved.state.displayedElapsed(nowEpochMillis),
+            )
+            val previous = best[saved.puzzleId]
+            if (previous == null || file.lastModified() >= previous.first) {
+                best[saved.puzzleId] = file.lastModified() to note
+            }
+        }
+        return best.mapValues { it.value.second }
+    }
+
+    /** Puzzle ids named by saved sessions. Used to keep an in-progress puzzle that the index no longer lists. */
+    fun ids(directory: File): Set<String> {
+        if (!directory.isDirectory) return emptySet()
+        return directory.listFiles().orEmpty().mapNotNull { file ->
+            if (!file.isFile) return@mapNotNull null
+            runCatching { PuzzleJson.json.decodeFromString(SavedProgress.serializer(), file.readText()).puzzleId }
+                .getOrNull()
+        }.toSet()
+    }
+
+    fun restart(directory: File, puzzle: Puzzle, fresh: PlayState): PlayState {
+        write(
+            directory,
+            puzzle,
+            fresh.frozenForStorage(fresh.timerAnchorEpochMillis ?: 0L),
+            solvedNow = false,
+            cageStrikes = emptyMap(),
+        )
+        return fresh
+    }
+
+    private fun fileFor(directory: File, puzzle: Puzzle): File {
+        val safeId = puzzle.id.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        return File(directory, "${safeId}__${puzzle.contentHash()}.json")
+    }
+}

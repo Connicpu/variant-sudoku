@@ -354,6 +354,33 @@ data class PlayState(
         return revealed[index]
     }
 
+    /**
+     * The board as the player can see it. A cell still under fog reads as empty, whether
+     * it holds a given or a digit typed there, so a hidden given never feeds a conflict,
+     * a red pencil mark, same-digit highlighting, or a double-tap selection. Once fog
+     * lifts from a cell its digit counts again. Without fog this is [values] itself.
+     */
+    fun visibleValues(puzzle: Puzzle): List<Int> {
+        if (puzzle.fog == null) return values
+        return List(values.size) { index ->
+            val value = values[index]
+            if (value != EMPTY && showsCell(puzzle, index)) value else EMPTY
+        }
+    }
+
+    /**
+     * The digits drawn on the board: a given still under fog reads as empty, and a digit
+     * the player typed under fog stays, because it is drawn. The digit keys count this, so
+     * a key does not dim because of a given the player cannot see.
+     */
+    fun shownValues(puzzle: LoadedPuzzle): List<Int> {
+        if (puzzle.puzzle.fog == null) return values
+        return List(values.size) { index ->
+            val value = values[index]
+            if (value == EMPTY || (puzzle.isGiven(index) && !showsCell(puzzle.puzzle, index))) EMPTY else value
+        }
+    }
+
     private fun toggleMark(puzzle: LoadedPuzzle, index: Int, digit: Int, corner: Boolean): PlayState {
         if (!canEdit(puzzle, index) || values[index] != EMPTY || !puzzle.grid.codec.supports(digit)) return this
         val source = if (corner) cornerMarks else centerMarks

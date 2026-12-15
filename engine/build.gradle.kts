@@ -1,51 +1,84 @@
-plugins {
-    kotlin("jvm")
-    kotlin("plugin.serialization")
-}
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.targets.jvm.KotlinJvmTarget
 
-java {
-    sourceCompatibility = JavaVersion.VERSION_17
-    targetCompatibility = JavaVersion.VERSION_17
+plugins {
+    kotlin("multiplatform")
+    kotlin("plugin.serialization")
+    id("com.android.kotlin.multiplatform.library")
 }
 
 kotlin {
-    compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    jvm {
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_17)
+        }
+    }
+
+    android {
+        namespace = "dev.connie.sudoku.engine"
+        compileSdk {
+            version = release(37) { minorApiLevel = 1 }
+        }
+        minSdk = 26
+        compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
+    }
+
+    @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
+    wasmJs {
+        browser()
+    }
+
+    sourceSets {
+        commonMain.dependencies {
+            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
+        }
+        jvmTest.dependencies {
+            implementation(kotlin("test"))
+            implementation("org.junit.jupiter:junit-jupiter:5.11.4")
+            runtimeOnly("org.junit.platform:junit-platform-launcher")
+        }
+        val jvmAndAndroidMain = create("jvmAndAndroidMain") {
+            dependsOn(getByName("commonMain"))
+        }
+        getByName("jvmMain").dependsOn(jvmAndAndroidMain)
+        getByName("androidMain").dependsOn(jvmAndAndroidMain)
     }
 }
 
-dependencies {
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
-    testImplementation(kotlin("test"))
-    testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+tasks.named<Test>("jvmTest") {
+    useJUnitPlatform()
 }
 
-tasks.test {
-    useJUnitPlatform()
+tasks.register("test") {
+    group = "verification"
+    description = "Run the engine tests on the JVM."
+    dependsOn("jvmTest")
+}
+
+val jvmCompilation = (kotlin.targets.getByName("jvm") as KotlinJvmTarget).compilations.getByName("main")
+
+fun JavaExec.engineMain(main: String) {
+    dependsOn(jvmCompilation.compileTaskProvider)
+    classpath(jvmCompilation.output.classesDirs, jvmCompilation.runtimeDependencyFiles)
+    mainClass.set(main)
+    workingDir = rootProject.projectDir
 }
 
 tasks.register<JavaExec>("importCatalog") {
     group = "catalog"
     description = "Add one SudokuPad, f-puzzles, or JSON puzzle to a static catalog. Pass flags with --args."
-    classpath = sourceSets.main.get().runtimeClasspath
-    mainClass.set("dev.connie.sudoku.catalog.CatalogToolKt")
-    workingDir = rootProject.projectDir
+    engineMain("dev.connie.sudoku.catalog.CatalogToolKt")
 }
 
 tasks.register<JavaExec>("checkUnique") {
     group = "catalog"
     description = "Count solutions of a catalog puzzle JSON file, stopping at 2. Pass the path with --args."
-    classpath = sourceSets.main.get().runtimeClasspath
-    mainClass.set("dev.connie.sudoku.solver.CheckUniqueKt")
-    workingDir = rootProject.projectDir
+    engineMain("dev.connie.sudoku.solver.CheckUniqueKt")
 }
 
 tasks.register<JavaExec>("exportSampleCatalog") {
     group = "catalog"
     description = "Write the bundled sample puzzles into catalog/ as a hostable static catalog."
-    classpath = sourceSets.main.get().runtimeClasspath
-    mainClass.set("dev.connie.sudoku.catalog.CatalogToolKt")
-    workingDir = rootProject.projectDir
+    engineMain("dev.connie.sudoku.catalog.CatalogToolKt")
     args("--samples", "--out", "catalog")
 }

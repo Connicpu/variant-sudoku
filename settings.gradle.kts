@@ -7,7 +7,8 @@ pluginManagement {
 }
 
 dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    // The wasmJs browser target adds Node and Yarn distribution repositories.
+    repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)
     repositories {
         google()
         mavenCentral()
@@ -16,5 +17,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "variant-sudoku"
 include(":engine")
+include(":shared")
 include(":app")
 include(":generator")

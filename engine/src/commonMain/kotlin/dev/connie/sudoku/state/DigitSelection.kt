@@ -4,7 +4,8 @@ import dev.connie.sudoku.model.EMPTY
 
 /**
  * How many cells already hold [digit], givens and entries together.
- * Fog does not matter: a digit typed under fog still counts.
+ * The app passes [PlayState.shownValues], so a digit typed under fog still counts
+ * and a given still under fog does not.
  */
 fun placedDigitCount(values: List<Int>, digit: Int): Int {
     if (digit == EMPTY) return 0

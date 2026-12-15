@@ -1135,8 +1135,11 @@ private fun PuzzleScreen(
     var showDescription by remember(puzzle.id) { mutableStateOf(descriptionExpanded) }
     var centerQuery by remember(puzzle.id) { mutableStateOf<CenterMarkQuery?>(null) }
     val selectionBridge = remember(puzzle.id) { SelectionBridge() }
+    // What the player can see. Fogged cells read as empty here, so a hidden given never
+    // shows up in conflicts, red pencil marks, same-digit highlighting, or a double tap.
+    val board = remember(play.values, play.revealed, puzzle.id) { play.visibleValues(puzzle) }
     selectionBridge.cells = selected
-    selectionBridge.values = play.values
+    selectionBridge.values = board
     selectionBridge.letters = play.letters
     selectionBridge.centerMarks = play.centerMarks
     selectionBridge.letterCenters = play.letterCenters
@@ -1153,8 +1156,8 @@ private fun PuzzleScreen(
     // puzzle does not throw confetti again.
     var confettiArmed by remember(puzzle.id) { mutableStateOf(false) }
     var confettiBurst by remember(puzzle.id) { mutableIntStateOf(0) }
-    val conflicts = remember(play.values, play.letters, puzzle.id) {
-        val digits = loaded.validate(play.valueArray()).flatMap { it.cells }
+    val conflicts = remember(board, play.letters, puzzle.id) {
+        val digits = loaded.validate(board.toIntArray()).flatMap { it.cells }
         val letterCells = play.conflictingLetterCells(loaded).map { loaded.grid.cellOf(it) }
         (digits + letterCells).toSet()
     }
@@ -1455,16 +1458,16 @@ private fun PuzzleScreen(
                 )
             }
             val focus = selected.singleOrNull()
-            val focusDigit = focus?.let { play.values.getOrNull(it) } ?: EMPTY
+            val focusDigit = focus?.let { board.getOrNull(it) } ?: EMPTY
             val focusLetter = focus?.let { play.letters.getOrNull(it) } ?: EMPTY
             val focusVisible = focus != null && play.showsCell(puzzle, focus) && focusDigit != EMPTY
             val letterVisible = focus != null && play.showsCell(puzzle, focus) && focusDigit == EMPTY && focusLetter != EMPTY
             val peers = remember(selected, play) {
-                loaded.selectionSeen(selected, play.values, play.letters) { play.showsCell(puzzle, it) }
+                loaded.selectionSeen(selected, board, play.letters) { play.showsCell(puzzle, it) }
             }
             val sameDigits = if (focusVisible) {
-                play.values.indices.filter {
-                    it != focus && play.values[it] == focusDigit && play.showsCell(puzzle, it)
+                board.indices.filter {
+                    it != focus && board[it] == focusDigit
                 }.toSet()
             } else if (letterVisible) {
                 cellsShowingLetter(play.values, play.letters, focusLetter).filterTo(linkedSetOf()) {
@@ -1491,6 +1494,7 @@ private fun PuzzleScreen(
                 PuzzleCanvas(
                     loaded = loaded,
                     play = play,
+                    board = board,
                     conflicts = conflicts,
                     selected = selected,
                     peers = peers,
@@ -1548,11 +1552,11 @@ private fun PuzzleScreen(
                     }
                 }
             } else {
-                val exhausted = remember(play.values, play.letters, loaded.placementTargets, letters, loaded.grid.rows) {
+                val exhausted = remember(play.values, play.revealed, play.letters, loaded.placementTargets, letters, loaded.grid.rows) {
                     if (letters) {
                         loaded.grid.digits.filter { letterExhausted(play.letters, it, loaded.grid.rows) }.toSet()
                     } else {
-                        loaded.grid.digits.filter { digitExhausted(play.values, it, loaded.placementTargets) }.toSet()
+                        loaded.grid.digits.filter { digitExhausted(play.shownValues(loaded), it, loaded.placementTargets) }.toSet()
                     }
                 }
                 FlowRow(modifier = Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1763,6 +1767,7 @@ private data class CenterMarkQuery(
 private fun PuzzleCanvas(
     loaded: LoadedPuzzle,
     play: PlayState,
+    board: List<Int>,
     conflicts: Set<CellRef>,
     selected: Set<Int>,
     peers: Set<Int>,
@@ -2291,7 +2296,7 @@ private fun PuzzleCanvas(
                 val at = topLeft(index)
                 drawCircle(parseHex(color), cell * 0.12f, Offset(at.x + cell * 0.82f, at.y + cell * 0.18f))
             }
-            val ruledCenters = loaded.ruledOutCenterDigits(play.values)
+            val ruledCenters = loaded.ruledOutCenterDigits(board)
             val ruledLetters = play.ruledOutLetters(loaded)
             for (index in 0 until grid.cellCount) {
                 val seen = visible(index)

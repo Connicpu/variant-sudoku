@@ -85,7 +85,20 @@ id="$("$JOB" run "${source_args[@]}" -- "${args[@]}" | grep -oE '^[0-9]{8}-[0-9]
 echo "job $id"
 set +e
 "$JOB" wait "$id" >/dev/null
+wait_rc=$?
 set -e
+# Don't trust the wait alone: confirm the job really succeeded before collecting anything.
+job_state=""
+for _try in 1 2 3 4 5 6; do
+  job_state="$("$JOB" status "$id" 2>/dev/null | sed -n 's/^state: //p' | head -1)"
+  [[ -n $job_state ]] && break
+  sleep 10
+done
+if [[ $job_state != succeeded ]]; then
+  echo "add-designed: FAILED, job $id is not succeeded (state: ${job_state:-unknown}, wait exit $wait_rc); nothing promoted. Staging: $STAGING" >&2
+  echo "  see: $JOB logs $id" >&2
+  exit 4
+fi
 "$JOB" collect "$id" "$STAGING/job" >/dev/null
 BUILT="$STAGING/job/out/staging"
 if [[ ! -f $BUILT/index.json ]]; then

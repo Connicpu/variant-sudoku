@@ -98,7 +98,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavHostController
 import dev.connie.sudoku.catalog.CatalogIndex
+import dev.connie.sudoku.catalog.isCatalogId
 import dev.connie.sudoku.draw.ArrowPill
 import dev.connie.sudoku.draw.CORNER_MARK_RATIO
 import dev.connie.sudoku.draw.Plane
@@ -217,6 +220,83 @@ private const val CatalogRoute = "catalog"
 private const val SettingsRoute = "settings"
 private const val PuzzleRoute = "puzzle/{puzzleId}/{onServer}"
 
+private class BrowserLocationSync {
+    var suppress: Boolean = false
+    var previous: String? = null
+}
+
+private fun locationToken(entry: NavBackStackEntry?): String {
+    val route = entry?.destination?.route ?: return ""
+    return when (route) {
+        CatalogRoute -> ""
+        SettingsRoute -> LocationSettings
+        else -> entry.arguments?.read { getStringOrNull("puzzleId") }.orEmpty()
+    }
+}
+
+private fun applyBrowserToken(nav: NavHostController, token: String) {
+    when {
+        token.isEmpty() -> nav.popBackStack(CatalogRoute, inclusive = false)
+        token == LocationSettings -> nav.navigate(SettingsRoute) {
+            popUpTo(CatalogRoute) { inclusive = false }
+            launchSingleTop = true
+        }
+        isCatalogId(token) -> nav.navigate("puzzle/$token/1") {
+            popUpTo(CatalogRoute) { inclusive = false }
+            launchSingleTop = true
+        }
+        else -> {
+            nav.popBackStack(CatalogRoute, inclusive = false)
+            writeLocationToken("", push = false)
+        }
+    }
+}
+
+@Composable
+private fun TrackBrowserLocation(nav: NavHostController, onReady: () -> Unit) {
+    if (!tracksBrowserLocation()) return
+    val sync = remember { BrowserLocationSync() }
+    DisposableEffect(nav) {
+        val listener = androidx.navigation.NavController.OnDestinationChangedListener { _, _, _ ->
+            if (readLocationToken() == null) return@OnDestinationChangedListener
+            val token = locationToken(nav.currentBackStackEntry)
+            if (sync.suppress) {
+                sync.previous = token
+                return@OnDestinationChangedListener
+            }
+            val previous = sync.previous
+            sync.previous = token
+            if (previous == null) return@OnDestinationChangedListener
+            val current = readLocationToken().orEmpty()
+            if (token == current) return@OnDestinationChangedListener
+            val wentBack = token.isEmpty() && previous.isNotEmpty()
+            writeLocationToken(token, push = !wentBack)
+        }
+        nav.addOnDestinationChangedListener(listener)
+        onDispose { nav.removeOnDestinationChangedListener(listener) }
+    }
+    ObserveBrowserBack { token ->
+        sync.suppress = true
+        try {
+            applyBrowserToken(nav, token)
+        } finally {
+            sync.suppress = false
+        }
+    }
+    LaunchedEffect(Unit) {
+        val token = readLocationToken()
+        if (!token.isNullOrEmpty()) {
+            sync.suppress = true
+            try {
+                applyBrowserToken(nav, token)
+            } finally {
+                sync.suppress = false
+            }
+        }
+        onReady()
+    }
+}
+
 /** Status bar, navigation bar, and cutout. Applied on the list, the puzzle, and the loading screen. */
 @Composable
 private fun Modifier.systemSafePadding(): Modifier =
@@ -270,10 +350,18 @@ fun SudokuApp(host: SudokuHost) {
 
 @Composable
 private fun SudokuScaffold(host: SudokuHost) {
+    PrepareGlyphs()
     val library = host.library
     val scope = rememberCoroutineScope()
     val progress = host.progress
     val nav = rememberNavController()
+    var routeReady by remember {
+        mutableStateOf(!tracksBrowserLocation() || readLocationToken().isNullOrEmpty())
+    }
+    TrackBrowserLocation(nav) { routeReady = true }
+    fun back() {
+        if (!browserHistoryBack()) nav.popBackStack()
+    }
     val shell = remember {
         ShellState(library.cachedIndex()).also { it.autoUpdate = library.autoUpdateEnabled() }
     }
@@ -435,7 +523,7 @@ private fun SudokuScaffold(host: SudokuHost) {
                             shell.status = null
                         }
                     },
-                    onBack = { nav.popBackStack() },
+                    onBack = { back() },
                 )
             }
             composable(
@@ -462,12 +550,19 @@ private fun SudokuScaffold(host: SudokuHost) {
                     onProgressNote = shell::noteProgress,
                     onSession = shell::rememberSession,
                     onCached = { adoptBodies() },
-                    onBack = { nav.popBackStack() },
+                    onBack = { back() },
                 )
             }
         }
     }
-    NavHost(navController = nav, graph = graph, modifier = Modifier.fillMaxSize())
+    if (tracksBrowserLocation()) {
+        Box(Modifier.fillMaxSize()) {
+            NavHost(navController = nav, graph = graph, modifier = Modifier.fillMaxSize())
+            if (!routeReady) Box(Modifier.fillMaxSize().background(Paper))
+        }
+    } else {
+        NavHost(navController = nav, graph = graph, modifier = Modifier.fillMaxSize())
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -1182,7 +1277,74 @@ private fun PuzzleScreen(
         )
     }
 
-    Box(modifier = Modifier.fillMaxSize().systemSafePadding()) {
+    fun applySymbol(digit: Int) {
+        if (selected.isEmpty() || solved) return
+        play = if (letters) {
+            when (mode) {
+                InputMode.Digit -> play.enterSelectionLetter(loaded, selected, digit)
+                InputMode.Corner -> play.toggleLetterCorner(loaded, selected, digit)
+                InputMode.Center -> play.toggleLetterCenter(loaded, selected, digit)
+                InputMode.Color -> play
+            }
+        } else {
+            when (mode) {
+                InputMode.Digit -> play.enterSelectionDigit(loaded, selected, digit)
+                InputMode.Corner -> play.toggleMarks(loaded, selected, digit, corner = true)
+                InputMode.Center -> play.toggleMarks(loaded, selected, digit, corner = false)
+                InputMode.Color -> play
+            }
+        }
+    }
+    fun clearEntry() {
+        if (selected.isEmpty() || solved) return
+        play = if (letters) {
+            when (mode) {
+                InputMode.Digit -> play.clearSelectionLetters(loaded, selected)
+                InputMode.Corner -> play.clearLetterCorners(loaded, selected)
+                InputMode.Center -> play.clearLetterCenters(loaded, selected)
+                InputMode.Color -> play
+            }
+        } else {
+            when (mode) {
+                InputMode.Digit -> play.clearSelection(loaded, selected)
+                InputMode.Corner -> play.clearCornerMarks(loaded, selected)
+                InputMode.Center -> play.clearCenterMarks(loaded, selected)
+                InputMode.Color -> play.clearColors(loaded, selected)
+            }
+        }
+    }
+    fun moveSelection(dRow: Int, dCol: Int) {
+        if (solved) return
+        val current = primaryCell?.takeIf { it in selected } ?: selected.lastOrNull() ?: return
+        val cell = loaded.grid.cellOf(current)
+        val row = (cell.row + dRow).coerceIn(0, loaded.grid.rows - 1)
+        val col = (cell.col + dCol).coerceIn(0, loaded.grid.cols - 1)
+        val next = loaded.grid.index(row, col)
+        primaryCell = next
+        selected = setOf(next)
+    }
+    fun symbolFromKey(typed: Char): Int? {
+        return if (letters) {
+            val letter = typed.lowercaseChar()
+            if (letter !in 'a'..'i') null else letter - 'a' + 1
+        } else {
+            typed.digitToIntOrNull()
+        }?.takeIf { it in loaded.grid.digits }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .systemSafePadding()
+            .playKeys(
+                enabled = !solved && !confirmRestart && !cageOpen,
+                letters = letters,
+                onCharacter = { typed -> symbolFromKey(typed)?.let(::applySymbol) },
+                onClear = { clearEntry() },
+                onUndo = { if (!solved) play = play.undo() },
+                onRedo = { if (!solved) play = play.redo() },
+                onArrow = { dRow, dCol -> moveSelection(dRow, dCol) },
+            ),
+    ) {
     Column(modifier = Modifier.fillMaxSize()) {
         PuzzleTopBar(title = puzzle.title, onBack = onBack, onRestart = { confirmRestart = true })
         Column(modifier = Modifier.padding(horizontal = 16.dp)) {
@@ -1397,24 +1559,7 @@ private fun PuzzleScreen(
                     loaded.grid.digits.forEach { digit ->
                         val full = digit in exhausted
                         Button(
-                            onClick = {
-                                if (selected.isEmpty()) return@Button
-                                play = if (letters) {
-                                    when (mode) {
-                                        InputMode.Digit -> play.enterSelectionLetter(loaded, selected, digit)
-                                        InputMode.Corner -> play.toggleLetterCorner(loaded, selected, digit)
-                                        InputMode.Center -> play.toggleLetterCenter(loaded, selected, digit)
-                                        InputMode.Color -> play
-                                    }
-                                } else {
-                                    when (mode) {
-                                        InputMode.Digit -> play.enterSelectionDigit(loaded, selected, digit)
-                                        InputMode.Corner -> play.toggleMarks(loaded, selected, digit, corner = true)
-                                        InputMode.Center -> play.toggleMarks(loaded, selected, digit, corner = false)
-                                        InputMode.Color -> play
-                                    }
-                                }
-                            },
+                            onClick = { applySymbol(digit) },
                             enabled = !solved,
                             colors = if (full) {
                                 ButtonDefaults.buttonColors(
@@ -1427,24 +1572,7 @@ private fun PuzzleScreen(
                         ) { Text(if (letters) letterLabel(digit) else digit.toString()) }
                     }
                     Button(
-                        onClick = {
-                            if (selected.isEmpty()) return@Button
-                            play = if (letters) {
-                                when (mode) {
-                                    InputMode.Digit -> play.clearSelectionLetters(loaded, selected)
-                                    InputMode.Corner -> play.clearLetterCorners(loaded, selected)
-                                    InputMode.Center -> play.clearLetterCenters(loaded, selected)
-                                    InputMode.Color -> play
-                                }
-                            } else {
-                                when (mode) {
-                                    InputMode.Digit -> play.clearSelection(loaded, selected)
-                                    InputMode.Corner -> play.clearCornerMarks(loaded, selected)
-                                    InputMode.Center -> play.clearCenterMarks(loaded, selected)
-                                    InputMode.Color -> play.clearColors(loaded, selected)
-                                }
-                            }
-                        },
+                        onClick = { clearEntry() },
                         enabled = !solved,
                     ) { Text("Clear") }
                 }

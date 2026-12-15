@@ -1,6 +1,7 @@
 package dev.connie.sudoku.app
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import dev.connie.sudoku.model.Puzzle
@@ -108,3 +109,43 @@ internal fun Color.packedArgb(): Int {
     val b = (blue * 255f).toInt()
     return (a shl 24) or (r shl 16) or (g shl 8) or b
 }
+
+/**
+ * Hash for the settings screen. A catalog id cannot contain `~`, so this token
+ * never collides with `/play/#<puzzle-id>`.
+ */
+internal const val LocationSettings = "~settings"
+
+/** True on the browser target, where the address bar is the shareable link. */
+internal expect fun tracksBrowserLocation(): Boolean
+
+/** Hash without `#`, or null when this platform has no address bar. */
+internal expect fun readLocationToken(): String?
+
+/** [push] adds a history entry. A replace updates the current entry. No-op on Android. */
+internal expect fun writeLocationToken(token: String, push: Boolean)
+
+/** Browser Back when this page pushed the current entry. False on Android, and when Back would leave the site. */
+internal expect fun browserHistoryBack(): Boolean
+
+@Composable
+internal expect fun ObserveBrowserBack(onToken: (String) -> Unit)
+
+/** Installs canvas text on wasm. No-op on Android, which draws with `android.graphics.Paint`. */
+@Composable
+internal expect fun PrepareGlyphs()
+
+/**
+ * Digit, letter, undo, and arrow keys. The Android actual is the modifier unchanged,
+ * so a hardware keyboard on a phone does not gain a new path.
+ */
+@Composable
+internal expect fun Modifier.playKeys(
+    enabled: Boolean,
+    letters: Boolean,
+    onCharacter: (Char) -> Unit,
+    onClear: () -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onArrow: (dRow: Int, dCol: Int) -> Unit,
+): Modifier

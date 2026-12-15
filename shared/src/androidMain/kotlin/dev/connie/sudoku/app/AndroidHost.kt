@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.nativeCanvas
@@ -221,6 +222,31 @@ private object AndroidHttp : HttpGet {
         }
     }
 }
+
+internal actual fun tracksBrowserLocation(): Boolean = false
+
+internal actual fun readLocationToken(): String? = null
+
+internal actual fun writeLocationToken(token: String, push: Boolean) = Unit
+
+internal actual fun browserHistoryBack(): Boolean = false
+
+@Composable
+internal actual fun ObserveBrowserBack(onToken: (String) -> Unit) = Unit
+
+@Composable
+internal actual fun PrepareGlyphs() = Unit
+
+@Composable
+internal actual fun Modifier.playKeys(
+    enabled: Boolean,
+    letters: Boolean,
+    onCharacter: (Char) -> Unit,
+    onClear: () -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onArrow: (dRow: Int, dCol: Int) -> Unit,
+): Modifier = this
 
 internal actual class Latest<T> actual constructor(initial: T) {
     private val ref = java.util.concurrent.atomic.AtomicReference(initial)

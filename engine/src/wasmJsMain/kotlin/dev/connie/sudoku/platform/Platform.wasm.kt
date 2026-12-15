@@ -49,4 +49,5 @@ internal actual fun decodeBase64Payload(data: String): ByteArray? =
         }
     }
 
-internal actual fun inflateUtf8(bytes: ByteArray, nowrap: Boolean): String? = null
+internal actual fun inflateUtf8(bytes: ByteArray, nowrap: Boolean): String? =
+    RawInflate.utf8(bytes, nowrap)

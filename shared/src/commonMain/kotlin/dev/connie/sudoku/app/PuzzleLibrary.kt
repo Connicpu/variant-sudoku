@@ -30,6 +30,7 @@ class PuzzleLibrary(
     private val files: TextFiles,
     private val prefs: PrefStore,
     private val http: HttpGet,
+    private val catalogBaseUrl: String = DEFAULT_CATALOG_BASE_URL,
 ) {
     private val memory = PuzzleMemory()
 
@@ -61,7 +62,7 @@ class PuzzleLibrary(
         prefs.putBoolean(filterKey(name), expanded)
     }
 
-    fun baseUrl(): String = DEFAULT_CATALOG_BASE_URL
+    fun baseUrl(): String = catalogBaseUrl
 
     fun cachedIndex(): CatalogIndex? {
         val body = files.read("index.json") ?: return null

@@ -20,7 +20,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal enum class InputMode { Digit, Corner, Center, Color }
+enum class InputMode { Digit, Corner, Center, Color }
 
 /**
  * Digit, corner, centre, colour, and the 1–9 / A–I switch share one row.

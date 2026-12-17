@@ -1280,17 +1280,19 @@ private fun PuzzleScreen(
         )
     }
 
-    fun applySymbol(digit: Int) {
+    fun applySymbol(digit: Int, asMode: InputMode? = null) {
         if (selected.isEmpty() || solved) return
+        // [asMode] is a mark asked for by Shift or Ctrl with the key, for this press only.
+        val target = asMode ?: mode
         play = if (letters) {
-            when (mode) {
+            when (target) {
                 InputMode.Digit -> play.enterSelectionLetter(loaded, selected, digit)
                 InputMode.Corner -> play.toggleLetterCorner(loaded, selected, digit)
                 InputMode.Center -> play.toggleLetterCenter(loaded, selected, digit)
                 InputMode.Color -> play
             }
         } else {
-            when (mode) {
+            when (target) {
                 InputMode.Digit -> play.enterSelectionDigit(loaded, selected, digit)
                 InputMode.Corner -> play.toggleMarks(loaded, selected, digit, corner = true)
                 InputMode.Center -> play.toggleMarks(loaded, selected, digit, corner = false)
@@ -1326,14 +1328,6 @@ private fun PuzzleScreen(
         primaryCell = next
         selected = setOf(next)
     }
-    fun symbolFromKey(typed: Char): Int? {
-        return if (letters) {
-            val letter = typed.lowercaseChar()
-            if (letter !in 'a'..'i') null else letter - 'a' + 1
-        } else {
-            typed.digitToIntOrNull()
-        }?.takeIf { it in loaded.grid.digits }
-    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1341,7 +1335,9 @@ private fun PuzzleScreen(
             .playKeys(
                 enabled = !solved && !confirmRestart && !cageOpen,
                 letters = letters,
-                onCharacter = { typed -> symbolFromKey(typed)?.let(::applySymbol) },
+                onSymbol = { symbol, asMode -> if (symbol in loaded.grid.digits) applySymbol(symbol, asMode) },
+                onMode = { mode = it },
+                onCycleMode = { mode = nextInputMode(mode) },
                 onClear = { clearEntry() },
                 onUndo = { if (!solved) play = play.undo() },
                 onRedo = { if (!solved) play = play.redo() },

@@ -22,7 +22,6 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -273,7 +272,9 @@ private fun argbColor(argb: Int): Color {
 internal actual fun Modifier.playKeys(
     enabled: Boolean,
     letters: Boolean,
-    onCharacter: (Char) -> Unit,
+    onSymbol: (symbol: Int, asMode: InputMode?) -> Unit,
+    onMode: (InputMode) -> Unit,
+    onCycleMode: () -> Unit,
     onClear: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
@@ -281,7 +282,9 @@ internal actual fun Modifier.playKeys(
 ): Modifier {
     val focus = remember { FocusRequester() }
     val held = remember { mutableSetOf<Key>() }
-    val character = rememberUpdatedState(onCharacter)
+    val symbol = rememberUpdatedState(onSymbol)
+    val setMode = rememberUpdatedState(onMode)
+    val cycleMode = rememberUpdatedState(onCycleMode)
     val clear = rememberUpdatedState(onClear)
     val undo = rememberUpdatedState(onUndo)
     val redo = rememberUpdatedState(onRedo)
@@ -307,49 +310,56 @@ internal actual fun Modifier.playKeys(
             }
             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             if (!held.add(event.key)) return@onPreviewKeyEvent true
-            val command = event.isCtrlPressed || event.isMetaPressed
-            when (event.key) {
-                Key.Backspace, Key.Delete -> clear.value()
-                Key.DirectionUp -> arrow.value(-1, 0)
-                Key.DirectionDown -> arrow.value(1, 0)
-                Key.DirectionLeft -> arrow.value(0, -1)
-                Key.DirectionRight -> arrow.value(0, 1)
-                Key.Z -> if (command) {
-                    if (event.isShiftPressed) redo.value() else undo.value()
-                } else {
-                    return@onPreviewKeyEvent false
-                }
-                Key.Y -> if (command) redo.value() else return@onPreviewKeyEvent false
-                else -> {
-                    val typed = typedChar(event) ?: return@onPreviewKeyEvent false
-                    if (lettersNow.value) {
-                        val letter = typed.lowercaseChar()
-                        if (letter !in 'a'..'i') return@onPreviewKeyEvent false
-                    } else if (!typed.isDigit()) {
-                        return@onPreviewKeyEvent false
-                    }
-                    character.value(typed)
-                }
+            val action = playKeyAction(
+                key = playKey(event.key),
+                shift = event.isShiftPressed,
+                command = event.isCtrlPressed || event.isMetaPressed,
+                letters = lettersNow.value,
+            ) ?: return@onPreviewKeyEvent false
+            when (action) {
+                PlayKeyAction.Clear -> clear.value()
+                PlayKeyAction.Undo -> undo.value()
+                PlayKeyAction.Redo -> redo.value()
+                is PlayKeyAction.Move -> arrow.value(action.dRow, action.dCol)
+                is PlayKeyAction.SetMode -> setMode.value(action.mode)
+                PlayKeyAction.CycleMode -> cycleMode.value()
+                is PlayKeyAction.Enter -> symbol.value(action.symbol, action.asMode)
             }
             true
         }
 }
 
-private fun typedChar(event: androidx.compose.ui.input.key.KeyEvent): Char? = when (event.key) {
-    Key.NumPad0 -> '0'
-    Key.NumPad1 -> '1'
-    Key.NumPad2 -> '2'
-    Key.NumPad3 -> '3'
-    Key.NumPad4 -> '4'
-    Key.NumPad5 -> '5'
-    Key.NumPad6 -> '6'
-    Key.NumPad7 -> '7'
-    Key.NumPad8 -> '8'
-    Key.NumPad9 -> '9'
-    else -> {
-        val code = event.utf16CodePoint
-        if (code in 32..126) code.toChar() else null
-    }
+private fun playKey(key: Key): PlayKey = when (key) {
+    Key.Z -> PlayKey.Z
+    Key.X -> PlayKey.X
+    Key.C -> PlayKey.C
+    Key.V -> PlayKey.V
+    Key.Y -> PlayKey.Y
+    Key.Spacebar -> PlayKey.Space
+    Key.Backspace -> PlayKey.Backspace
+    Key.Delete -> PlayKey.Delete
+    Key.DirectionUp -> PlayKey.Up
+    Key.DirectionDown -> PlayKey.Down
+    Key.DirectionLeft -> PlayKey.Left
+    Key.DirectionRight -> PlayKey.Right
+    Key.One, Key.NumPad1 -> PlayKey.Digit1
+    Key.Two, Key.NumPad2 -> PlayKey.Digit2
+    Key.Three, Key.NumPad3 -> PlayKey.Digit3
+    Key.Four, Key.NumPad4 -> PlayKey.Digit4
+    Key.Five, Key.NumPad5 -> PlayKey.Digit5
+    Key.Six, Key.NumPad6 -> PlayKey.Digit6
+    Key.Seven, Key.NumPad7 -> PlayKey.Digit7
+    Key.Eight, Key.NumPad8 -> PlayKey.Digit8
+    Key.Nine, Key.NumPad9 -> PlayKey.Digit9
+    Key.A -> PlayKey.LetterA
+    Key.B -> PlayKey.LetterB
+    Key.D -> PlayKey.LetterD
+    Key.E -> PlayKey.LetterE
+    Key.F -> PlayKey.LetterF
+    Key.G -> PlayKey.LetterG
+    Key.H -> PlayKey.LetterH
+    Key.I -> PlayKey.LetterI
+    else -> PlayKey.Other
 }
 
 internal actual fun parseHexColor(hex: String): Color {

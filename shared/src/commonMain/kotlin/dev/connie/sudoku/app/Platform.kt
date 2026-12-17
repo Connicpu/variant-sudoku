@@ -143,7 +143,9 @@ internal expect fun PrepareGlyphs()
 internal expect fun Modifier.playKeys(
     enabled: Boolean,
     letters: Boolean,
-    onCharacter: (Char) -> Unit,
+    onSymbol: (symbol: Int, asMode: InputMode?) -> Unit,
+    onMode: (InputMode) -> Unit,
+    onCycleMode: () -> Unit,
     onClear: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,

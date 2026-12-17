@@ -257,6 +257,8 @@ adb install -r dist/variant-sudoku-release.apk
 
 The browser app is the same screen as the phone app, compiled to WebAssembly. Serve it as static files at `/play/` on the host that already serves the catalog, for example `https://sudoku.cczhome.net/play/`. A link to one puzzle is `/play/#<id>`. Opening a puzzle, settings, or the list updates the hash, and the browser Back and Forward buttons follow those addresses. Progress, the saved catalog, and the settings switches stay in `localStorage` for that host, so a reload keeps the board.
 
+Keyboard on the play screen, in the style of SudokuPad: digits and the arrow keys enter digits and move the selection, Backspace or Delete clears, and Ctrl or Cmd with Z undoes (Ctrl+Shift+Z or Ctrl+Y redoes). Z, X, C, and V pick Digit, Corner, Center, and Color, and Space cycles Digit, Corner, Center, Color, and back to Digit, all without modifiers. Holding Shift while typing a digit enters a corner mark, and holding Ctrl or Cmd while typing a digit enters a center mark, for that key press only; the selected mode button stays as it was. While the A–I row is on, letter keys A–I enter letters, so C enters the letter C and only Z, X, and V pick modes; Shift or Ctrl with a letter enters a letter corner or center mark. The phone app has no keyboard handling.
+
 JDK 17 or newer is enough. An Android SDK is not required for this build.
 
 ```

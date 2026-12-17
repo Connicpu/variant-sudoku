@@ -6,7 +6,7 @@ import org.junit.Test
 
 class PlayKeyMapTest {
     private fun digits(key: PlayKey, shift: Boolean = false, command: Boolean = false, letters: Boolean = false) =
-        playKeyAction(key, shift = shift, command = command, alt = false, letters = letters)
+        playKeyAction(key, shift = shift, command = command, letters = letters)
 
     @Test
     fun modeKeysPickModesWithoutModifiers() {

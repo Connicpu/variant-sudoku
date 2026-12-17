@@ -77,10 +77,9 @@ fun playKeyAction(
     key: PlayKey,
     shift: Boolean,
     command: Boolean,
-    alt: Boolean,
     letters: Boolean,
 ): PlayKeyAction? {
-    val plain = !shift && !command && !alt
+    val plain = !shift && !command
     when (key) {
         PlayKey.Backspace, PlayKey.Delete -> return PlayKeyAction.Clear
         PlayKey.Up -> return PlayKeyAction.Move(-1, 0)
@@ -91,7 +90,6 @@ fun playKeyAction(
         PlayKey.Y -> if (command) return PlayKeyAction.Redo
         else -> Unit
     }
-    if (alt) return null
     if (plain) {
         when (key) {
             PlayKey.Z -> return PlayKeyAction.SetMode(InputMode.Digit)

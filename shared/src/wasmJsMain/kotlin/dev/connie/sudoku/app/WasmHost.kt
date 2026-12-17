@@ -314,7 +314,6 @@ internal actual fun Modifier.playKeys(
                 key = playKey(event.key),
                 shift = event.isShiftPressed,
                 command = event.isCtrlPressed || event.isMetaPressed,
-                alt = false,
                 letters = lettersNow.value,
             ) ?: return@onPreviewKeyEvent false
             when (action) {

@@ -115,6 +115,7 @@ dependencies {
     debugImplementation("org.jetbrains.compose.ui:ui-tooling:1.13.0")
     testImplementation(project(":engine"))
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
 }
 
 tasks.register<Copy>("packageApks") {

@@ -51,6 +51,14 @@ class PuzzleMemory {
         }
     }
 
+    /** Replaces cached hashes after a repair. Unlike [restoreHashes], these values win. */
+    fun correctHashes(saved: Map<String, String>) {
+        if (saved.isEmpty()) return
+        gate.withLock {
+            for ((id, hash) in saved) hashes[id] = hash
+        }
+    }
+
     fun dropDownloaded(keep: Set<String>) {
         gate.withLock {
             decoded.keys.retainAll(keep)

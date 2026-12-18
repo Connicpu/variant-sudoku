@@ -12,6 +12,10 @@ import dev.connie.sudoku.catalog.isCatalogId
 import dev.connie.sudoku.catalog.planCatalogSync
 import dev.connie.sudoku.io.PuzzleJson
 import dev.connie.sudoku.model.Puzzle
+import dev.connie.sudoku.progress.CONTENT_HASH_VERSION
+import dev.connie.sudoku.progress.ProgressNote
+import dev.connie.sudoku.progress.contentHash
+import dev.connie.sudoku.progress.repairCachedBodyHashes
 import dev.connie.sudoku.samples.SamplePuzzles
 
 data class LoadedPuzzleFile(
@@ -92,6 +96,58 @@ class PuzzleLibrary(
         return memory.cachedIds()
     }
 
+    /**
+     * Rewrites cached body hashes that no longer match the puzzle files, and the
+     * sessions saved against those hashes. Call from a background thread after
+     * [loadCachedIds], before the list treats a hash mismatch as not started.
+     *
+     * [retarget] moves a session file onto the hash of the puzzle now on disk.
+     * It is used when the cache and the session still agree with each other but
+     * the file's hash has changed, which is what an update of [contentHash] looks
+     * like. A download that replaced the body updates the cache in the same write
+     * as the file, so that session is left where it is.
+     */
+    fun reconcileProgress(
+        notes: Map<String, ProgressNote>,
+        retarget: (Puzzle, String) -> ProgressNote?,
+        discardStale: (Puzzle) -> Unit = {},
+    ): Map<String, ProgressNote> {
+        val mirror = readMirror()
+        val migrate = mirror.hashVersion < CONTENT_HASH_VERSION
+        val repair = repairCachedBodyHashes(notes, mirror.hashes, migrate) { id ->
+            cachedPuzzle(id)?.contentHash()
+        }
+        val hashes = repair.hashes.toMutableMap()
+        val kept = repair.notes.toMutableMap()
+        val refreshed = LinkedHashSet<String>()
+        for ((id, hash) in hashes) {
+            if (mirror.hashes[id] != hash && kept[id]?.contentHash == hash) refreshed += id
+        }
+        for ((id, fromHash) in repair.retarget) {
+            val puzzle = cachedPuzzle(id) ?: continue
+            val moved = retarget(puzzle, fromHash) ?: continue
+            kept[id] = moved
+            val fresh = puzzle.contentHash()
+            if (hashes[id] != fresh) hashes[id] = fresh
+            refreshed += id
+        }
+        val edited = hashes.filter { (id, hash) -> mirror.hashes[id] != hash }
+        if (migrate || edited.isNotEmpty()) {
+            writeMirror(
+                mirror.copy(
+                    hashes = mirror.hashes + edited,
+                    hashVersion = maxOf(mirror.hashVersion, CONTENT_HASH_VERSION),
+                ),
+            )
+            memory.correctHashes(edited)
+        }
+        for (id in refreshed) {
+            val puzzle = cachedPuzzle(id) ?: continue
+            if (kept[id]?.contentHash == puzzle.contentHash()) discardStale(puzzle)
+        }
+        return kept
+    }
+
     fun refreshIndex(): CatalogIndex {
         val body = http.get(catalogIndexUrl(baseUrl()))
         val index = PuzzleJson.json.decodeFromString(CatalogIndex.serializer(), body)
@@ -107,7 +163,8 @@ class PuzzleLibrary(
         if (isCatalogId(id)) {
             memory.peek(id)?.let { return LoadedPuzzleFile(it) }
             cachedPuzzle(id)?.let { puzzle ->
-                rememberPuzzle(puzzle, onDisk = true)
+                val hash = rememberPuzzle(puzzle, onDisk = true)
+                rememberHash(id, hash)
                 return LoadedPuzzleFile(puzzle)
             }
             try {
@@ -213,6 +270,12 @@ class PuzzleLibrary(
             name.removeSuffix(".json").takeIf { isCatalogId(it) }
         }.toSet()
 
+    private fun rememberHash(id: String, contentHash: String) {
+        val mirror = readMirror()
+        if (mirror.hashes[id] == contentHash) return
+        writeMirror(mirror.copy(hashes = mirror.hashes + (id to contentHash)))
+    }
+
     private fun storeBody(id: String, body: String, updatedAt: String, contentHash: String) {
         files.write("puzzles/$id.json", body)
         val mirror = readMirror()
@@ -260,6 +323,11 @@ data class CatalogMirror(
     val unavailable: List<String> = emptyList(),
     /** Content hash of each puzzle file, computed when that file was written. */
     val hashes: Map<String, String> = emptyMap(),
+    /**
+     * [dev.connie.sudoku.progress.CONTENT_HASH_VERSION] last used to check [hashes].
+     * Older mirrors omit it and read as 0, so the next launch rechecks saved sessions.
+     */
+    val hashVersion: Int = 0,
 )
 
 fun libraryRows(index: CatalogIndex?, cachedIds: Set<String>): List<LibraryRow> {

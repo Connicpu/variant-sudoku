@@ -87,4 +87,18 @@ class PuzzleMemoryTest {
         assertEquals(puzzle.id, memory.peek(puzzle.id)?.id)
         assertTrue(memory.cachedIds().isEmpty())
     }
+
+    @Test
+    fun correctHashesReplacesARestoredHash() {
+        val memory = PuzzleMemory()
+        val puzzle = SamplePuzzles.byId("classic-4")
+        memory.restoreHashes(mapOf(puzzle.id to "stale"))
+        assertEquals("stale", memory.bodyHash(puzzle.id))
+        memory.restoreHashes(mapOf(puzzle.id to "ignored"))
+        assertEquals("stale", memory.bodyHash(puzzle.id))
+        memory.correctHashes(mapOf(puzzle.id to "repaired"))
+        assertEquals("repaired", memory.bodyHash(puzzle.id))
+        memory.remember(puzzle)
+        assertEquals(puzzle.contentHash(), memory.bodyHash(puzzle.id))
+    }
 }

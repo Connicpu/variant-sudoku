@@ -465,7 +465,13 @@ private fun SudokuScaffold(host: SudokuHost) {
         val notes = withContext(IoDispatcher) {
             SamplePuzzles.all.forEach { library.rememberPuzzle(it) }
             library.loadCachedIds()
-            progress.readIndex(epochMillis())
+            // Repair hashes cached before contentHash() changed, or the list shows
+            // a solved puzzle as not started while its saved grid is still on disk.
+            library.reconcileProgress(
+                progress.readIndex(epochMillis()),
+                progress::retarget,
+                progress::discardStaleSessions,
+            )
         }
         shell.progressNotes = notes
         adoptBodies()

@@ -35,12 +35,13 @@ import androidx.compose.ui.geometry.Offset
 import dev.connie.sudoku.io.PuzzleJson
 import dev.connie.sudoku.model.Puzzle
 import dev.connie.sudoku.progress.ProgressNote
-import dev.connie.sudoku.progress.ProgressStatus
 import dev.connie.sudoku.progress.SavedProgress
 import dev.connie.sudoku.progress.contentHash
 import dev.connie.sudoku.progress.frozenForStorage
 import dev.connie.sudoku.progress.hasLetterEntry
 import dev.connie.sudoku.progress.hasWork
+import dev.connie.sudoku.progress.listNote
+import dev.connie.sudoku.progress.retargeted
 import dev.connie.sudoku.state.PlayState
 import kotlin.JsFun
 import kotlin.js.ExperimentalWasmJsInterop
@@ -470,9 +471,9 @@ private class BrowserPrefs : PrefStore {
 }
 
 private class BrowserProgress : ProgressStore {
-    private fun fileName(puzzle: Puzzle): String {
+    private fun fileName(puzzle: Puzzle, hash: String = puzzle.contentHash()): String {
         val safeId = puzzle.id.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        return "${safeId}__${puzzle.contentHash()}.json"
+        return "${safeId}__$hash.json"
     }
 
     override fun read(puzzle: Puzzle): SavedProgress? {
@@ -524,19 +525,9 @@ private class BrowserProgress : ProgressStore {
             val saved = runCatching {
                 PuzzleJson.json.decodeFromString(SavedProgress.serializer(), text)
             }.getOrNull() ?: continue
-            val status = when {
-                saved.completed -> ProgressStatus.Completed
-                saved.state.hasLetterEntry() || saved.inProgress -> ProgressStatus.InProgress
-                else -> continue
-            }
+            val note = saved.listNote(nowEpochMillis) ?: continue
             val name = key.removePrefix(PROGRESS_PREFIX)
             val modified = storageGet(MTIME_PREFIX + name)?.toLongOrNull() ?: 0L
-            val note = ProgressNote(
-                saved.puzzleId,
-                saved.contentHash,
-                status,
-                saved.state.displayedElapsed(nowEpochMillis),
-            )
             val previous = best[saved.puzzleId]
             if (previous == null || modified >= previous.first) best[saved.puzzleId] = modified to note
         }
@@ -547,6 +538,37 @@ private class BrowserProgress : ProgressStore {
         val text = storageGet(key) ?: return@mapNotNull null
         runCatching { PuzzleJson.json.decodeFromString(SavedProgress.serializer(), text).puzzleId }.getOrNull()
     }.toSet()
+
+    override fun retarget(puzzle: Puzzle, fromHash: String): ProgressNote? {
+        val currentName = fileName(puzzle)
+        if (storageGet(PROGRESS_PREFIX + currentName) != null) return null
+        val oldName = fileName(puzzle, fromHash)
+        val text = storageGet(PROGRESS_PREFIX + oldName) ?: return null
+        val saved = runCatching {
+            PuzzleJson.json.decodeFromString(SavedProgress.serializer(), text)
+        }.getOrNull() ?: return null
+        val moved = saved.retargeted(puzzle, fromHash) ?: return null
+        val encoded = PuzzleJson.json.encodeToString(SavedProgress.serializer(), moved) + "\n"
+        storageSet(PROGRESS_PREFIX + currentName, encoded)
+        storageSet(MTIME_PREFIX + currentName, epochMillis().toString())
+        storageRemove(PROGRESS_PREFIX + oldName)
+        storageRemove(MTIME_PREFIX + oldName)
+        return moved.listNote(epochMillis())
+    }
+
+    override fun discardStaleSessions(puzzle: Puzzle) {
+        val keep = fileName(puzzle)
+        if (storageGet(PROGRESS_PREFIX + keep) == null) return
+        val safeId = puzzle.id.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val namePrefix = "${safeId}__"
+        for (key in keysWith(PROGRESS_PREFIX)) {
+            val name = key.removePrefix(PROGRESS_PREFIX)
+            if (name.startsWith(namePrefix) && name != keep) {
+                storageRemove(key)
+                storageRemove(MTIME_PREFIX + name)
+            }
+        }
+    }
 
     override fun restart(puzzle: Puzzle, fresh: PlayState): PlayState {
         write(

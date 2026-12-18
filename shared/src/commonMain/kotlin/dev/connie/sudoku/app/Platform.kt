@@ -45,6 +45,16 @@ interface ProgressStore {
     fun readIndex(nowEpochMillis: Long): Map<String, ProgressNote>
     fun ids(): Set<String>
     fun restart(puzzle: Puzzle, fresh: PlayState): PlayState
+
+    /**
+     * Moves a session stored under [fromHash] onto [puzzle]'s current content hash.
+     * A session already stored for the current hash is left in place. The board,
+     * the completion flag, and the cage strikes stay as they were.
+     */
+    fun retarget(puzzle: Puzzle, fromHash: String): ProgressNote?
+
+    /** Deletes session files for [puzzle] other than the one for its current content hash. */
+    fun discardStaleSessions(puzzle: Puzzle)
 }
 
 interface SudokuHost {

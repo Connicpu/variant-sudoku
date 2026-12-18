@@ -92,6 +92,10 @@ fun Map<String, ProgressNote>.withProgress(id: String, note: ProgressNote?): Map
  * A missing body hash means this process has not decoded that puzzle yet, so the
  * saved note is kept. A different hash means the body changed and the session
  * does not apply, the same as reading a progress file for another puzzle body.
+ *
+ * A hash remembered when the file was downloaded has to be repaired first
+ * ([repairCachedBodyHashes]). Left stale, it reports a solved puzzle as not
+ * started even though the saved grid still matches the file.
  */
 fun shownProgress(note: ProgressNote?, bodyHash: String?): ProgressGlance {
     if (note == null || (bodyHash != null && note.contentHash != bodyHash)) {
@@ -100,11 +104,108 @@ fun shownProgress(note: ProgressNote?, bodyHash: String?): ProgressGlance {
     return note.glance
 }
 
+/**
+ * Bump when the canonical form in [Puzzle.contentHash] changes. Catalog caches
+ * written by an older form keep the previous hash until startup repairs them.
+ * Omitted on old mirrors, which read as 0.
+ */
+const val CONTENT_HASH_VERSION = 1
+
+/** What [repairCachedBodyHashes] decided. [retarget] still needs the session file moved. */
+data class CachedHashRepair(
+    val hashes: Map<String, String>,
+    val notes: Map<String, ProgressNote>,
+    /** Puzzle id to the content hash its session file is still stored under. */
+    val retarget: Map<String, String> = emptyMap(),
+)
+
+/**
+ * The catalog remembers a content hash so the list does not open every puzzle.
+ * That memory goes stale when [Puzzle.contentHash] changes and the file is not
+ * downloaded again: a session saved under the new hash looks like a different
+ * body, and the list shows the puzzle as not started while its grid is still saved.
+ *
+ * [currentHash] reads the puzzle file. It is called only when [migrate] is set
+ * or the cached hash already disagrees with the session. A file that matches
+ * the session refreshes the cache. A file that matches the cache, with a session
+ * from some other hash, drops that session. A cache that still matches the
+ * session while the file hashes differently is left for [CachedHashRepair.retarget].
+ */
+fun repairCachedBodyHashes(
+    notes: Map<String, ProgressNote>,
+    cachedHashes: Map<String, String>,
+    migrate: Boolean,
+    currentHash: (String) -> String?,
+): CachedHashRepair {
+    val hashes = HashMap(cachedHashes)
+    val kept = LinkedHashMap<String, ProgressNote>()
+    val retarget = LinkedHashMap<String, String>()
+    var hashChanged = false
+    for ((id, note) in notes) {
+        val cached = cachedHashes[id]
+        if (cached == null || (!migrate && cached == note.contentHash)) {
+            kept[id] = note
+            continue
+        }
+        val fresh = currentHash(id)
+        if (fresh == null) {
+            kept[id] = note
+            continue
+        }
+        if (fresh == note.contentHash) {
+            if (cached != fresh) {
+                hashes[id] = fresh
+                hashChanged = true
+            }
+            kept[id] = note
+            continue
+        }
+        if (cached == note.contentHash) {
+            retarget[id] = note.contentHash
+            kept[id] = note
+            continue
+        }
+        if (cached != fresh) {
+            hashes[id] = fresh
+            hashChanged = true
+        }
+    }
+    return CachedHashRepair(
+        hashes = if (hashChanged) hashes else cachedHashes,
+        notes = kept,
+        retarget = retarget,
+    )
+}
+
+/** The list line for a saved file, or null when the file records no session. */
+fun SavedProgress.listNote(nowEpochMillis: Long): ProgressNote? {
+    val status = when {
+        completed -> ProgressStatus.Completed
+        state.hasLetterEntry() || inProgress -> ProgressStatus.InProgress
+        else -> return null
+    }
+    return ProgressNote(puzzleId, contentHash, status, state.displayedElapsed(nowEpochMillis))
+}
+
+/**
+ * The same session stored against [puzzle]'s current content hash.
+ * Null when [fromHash] is not this file, or it is already the current hash.
+ */
+fun SavedProgress.retargeted(puzzle: Puzzle, fromHash: String): SavedProgress? {
+    if (puzzleId != puzzle.id || contentHash != fromHash || state.puzzleId != puzzle.id) return null
+    val current = puzzle.contentHash()
+    if (fromHash == current) return null
+    return copy(contentHash = current)
+}
+
 /** The note that still belongs to a body that was just decoded or downloaded. */
 fun noteForBody(note: ProgressNote?, bodyHash: String): ProgressNote? =
     note?.takeIf { it.contentHash == bodyHash }
 
-/** SHA-256 of the fields that define the solve, not the title or rules prose. */
+/**
+ * SHA-256 of the fields that define the solve, not the title or rules prose.
+ * Bump [CONTENT_HASH_VERSION] when this canonical form changes.
+ */
 fun Puzzle.contentHash(): String {
     val canonical = buildString {
         append(rows).append('x').append(cols).append('\n')

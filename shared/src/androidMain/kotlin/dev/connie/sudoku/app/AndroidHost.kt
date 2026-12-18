@@ -160,6 +160,13 @@ class FileProgressStore(private val directory: File) : ProgressStore {
 
     override fun restart(puzzle: Puzzle, fresh: PlayState): PlayState =
         ProgressFiles.restart(directory, puzzle, fresh)
+
+    override fun retarget(puzzle: Puzzle, fromHash: String): ProgressNote? =
+        ProgressFiles.retarget(directory, puzzle, fromHash, epochMillis())
+
+    override fun discardStaleSessions(puzzle: Puzzle) {
+        ProgressFiles.discardStaleSessions(directory, puzzle)
+    }
 }
 
 private class CatalogFilesOnDisk(private val root: File) : TextFiles {

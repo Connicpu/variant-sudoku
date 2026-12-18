@@ -76,17 +76,7 @@ object ProgressFiles {
             val saved = runCatching {
                 PuzzleJson.json.decodeFromString(SavedProgress.serializer(), file.readText())
             }.getOrNull() ?: continue
-            val status = when {
-                saved.completed -> ProgressStatus.Completed
-                saved.state.hasLetterEntry() || saved.inProgress -> ProgressStatus.InProgress
-                else -> continue
-            }
-            val note = ProgressNote(
-                saved.puzzleId,
-                saved.contentHash,
-                status,
-                saved.state.displayedElapsed(nowEpochMillis),
-            )
+            val note = saved.listNote(nowEpochMillis) ?: continue
             val previous = best[saved.puzzleId]
             if (previous == null || file.lastModified() >= previous.first) {
                 best[saved.puzzleId] = file.lastModified() to note
@@ -105,6 +95,37 @@ object ProgressFiles {
         }.toSet()
     }
 
+    /**
+     * Moves the session stored under [fromHash] onto [puzzle]'s current content hash.
+     * A session already stored for the current hash is left in place.
+     */
+    fun retarget(directory: File, puzzle: Puzzle, fromHash: String, nowEpochMillis: Long): ProgressNote? {
+        val current = fileFor(directory, puzzle)
+        if (current.isFile) return null
+        val source = named(directory, puzzle.id, fromHash)
+        if (!source.isFile) return null
+        val saved = runCatching {
+            PuzzleJson.json.decodeFromString(SavedProgress.serializer(), source.readText())
+        }.getOrNull() ?: return null
+        val moved = saved.retargeted(puzzle, fromHash) ?: return null
+        directory.mkdirs()
+        current.writeText(PuzzleJson.json.encodeToString(SavedProgress.serializer(), moved) + "\n")
+        if (source != current) source.delete()
+        return moved.listNote(nowEpochMillis)
+    }
+
+    /** Deletes session files for [puzzle] other than the one for its current content hash. */
+    fun discardStaleSessions(directory: File, puzzle: Puzzle) {
+        if (!directory.isDirectory) return
+        val keepFile = fileFor(directory, puzzle)
+        if (!keepFile.isFile) return
+        val keep = keepFile.name
+        val prefix = sessionPrefix(puzzle.id)
+        for (file in directory.listFiles().orEmpty()) {
+            if (file.isFile && file.name.startsWith(prefix) && file.name != keep) file.delete()
+        }
+    }
+
     fun restart(directory: File, puzzle: Puzzle, fresh: PlayState): PlayState {
         write(
             directory,
@@ -116,8 +137,14 @@ object ProgressFiles {
         return fresh
     }
 
-    private fun fileFor(directory: File, puzzle: Puzzle): File {
-        val safeId = puzzle.id.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        return File(directory, "${safeId}__${puzzle.contentHash()}.json")
+    private fun fileFor(directory: File, puzzle: Puzzle): File =
+        named(directory, puzzle.id, puzzle.contentHash())
+
+    private fun named(directory: File, puzzleId: String, hash: String): File =
+        File(directory, "${sessionPrefix(puzzleId)}$hash.json")
+
+    private fun sessionPrefix(puzzleId: String): String {
+        val safeId = puzzleId.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        return "${safeId}__"
     }
 }

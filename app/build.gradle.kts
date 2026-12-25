@@ -62,6 +62,12 @@ val signingProps = Properties().apply {
     signingPropsFile.inputStream().use { load(it) }
 }
 
+val solveLogTokenFile = rootProject.layout.projectDirectory.file(".signing/solve-log-token").asFile
+val solveLogToken = if (solveLogTokenFile.isFile) solveLogTokenFile.readText().trim() else ""
+
+fun buildConfigString(value: String): String =
+    "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
 android {
     namespace = "dev.connie.sudoku"
     compileSdk {
@@ -74,6 +80,8 @@ android {
         targetSdk = 35
         versionCode = 60
         versionName = "0.12.3"
+        buildConfigField("String", "SOLVE_LOG_TOKEN", buildConfigString(solveLogToken))
+        buildConfigField("String", "SOLVE_LOG_URL", "\"https://sudoku.cczhome.net/api/solve-logs\"")
     }
 
     signingConfigs {
@@ -99,6 +107,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import dev.connie.sudoku.BuildConfig
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -17,7 +18,12 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.light(transparent, transparent),
             navigationBarStyle = SystemBarStyle.light(transparent, transparent),
         )
-        val host = AndroidHost(this)
+        val host = AndroidHost(
+            this,
+            solveLogToken = BuildConfig.SOLVE_LOG_TOKEN,
+            solveLogUrl = BuildConfig.SOLVE_LOG_URL,
+            appVersion = BuildConfig.VERSION_NAME,
+        )
         setContent {
             SudokuApp(host)
         }

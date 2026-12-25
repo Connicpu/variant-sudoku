@@ -463,6 +463,7 @@ private fun SudokuScaffold(host: SudokuHost) {
     }
 
     LaunchedEffect(Unit) {
+        host.solveLogs.flush()
         val notes = withContext(IoDispatcher) {
             SamplePuzzles.all.forEach { library.rememberPuzzle(it) }
             library.loadCachedIds()
@@ -494,6 +495,7 @@ private fun SudokuScaffold(host: SudokuHost) {
                     bodyHashes = shell.bodyHashes,
                     onRefresh = { refreshCatalog(quietAfter = false) },
                     newHint = shell.offlinePlan?.newLabel(),
+                    onShown = { host.solveLogs.flush() },
                     onSettings = {
                         nav.navigate(SettingsRoute) { launchSingleTop = true }
                     },
@@ -547,6 +549,7 @@ private fun SudokuScaffold(host: SudokuHost) {
                     onServer = entry.arguments?.read { getIntOrNull("onServer") } == 1,
                     library = library,
                     progress = progress,
+                    solveLogs = host.solveLogs,
                     openUrl = host::openUrl,
                     videoUrl = listed?.videoUrl,
                     sourceUrl = listed?.sourceUrl,
@@ -583,9 +586,11 @@ private fun CatalogScreen(
     bodyHashes: Map<String, String>,
     onRefresh: () -> Unit,
     newHint: String?,
+    onShown: () -> Unit,
     onSettings: () -> Unit,
     onOpen: (LibraryRow) -> Unit,
 ) {
+    LaunchedEffect(Unit) { onShown() }
     var tagText by rememberSaveable { mutableStateOf("") }
     var variantOpen by remember { mutableStateOf(library.filterSectionExpanded("variant")) }
     var progressOpen by remember { mutableStateOf(library.filterSectionExpanded("progress")) }
@@ -1027,6 +1032,7 @@ private fun PuzzleRoute(
     onServer: Boolean,
     library: PuzzleLibrary,
     progress: ProgressStore,
+    solveLogs: SolveLogSink,
     openUrl: (String) -> Unit,
     videoUrl: String?,
     sourceUrl: String?,
@@ -1081,6 +1087,7 @@ private fun PuzzleRoute(
             puzzle = ready,
             warning = warning,
             progress = progress,
+            solveLogs = solveLogs,
             openUrl = openUrl,
             videoUrl = videoUrl,
             sourceUrl = sourceUrl,
@@ -1103,6 +1110,7 @@ private fun PuzzleScreen(
     puzzle: Puzzle,
     warning: String?,
     progress: ProgressStore,
+    solveLogs: SolveLogSink,
     openUrl: (String) -> Unit,
     videoUrl: String?,
     sourceUrl: String?,
@@ -1136,6 +1144,8 @@ private fun PuzzleScreen(
         }
         progressLoaded = true
     }
+    var solveLogReady by remember(puzzle.id, puzzle.contentHash()) { mutableStateOf(false) }
+    var loggedPlay by remember(puzzle.id, puzzle.contentHash()) { mutableStateOf(play) }
     var selected by remember(puzzle.id) { mutableStateOf(setOf<Int>()) }
     var primaryCell by remember(puzzle.id) { mutableStateOf<Int?>(null) }
     var cageOpen by remember(puzzle.id) { mutableStateOf(false) }
@@ -1215,6 +1225,25 @@ private fun PuzzleScreen(
             confettiBurst++
         }
     }
+    LaunchedEffect(progressLoaded, puzzle.id, puzzle.contentHash()) {
+        if (!progressLoaded) return@LaunchedEffect
+        val now = epochMillis()
+        solveLogs.openPuzzle(puzzle, play, play.isSolved(loaded), now)
+        loggedPlay = play
+        solveLogReady = true
+    }
+    LaunchedEffect(play, solveLogReady, solved) {
+        if (!solveLogReady) return@LaunchedEffect
+        val previous = loggedPlay
+        if (previous != play) {
+            solveLogs.notePlay(puzzle, loaded, previous, play, epochMillis())
+            loggedPlay = play
+            solveLogs.persistActive()
+        }
+        if (solved) {
+            solveLogs.markSolved(puzzle, epochMillis())
+        }
+    }
     LaunchedEffect(play.timerRunning, puzzle.id) {
         while (play.timerRunning) {
             delay(250)
@@ -1245,6 +1274,7 @@ private fun PuzzleScreen(
             // redraws. A stop can pause the clock before the next frame, and this
             // save must keep that edit instead of writing the last drawn board.
             persist(epochMillis(), heldForBackground)
+            solveLogs.leavePuzzle(epochMillis())
         }
     }
     ObserveForeground(puzzle.id, onStop = {
@@ -1263,6 +1293,7 @@ private fun PuzzleScreen(
                 now = at
             }
         }
+        solveLogs.pause(at)
     }, onStart = {
         val at = epochMillis()
         if (heldForBackground) {
@@ -1273,6 +1304,7 @@ private fun PuzzleScreen(
             }
             now = at
         }
+        solveLogs.resume(at)
     })
 
     val elapsed = formatElapsed(play.displayedElapsed(now))
@@ -1287,7 +1319,9 @@ private fun PuzzleScreen(
                     val at = epochMillis()
                     val fresh = PlayState.start(puzzle, at)
                     cageStrikes = emptyMap()
+                    solveLogs.markRestart(puzzle, at)
                     play = fresh
+                    loggedPlay = fresh
                     onSession(puzzle, fresh)
                     onProgressNote(puzzle.id, progressNote(puzzle, fresh, solvedNow = false, alreadyCompleted(), at))
                     saveScope.launch {

@@ -60,6 +60,7 @@ interface ProgressStore {
 interface SudokuHost {
     val library: PuzzleLibrary
     val progress: ProgressStore
+    val solveLogs: SolveLogSink get() = SilentSolveLogs
     fun unmeteredNetwork(): Boolean
     fun openUrl(url: String)
 }

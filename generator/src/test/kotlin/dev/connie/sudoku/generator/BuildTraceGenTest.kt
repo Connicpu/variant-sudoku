@@ -1,5 +1,6 @@
 package dev.connie.sudoku.generator
 
+import dev.connie.sudoku.engine.load
 import dev.connie.sudoku.io.PuzzleJson
 import dev.connie.sudoku.progress.contentHash
 import dev.connie.sudoku.replay.BuildReplay
@@ -77,6 +78,63 @@ class BuildTraceGenTest {
         assertEquals(null, generated.puzzle.buildTrace)
         val encoded = PuzzleJson.encode(generated.puzzle)
         assertTrue("buildTrace" !in encoded)
+    }
+
+    @Test
+    fun eliminationsAndAhaNeverTargetAlreadyFilledCellsOrPostSolveBeats() {
+        val base = SamplePuzzles.byId("thermo-4")
+        val baseTrace = BuildTraceGen.generate(base)
+        assertNoPostFillEliminations(baseTrace, base.cellCount)
+
+        // Add an extra given after the clues that already solve all cells: its beat must
+        // keep the added clue and caption, emit no elim/aha/place steps, and never emit stuck.
+        val solved = base.solution ?: error("thermo-4 should have a solution")
+        val loaded = base.load()
+        val extraCell = (0 until base.cellCount).first { loaded.grid.cellOf(it).toAddress() !in base.givens }
+        val extraAddress = loaded.grid.cellOf(extraCell).toAddress()
+        val withExtra = base.copy(givens = base.givens + (extraAddress to solved[extraCell]))
+        val extraId = "given:$extraAddress"
+        val order = BuildTraceGen.items(base).map { it.id } + extraId
+        val trace = BuildTraceGen.generate(withExtra, order)
+        assertNoPostFillEliminations(trace, withExtra.cellCount)
+
+        val lastBeat = trace.beats.last()
+        assertEquals(listOf(extraId), lastBeat.added)
+        assertTrue(lastBeat.caption.isNotBlank())
+        assertTrue(
+            lastBeat.steps.none { it.kind in setOf("eliminate", "aha", "place", "stuck") },
+            "post-solve beat should emit no solver steps, got ${lastBeat.steps.map { it.kind }}",
+        )
+    }
+
+    private fun assertNoPostFillEliminations(trace: dev.connie.sudoku.model.BuildTrace, cellCount: Int) {
+        val clues = trace.clues.associateBy { it.id }
+        val filled = HashSet<String>()
+        for (beat in trace.beats) {
+            if (filled.size >= cellCount) {
+                assertTrue(
+                    beat.steps.none { it.kind in setOf("eliminate", "aha", "place", "stuck") },
+                    "beat ${beat.index} emitted solver steps after grid was full: ${beat.steps.map { it.kind }}",
+                )
+            }
+            for (id in beat.added) {
+                val clue = clues[id]
+                if (clue?.kind == "given") filled.addAll(clue.cells)
+            }
+            for (step in beat.steps) {
+                when (step.kind) {
+                    "eliminate", "aha" -> assertTrue(
+                        step.cell !in filled,
+                        "beat ${beat.index} emitted ${step.kind} on already-filled cell ${step.cell}",
+                    )
+                    "place" -> step.cell?.let { filled.add(it) }
+                    "stuck" -> assertTrue(
+                        filled.size < cellCount,
+                        "beat ${beat.index} emitted stuck when grid was already full",
+                    )
+                }
+            }
+        }
     }
 
     private fun generateOne(): Generated {

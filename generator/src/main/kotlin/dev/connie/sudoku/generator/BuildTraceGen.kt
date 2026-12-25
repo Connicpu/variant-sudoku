@@ -44,6 +44,8 @@ object BuildTraceGen {
         val beats = mutableListOf<TraceBeat>()
         val added = LinkedHashSet<String>()
         val seenPlace = HashSet<Int>()
+        val replayFilled = HashSet<Int>()
+        val replayValues = IntArray(grid.cellCount) { EMPTY }
         var previousVisible = visibility(puzzle, emptyBoard(puzzle))
         val byId = clues.associateBy { it.id }
         if (puzzle.fog != null) {
@@ -62,50 +64,70 @@ object BuildTraceGen {
         val seenElim = HashSet<String>()
         for (id in sequence) {
             val clue = byId[id] ?: continue
-            if (lastLog != null && !lastLog.solved) {
+            if (lastLog != null && !lastLog.solved && replayFilled.size < grid.cellCount) {
                 beatIndex++
                 val placed = added.mapNotNull { byId[it] }.filter { it.kind != "given" && it.kind != "fog-window" }
                 beats += stuckBeat(puzzle, lastLog, beatIndex, lastFilled, placed)
             }
+            val alreadySolved = replayFilled.size >= grid.cellCount
             added += id
             beatIndex++
             val partial = snapshotPuzzle(puzzle, BuildTrace(fog = puzzle.fog != null, clues = clues + fogClue(puzzle), beats = emptyList()), added)
-            val start = IntArray(grid.cellCount) { EMPTY }
-            for ((address, digit) in partial.givens) start[grid.indexOf(address)] = digit
-            val log = TracedSolver.solveParts(
-                partial.copy(solution = puzzle.solution),
-                SpecSplitter.split(partial.constraints),
-                start,
-                Difficulty.DesignedEasy.solverOptions(),
-            )
-            lastLog = log
-            val values = start.toMutableList()
-            val candidates = CandidateBoard(puzzle, values)
-            val steps = mutableListOf<TraceStep>()
-            val ahaCells = log.aha.map { it.cell to it.round }.toSet()
-            val newPlaces = log.beats.flatMap { it.placements }.map { it.cell }.filter { seenPlace.add(it) }.toSet()
-            var shownEliminations = 0
-            for (solveBeat in log.beats) {
-                for (step in solveBeat.steps) {
-                    if (step.kind == StepKind.Elimination) {
-                        val before = candidates.snapshot(step.cell)
-                        candidates.eliminate(step.cell, step.digits)
-                        val key = step.cell.toString() + ":" + step.digits.sorted().joinToString(",")
-                        if (seenElim.add(key) && showElimination(step, ahaCells, newPlaces, shownEliminations)) {
-                            shownEliminations++
-                            steps += paint(partial, values, candidates, step, ahaCells, byId, before)
-                        }
-                    } else {
-                        val before = candidates.snapshot(step.cell)
-                        if (step.cell in newPlaces) {
-                            steps += paint(partial, values, candidates, step, ahaCells, byId, before)
-                        }
-                        values[step.cell] = step.digits.single()
-                        candidates.place(step.cell, step.digits.single())
+            if (clue.kind == "given") {
+                for (address in clue.cells) {
+                    val cell = grid.indexOf(address)
+                    val digit = clue.digit ?: partial.givens[address] ?: EMPTY
+                    if (digit != EMPTY) {
+                        replayFilled += cell
+                        replayValues[cell] = digit
+                        seenPlace += cell
                     }
                 }
             }
-            val nowVisible = visibility(partial, values)
+            val steps = mutableListOf<TraceStep>()
+            if (!alreadySolved && replayFilled.size < grid.cellCount) {
+                val start = IntArray(grid.cellCount) { EMPTY }
+                for ((address, digit) in partial.givens) start[grid.indexOf(address)] = digit
+                val log = TracedSolver.solveParts(
+                    partial.copy(solution = puzzle.solution),
+                    SpecSplitter.split(partial.constraints),
+                    start,
+                    Difficulty.DesignedEasy.solverOptions(),
+                )
+                lastLog = log
+                val values = start.toMutableList()
+                val candidates = CandidateBoard(puzzle, values)
+                val ahaCells = log.aha.map { it.cell to it.round }.toSet()
+                val newPlaces = log.beats.flatMap { it.placements }.map { it.cell }.filter { it !in replayFilled && seenPlace.add(it) }.toSet()
+                var shownEliminations = 0
+                for (solveBeat in log.beats) {
+                    for (step in solveBeat.steps) {
+                        if (step.kind == StepKind.Elimination) {
+                            val before = candidates.snapshot(step.cell)
+                            candidates.eliminate(step.cell, step.digits)
+                            if (step.cell in replayFilled || values[step.cell] != EMPTY) continue
+                            val key = step.cell.toString() + ":" + step.digits.sorted().joinToString(",")
+                            if (seenElim.add(key) && showElimination(step, ahaCells, newPlaces, shownEliminations)) {
+                                shownEliminations++
+                                steps += paint(partial, values, candidates, step, ahaCells, byId, before)
+                            }
+                        } else {
+                            val before = candidates.snapshot(step.cell)
+                            val digit = step.digits.single()
+                            if (step.cell in newPlaces) {
+                                steps += paint(partial, values, candidates, step, ahaCells, byId, before)
+                                replayFilled += step.cell
+                                replayValues[step.cell] = digit
+                            }
+                            values[step.cell] = digit
+                            candidates.place(step.cell, digit)
+                        }
+                    }
+                }
+            } else {
+                lastLog = null
+            }
+            val nowVisible = visibility(partial, replayValues.toList())
             val lifted = nowVisible.indices.filter { nowVisible[it] && !previousVisible.getOrElse(it) { false } }.map { grid.cellOf(it).toAddress() }
             previousVisible = nowVisible
             if (lifted.isNotEmpty()) {
@@ -123,7 +145,7 @@ object BuildTraceGen {
                 reveals = lifted,
                 steps = steps,
             )
-            lastFilled = values.count { it != EMPTY }
+            lastFilled = replayFilled.size
         }
         val all = clues + fogClue(puzzle)
         return BuildTrace(fog = puzzle.fog != null, clues = all, beats = beats)

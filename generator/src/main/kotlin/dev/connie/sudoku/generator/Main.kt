@@ -8,6 +8,7 @@ import dev.connie.sudoku.catalog.variantTags
 import dev.connie.sudoku.io.PuzzleJson
 import dev.connie.sudoku.catalog.CatalogIndex
 import dev.connie.sudoku.model.Puzzle
+import dev.connie.sudoku.progress.contentHash
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -41,6 +42,9 @@ object GeneratorCli {
                              designed-knight-arrow, designed-fog-thermo)
           --design RECIPE[,RECIPE] --out DIR [--count N] [--seed S] [--attempts A] [--no-fog-reach]   (dev only)
                              score the hand-made puzzles of INDEX (read-only) into DIR
+          --backfill-traces DIR
+                             write a build trace into designed puzzle JSON files under DIR
+                             without changing grids or contentHash()
     """.trimIndent()
 
     fun run(args: Array<String>): Int {
@@ -51,6 +55,7 @@ object GeneratorCli {
         if ("--calibrate" in args) return calibrate(args)
         if ("--designed" in args) return designed(args)
         if ("--design" in args) return design(args)
+        if ("--backfill-traces" in args) return backfill(args)
         if ("--list" in args) {
             Recipes.all.forEach { println("${it.name.padEnd(16)} ${it.description}") }
             return 0
@@ -311,6 +316,40 @@ object GeneratorCli {
     }
 
     private fun usage(): Int { System.err.println("Usage: --design RECIPE[,RECIPE] --out DIR [--count N] [--seed S] [--attempts A]"); return 2 }
+
+    /**
+     * --backfill-traces DIR: writes a build trace into each designed puzzle JSON under DIR
+     * (a catalog folder with puzzles/, or a folder of puzzle files). Grids, givens and
+     * contentHash() stay the same. Catalog rows are left as they are; bump updatedAt
+     * when republishing so phones fetch the new bodies.
+     */
+    private fun backfill(args: Array<String>): Int {
+        val dir = args.getOrNull(args.indexOf("--backfill-traces") + 1)?.let { File(it) }
+        if (dir == null || !dir.exists()) {
+            System.err.println("Usage: --backfill-traces DIR")
+            return 2
+        }
+        val files = buildList {
+            val puzzles = File(dir, "puzzles")
+            if (puzzles.isDirectory) addAll(puzzles.listFiles { f -> f.extension == "json" }?.toList().orEmpty())
+            addAll(dir.listFiles { f -> f.isFile && f.extension == "json" && f.name != "index.json" }?.toList().orEmpty())
+        }.distinct()
+        var wrote = 0
+        for (file in files) {
+            val puzzle = PuzzleJson.decode(file.readText())
+            val designed = puzzle.generator?.grade?.startsWith("designed") == true || puzzle.id.startsWith("dsn-") || puzzle.id.startsWith("design-")
+            if (!designed) continue
+            val hash = puzzle.contentHash()
+            val traced = BuildTraceGen.attach(puzzle.copy(buildTrace = null))
+            check(traced.contentHash() == hash) { file.name + " contentHash changed" }
+            check(traced.givens == puzzle.givens && traced.solution == puzzle.solution && traced.features == puzzle.features && traced.constraints == puzzle.constraints)
+            file.writeText(PuzzleJson.encode(traced) + "\n")
+            wrote++
+            println(puzzle.id + "\ttrace beats=" + (traced.buildTrace?.beats?.size ?: 0))
+        }
+        println("backfilled " + wrote + " puzzles")
+        return 0
+    }
 
     /** --calibrate INDEX --report DIR: scores the hand-made puzzles of a catalog index (read-only). */
     private fun calibrate(args: Array<String>): Int {

@@ -76,7 +76,8 @@ internal class Builder(
         if (!report.passed) return fail("scorer: " + report.checks.filter { !it.passed }.joinToString(", ") { it.reason ?: it.name })
         val search = Solver(loaded, limit = 2, nodeLimit = 200_000).solve()
         if (!search.unique || search.solutions.single() != puzzle.solution) return fail("not unique")
-        return Designed(puzzle, report, symmetry, window, step, wishes)
+        val order = BuildTraceGen.builderOrder(puzzle, clues.toList(), givens)
+        return Designed(BuildTraceGen.attach(puzzle, order), report, symmetry, window, step, wishes)
     }
 
     private fun fail(reason: String): Designed? { failure = reason; return null }

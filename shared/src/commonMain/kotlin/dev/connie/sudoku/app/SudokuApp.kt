@@ -150,6 +150,7 @@ import dev.connie.sudoku.progress.formatElapsed
 import dev.connie.sudoku.progress.ProgressGlance
 import dev.connie.sudoku.progress.ProgressStatus
 import dev.connie.sudoku.progress.contentHash
+import dev.connie.sudoku.replay.BuildReplay
 import dev.connie.sudoku.progress.isSolved
 import dev.connie.sudoku.progress.openedPlay
 import dev.connie.sudoku.progress.resumeClock
@@ -1158,6 +1159,21 @@ private fun PuzzleScreen(
     // validate() stays empty on a legal but unfinished grid, so a quiet board is not a
     // win. The previous screen stored isSolved and then ignored it, which left the clock running.
     val solved = remember(play.values, puzzle.id) { play.isSolved(loaded) }
+    val replay = remember(puzzle.id, puzzle.buildTrace) { BuildReplay.of(puzzle) }
+    var watchingBuild by remember(puzzle.id) { mutableStateOf(false) }
+    var replayIndex by remember(puzzle.id) { mutableIntStateOf(0) }
+    var replayPlaying by remember(puzzle.id) { mutableStateOf(true) }
+    var replaySpeed by remember(puzzle.id) { mutableFloatStateOf(1f) }
+    val replayFrame = if (watchingBuild) replay?.frame(replayIndex) else null
+    val replayPulse = rememberReplayPulse(replayFrame ?: ReplayFrameIdle, replaySpeed)
+    ReplayAdvance(
+        playing = watchingBuild && replayPlaying,
+        speed = replaySpeed,
+        index = replayIndex,
+        last = replay?.lastIndex ?: 0,
+        onIndex = { replayIndex = it },
+        onPlaying = { replayPlaying = it },
+    )
     // Armed only after this visit has seen an unsolved board, so opening a finished
     // puzzle does not throw confetti again.
     var confettiArmed by remember(puzzle.id) { mutableStateOf(false) }
@@ -1339,7 +1355,7 @@ private fun PuzzleScreen(
             .fillMaxSize()
             .systemSafePadding()
             .playKeys(
-                enabled = !solved && !confirmRestart && !cageOpen,
+                enabled = !solved && !confirmRestart && !cageOpen && !watchingBuild,
                 letters = letters,
                 onSymbol = { symbol, asMode -> if (symbol in loaded.grid.digits) applySymbol(symbol, asMode) },
                 onMode = { mode = it },
@@ -1392,20 +1408,34 @@ private fun PuzzleScreen(
                 .fillMaxWidth()
                 .padding(bottom = 4.dp),
         ) {
-            if (solved) {
+            if (solved && !watchingBuild) {
                 Surface(color = Ink, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                    Text(
-                        "Solved in $elapsed",
-                        color = Paper,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            "Solved in $elapsed",
+                            color = Paper,
+                            modifier = Modifier.padding(vertical = 6.dp),
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        if (replay != null) {
+                            TextButton(onClick = {
+                                watchingBuild = true
+                                replayIndex = 0
+                                replayPlaying = true
+                            }) { Text("How it was built", color = Paper) }
+                        }
+                    }
                 }
             }
             val cage = run {
                 val anchor = primaryCell?.takeIf { it in selected } ?: selected.lastOrNull()
                 anchor?.let { cageTargetAt(loaded.grid, it) }
             }
+            if (!watchingBuild) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1443,7 +1473,8 @@ private fun PuzzleScreen(
                     ) { Text("Σ", maxLines = 1, softWrap = false) }
                 }
             }
-            if (cage != null && cageOpen) {
+            }
+            if (cage != null && cageOpen && !watchingBuild) {
                 CageCalculatorDialog(
                     sum = cage.sum,
                     cellCount = cage.cells.size,
@@ -1493,16 +1524,22 @@ private fun PuzzleScreen(
                 }
             }
             Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 2.dp)) {
+                val drawPuzzle = replayFrame?.puzzle ?: puzzle
+                val drawLoaded = remember(drawPuzzle) { drawPuzzle.load() }
+                val drawPlay = replayFrame?.play ?: play
+                val drawBoard = if (replayFrame != null) drawPlay.visibleValues(drawPuzzle) else board
                 PuzzleCanvas(
-                    loaded = loaded,
-                    play = play,
-                    board = board,
-                    conflicts = conflicts,
-                    selected = selected,
-                    peers = peers,
-                    sameDigits = sameDigits,
-                    centerMatches = centerMatches,
+                    loaded = if (replayFrame != null) drawLoaded else loaded,
+                    play = drawPlay,
+                    board = drawBoard,
+                    conflicts = if (replayFrame != null) emptySet() else conflicts,
+                    selected = if (replayFrame != null) emptySet() else selected,
+                    peers = if (replayFrame != null) emptySet() else peers,
+                    sameDigits = if (replayFrame != null) emptySet() else sameDigits,
+                    centerMatches = if (replayFrame != null) emptySet() else centerMatches,
                     selectionBridge = selectionBridge,
+                    replayPopCell = replayFrame?.placedCell,
+                    replayPulse = replayPulse,
                     onSelection = { next ->
                         val added = next - selected
                         primaryCell = when {
@@ -1530,7 +1567,22 @@ private fun PuzzleScreen(
                         }
                     },
                 )
+                if (replayFrame != null) {
+                    ReplayOverlay(drawLoaded, replayFrame, replayPulse, Modifier.fillMaxSize())
+                }
             }
+            if (watchingBuild && replay != null) {
+                BuildReplayControls(
+                    replay = replay,
+                    index = replayIndex,
+                    playing = replayPlaying,
+                    speed = replaySpeed,
+                    onIndex = { replayIndex = it },
+                    onPlaying = { replayPlaying = it },
+                    onSpeed = { replaySpeed = it },
+                    onExit = { watchingBuild = false },
+                )
+            } else {
             EntryModeRow(
                 mode = mode,
                 letters = letters,
@@ -1583,6 +1635,7 @@ private fun PuzzleScreen(
                         enabled = !solved,
                     ) { Text("Clear") }
                 }
+            }
             }
         }
     }
@@ -1778,6 +1831,8 @@ private fun PuzzleCanvas(
     centerMatches: Set<Int>,
     selectionBridge: SelectionBridge,
     onSelection: (Set<Int>) -> Unit,
+    replayPopCell: Int? = null,
+    replayPulse: Float = 1f,
 ) {
     val grid = loaded.grid
     val margins = sideMargins(
@@ -2312,7 +2367,8 @@ private fun PuzzleCanvas(
                 if (value != EMPTY) {
                     val ink = if (loaded.isGiven(index)) Readable.givenInk(background) else Readable.enteredInk(background)
                     val label = value.toString()
-                    glyphs.draw(this, label, at.x, at.y + cell * 0.18f, cell * 0.55f, ink.argb(), GlyphAlign.Center, loaded.isGiven(index), false, 0, label.length)
+                    val pop = if (index == replayPopCell) (0.55f + 0.45f * replayPulse.coerceIn(0f, 1f)) else 1f
+                    glyphs.draw(this, label, at.x, at.y + cell * 0.18f, cell * 0.55f * pop, ink.argb(), GlyphAlign.Center, loaded.isGiven(index), false, 0, label.length)
                 } else if (letter != EMPTY) {
                     val ink = Readable.enteredInk(background)
                     val label = letterLabel(letter)
@@ -2816,9 +2872,9 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLabel(text: Str
     glyphs.draw(this, text, at.x, at.y + size * 0.3f, size, color.packedArgb(), GlyphAlign.Center, false, false, 0, text.length)
 }
 
-private data class Metrics(val cell: Float, val origin: Offset)
+internal data class Metrics(val cell: Float, val origin: Offset)
 
-private fun metrics(
+internal fun metrics(
     width: Float,
     height: Float,
     rows: Int,

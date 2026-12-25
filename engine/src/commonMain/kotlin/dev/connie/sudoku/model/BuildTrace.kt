@@ -43,6 +43,8 @@ data class TraceBeat(
  * or `stuck`. [considered] are the reason cells; [arrows] point from those
  * cells to [cell]. [marks] are the pencil-mark candidates shown on those
  * cells before the step; [struck] are the digits this step removes.
+ * A mark's [TraceMarks.style] is `center` for cell candidates and `corner`
+ * for box-level places a digit can still go.
  */
 @Serializable
 data class TraceStep(
@@ -61,11 +63,12 @@ data class TraceStep(
     val struck: List<Int> = emptyList(),
 )
 
-/** Pencil-mark candidates on one cell at a replay step. */
+/** Pencil-mark candidates on one cell at a replay step. [style] is `center` or `corner`. */
 @Serializable
 data class TraceMarks(
     val cell: String,
     val digits: List<Int> = emptyList(),
+    val style: String = "center",
 )
 
 @Serializable

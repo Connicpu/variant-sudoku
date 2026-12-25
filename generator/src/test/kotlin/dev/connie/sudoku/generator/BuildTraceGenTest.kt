@@ -21,7 +21,14 @@ class BuildTraceGenTest {
         assertTrue(trace.clues.any { it.kind == "thermometer" })
         assertTrue(trace.beats.any { beat -> beat.steps.any { it.kind == "place" } })
         assertTrue(trace.beats.any { beat -> beat.added.isEmpty() && beat.steps.any { it.kind == "stuck" } })
-        assertTrue(trace.beats.flatMap { it.steps }.any { it.marks.isNotEmpty() })
+        assertTrue(trace.beats.flatMap { it.steps }.any { it.marks.any { mark -> mark.style != "corner" } })
+        val boxSteps = trace.beats.flatMap { it.steps }.filter { it.technique in setOf("pointing", "claiming", "clue-pointing") }
+        if (boxSteps.isNotEmpty()) {
+            assertTrue(boxSteps.any { step -> step.marks.any { it.style == "corner" } })
+        }
+        assertTrue(trace.beats.flatMap { it.steps }.filter { it.technique == "thermometer" }.all { step ->
+            step.marks.none { it.style == "corner" }
+        })
         assertTrue(trace.beats.flatMap { it.steps }.none { "#" in it.caption || "thermometer-" in it.caption })
         assertTrue(trace.beats.all { it.added.size <= 1 })
         val thermos = trace.clues.filter { it.kind == "thermometer" }

@@ -277,13 +277,16 @@ object BuildTraceGen {
             aha -> "aha"
             else -> "eliminate"
         }
+        val corners = boxCornerMarks(puzzle, values, candidates, step, considered)
+        val boxHidden = step.technique == Technique.HIDDEN_SINGLE && corners.isNotEmpty()
         val marks = considered.mapNotNull { cell ->
+            if (boxHidden && cell == target) return@mapNotNull null
             if (step.kind == StepKind.Placement && cell == target) return@mapNotNull null
             if (values[cell] != EMPTY && cell != target) return@mapNotNull null
             val digits = if (cell == target && step.kind == StepKind.Elimination) before else candidates.snapshot(cell)
             if (digits.isEmpty()) return@mapNotNull null
             TraceMarks(grid.cellOf(cell).toAddress(), digits)
-        }
+        } + corners
         return TraceStep(
             kind = kind,
             cell = grid.cellOf(target).toAddress(),
@@ -298,6 +301,51 @@ object BuildTraceGen {
             marks = marks,
             struck = if (step.kind == StepKind.Elimination) step.digits else emptyList(),
         )
+    }
+
+    /** Corner marks for box-level logic: the cells in the box where the digit can still go. */
+    private fun boxCornerMarks(
+        puzzle: Puzzle,
+        values: List<Int>,
+        candidates: CandidateBoard,
+        step: Step,
+        considered: List<Int>,
+    ): List<TraceMarks> {
+        val grid = puzzle.load().grid
+        val boxes = grid.boxes ?: return emptyList()
+        val boxLevel = step.technique == Technique.POINTING || step.technique == Technique.CLAIMING ||
+            step.technique == Technique.CLUE_POINTING || step.technique == Technique.HIDDEN_SINGLE
+        if (!boxLevel) return emptyList()
+        val digit = when {
+            step.kind == StepKind.Placement -> step.digits.singleOrNull()
+            step.kind == StepKind.Elimination && step.technique == Technique.HIDDEN_SINGLE ->
+                candidates.snapshot(step.cell).singleOrNull() ?: step.digits.singleOrNull()
+            step.kind == StepKind.Elimination -> step.digits.singleOrNull() ?: step.digits.firstOrNull()
+            else -> null
+        } ?: return emptyList()
+        fun holds(cell: Int) = values[cell] == EMPTY && (digit in candidates.snapshot(cell) || cell == step.cell && digit in step.digits)
+        val box = when (step.technique) {
+            Technique.POINTING, Technique.CLUE_POINTING -> boxes.firstOrNull { box ->
+                val spots = box.filter(::holds)
+                step.cell !in box && spots.isNotEmpty() &&
+                    spots.all { grid.cellOf(it).row == grid.cellOf(step.cell).row || grid.cellOf(it).col == grid.cellOf(step.cell).col }
+            }
+            else -> boxes.firstOrNull { step.cell in it }
+        } ?: return emptyList()
+        if (step.technique == Technique.HIDDEN_SINGLE) {
+            val row = grid.row(grid.cellOf(step.cell).row)
+            val col = grid.column(grid.cellOf(step.cell).col)
+            fun spots(cells: List<Int>) = cells.count { cell ->
+                values[cell] == EMPTY && (digit in candidates.snapshot(cell) || cell == step.cell)
+            }
+            // Corner marks only when the box is what forces the digit, not the row or column.
+            if (spots(box) > 3 || spots(row) <= 1 || spots(col) <= 1) return emptyList()
+        }
+        return box.mapNotNull { cell ->
+            if (values[cell] != EMPTY) return@mapNotNull null
+            if (!holds(cell) && digit !in candidates.snapshot(cell)) return@mapNotNull null
+            TraceMarks(grid.cellOf(cell).toAddress(), listOf(digit), style = "corner")
+        }
     }
 
     private fun considered(puzzle: Puzzle, values: List<Int>, step: Step): List<Int> {

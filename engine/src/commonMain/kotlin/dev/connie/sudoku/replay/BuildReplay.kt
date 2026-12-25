@@ -42,6 +42,7 @@ data class ReplayFrame(
     val reveal: Boolean,
     val kind: String = "open",
     val marks: Map<Int, List<Int>> = emptyMap(),
+    val corners: Map<Int, List<Int>> = emptyMap(),
     val struck: List<Int> = emptyList(),
     val holdMs: Long = 900,
 )
@@ -86,6 +87,7 @@ class BuildReplay(
             reveal: Boolean = false,
             kind: String = "open",
             marks: Map<Int, List<Int>> = emptyMap(),
+            corners: Map<Int, List<Int>> = emptyMap(),
             struck: List<Int> = emptyList(),
         ) {
             val body = snapshot()
@@ -108,6 +110,7 @@ class BuildReplay(
                 reveal = reveal,
                 kind = kind,
                 marks = marks,
+                corners = corners,
                 struck = struck,
                 holdMs = holdFor(kind),
             )
@@ -211,6 +214,7 @@ private fun emitStep(
         reveal: Boolean,
         kind: String,
         marks: Map<Int, List<Int>>,
+        corners: Map<Int, List<Int>>,
         struck: List<Int>,
     ) -> Unit,
 ) {
@@ -221,7 +225,11 @@ private fun emitStep(
         val to = runCatching { indexOf(arrow.to) }.getOrNull() ?: return@mapNotNull null
         from to to
     }
-    val marks = step.marks.mapNotNull { mark ->
+    val marks = step.marks.filter { it.style != "corner" }.mapNotNull { mark ->
+        val cell = runCatching { indexOf(mark.cell) }.getOrNull() ?: return@mapNotNull null
+        cell to mark.digits
+    }.toMap()
+    val corners = step.marks.filter { it.style == "corner" }.mapNotNull { mark ->
         val cell = runCatching { indexOf(mark.cell) }.getOrNull() ?: return@mapNotNull null
         cell to mark.digits
     }.toMap()
@@ -247,6 +255,7 @@ private fun emitStep(
         step.kind == "reveal" || step.reveals.isNotEmpty(),
         kind,
         marks,
+        corners,
         step.struck.ifEmpty { step.digits },
     )
 }

@@ -30,6 +30,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.connie.sudoku.draw.CORNER_MARK_RATIO
+import dev.connie.sudoku.draw.centerBand
+import dev.connie.sudoku.draw.layoutCenterMarks
+import dev.connie.sudoku.draw.placeCornerMarks
 import dev.connie.sudoku.draw.sideMargins
 import dev.connie.sudoku.engine.LoadedPuzzle
 import dev.connie.sudoku.model.OutsideFeature
@@ -212,20 +216,32 @@ internal fun ReplayOverlay(
             }
         }
         val glyphs = Glyphs()
-        val markCells = (frame.marks.keys + frame.considered + listOfNotNull(frame.target)).toSet()
+        val markCells = (frame.marks.keys + frame.corners.keys + frame.considered + listOfNotNull(frame.target)).toSet()
         for (index in markCells) {
             if (index == frame.placedCell || index == frame.target && frame.kind == "place") continue
             val filled = frame.play.values.getOrNull(index) ?: dev.connie.sudoku.model.EMPTY
             if (filled != dev.connie.sudoku.model.EMPTY) continue
-            val digits = frame.marks[index] ?: continue
-            drawReplayMarks(
-                glyphs = glyphs,
-                digits = digits,
-                struck = if (index == frame.target) frame.struck else emptyList(),
-                topLeft = topLeft(index),
-                cell = cell,
-                fade = if (index == frame.target && frame.kind == "eliminate") pulse.coerceIn(0f, 1f) else 0f,
-            )
+            val fade = if (index == frame.target && frame.kind == "eliminate") pulse.coerceIn(0f, 1f) else 0f
+            frame.corners[index]?.let { digits ->
+                drawReplayCorners(
+                    glyphs = glyphs,
+                    digits = digits,
+                    struck = if (index == frame.target) frame.struck else emptyList(),
+                    topLeft = topLeft(index),
+                    cell = cell,
+                    fade = fade,
+                )
+            }
+            frame.marks[index]?.let { digits ->
+                drawReplayCenters(
+                    glyphs = glyphs,
+                    digits = digits,
+                    struck = if (index == frame.target) frame.struck else emptyList(),
+                    topLeft = topLeft(index),
+                    cell = cell,
+                    fade = fade,
+                )
+            }
         }
         frame.target?.let { target ->
             val color = if (frame.aha) ReplayAha else ReplayTarget
@@ -253,7 +269,7 @@ internal fun ReplayOverlay(
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawReplayMarks(
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawReplayCenters(
     glyphs: Glyphs,
     digits: List<Int>,
     struck: List<Int>,
@@ -261,26 +277,67 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawReplayMarks(
     cell: Float,
     fade: Float,
 ) {
-    val shown = (digits + struck).distinct().sorted()
+    val shown = (digits + struck.filter { it in digits || it in struck }).distinct().sorted()
     if (shown.isEmpty()) return
-    val cols = 3
-    val slot = cell / cols
-    for (digit in shown) {
-        val col = (digit - 1).coerceAtLeast(0) % cols
-        val row = (digit - 1).coerceAtLeast(0) / cols
-        val x = topLeft.x + (col + 0.5f) * slot
-        val y = topLeft.y + (row + 0.55f) * slot
-        val gone = digit in struck
+    val layout = layoutCenterMarks(
+        shown.joinToString(""),
+        cell,
+        { text, size -> glyphs.measure(text, size, false, false, 0, text.length) },
+        maxWidth = centerBand(cell).first,
+        maxBlock = centerBand(cell).second,
+    )
+    val lineHeight = layout.textSize * 1.15f
+    val blockTop = topLeft.y + (cell - lineHeight * layout.lines.size) / 2f
+    layout.lines.forEachIndexed { lineIndex, line ->
+        val centerY = blockTop + lineHeight * lineIndex + lineHeight / 2f
+        val baseline = glyphs.baseline(centerY, layout.textSize, false)
+        val widths = FloatArray(line.length) { glyphs.measure(line, layout.textSize, false, false, it, it + 1) }
+        var x = topLeft.x + cell / 2f - widths.sum() / 2f
+        for (index in line.indices) {
+            val digit = line[index].digitToIntOrNull()
+            val gone = digit != null && digit in struck
+            val alpha = if (gone) (1f - fade * 0.85f).coerceIn(0.2f, 1f) else 0.92f
+            val color = if (gone) ReplayStruck.copy(alpha = alpha) else ReplayMark.copy(alpha = alpha)
+            glyphs.draw(this, line, x, baseline, layout.textSize, color.packedArgb(), GlyphAlign.Left, false, gone, index, index + 1)
+            if (gone) {
+                drawLine(
+                    ReplayStruck.copy(alpha = alpha),
+                    Offset(x, baseline - layout.textSize * 0.15f),
+                    Offset(x + widths[index], baseline - layout.textSize * 0.75f),
+                    strokeWidth = (cell * 0.025f).coerceAtLeast(1.4f),
+                    cap = StrokeCap.Round,
+                )
+            }
+            x += widths[index]
+        }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawReplayCorners(
+    glyphs: Glyphs,
+    digits: List<Int>,
+    struck: List<Int>,
+    topLeft: Offset,
+    cell: Float,
+    fade: Float,
+) {
+    val shown = digits.distinct().sorted()
+    if (shown.isEmpty()) return
+    val markSize = cell * CORNER_MARK_RATIO
+    placeCornerMarks(shown, avoidCage = false).forEach { placed ->
+        val gone = placed.digit in struck
         val alpha = if (gone) (1f - fade * 0.85f).coerceIn(0.2f, 1f) else 0.92f
         val color = if (gone) ReplayStruck.copy(alpha = alpha) else ReplayMark.copy(alpha = alpha)
-        val label = digit.toString()
-        glyphs.draw(this, label, x, glyphs.baseline(y, slot * 0.42f, false), slot * 0.42f, color.packedArgb(), GlyphAlign.Center, false, gone, 0, label.length)
+        val x = topLeft.x + cell * placed.slot.x
+        val y = topLeft.y + cell * placed.slot.y
+        val label = placed.digit.toString()
+        glyphs.draw(this, label, x, glyphs.baseline(y, markSize, false), markSize, color.packedArgb(), GlyphAlign.Center, false, gone, 0, label.length)
         if (gone) {
             drawLine(
                 ReplayStruck.copy(alpha = alpha),
-                Offset(x - slot * 0.22f, y + slot * 0.08f),
-                Offset(x + slot * 0.22f, y - slot * 0.22f),
-                strokeWidth = (slot * 0.08f).coerceAtLeast(1.5f),
+                Offset(x - markSize * 0.45f, y + markSize * 0.25f),
+                Offset(x + markSize * 0.45f, y - markSize * 0.35f),
+                strokeWidth = (cell * 0.025f).coerceAtLeast(1.4f),
                 cap = StrokeCap.Round,
             )
         }

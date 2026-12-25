@@ -24,6 +24,35 @@ class BuildTraceGenTest {
         assertTrue(trace.beats.flatMap { it.steps }.any { it.marks.isNotEmpty() })
         assertTrue(trace.beats.flatMap { it.steps }.none { "#" in it.caption || "thermometer-" in it.caption })
         assertTrue(trace.beats.all { it.added.size <= 1 })
+        val thermos = trace.clues.filter { it.kind == "thermometer" }
+        val clueSteps = trace.beats.flatMap { it.steps }.filter { it.technique == "thermometer" }
+        assertTrue(clueSteps.isNotEmpty())
+        for (step in clueSteps) {
+            val owner = thermos.firstOrNull { step.cell in it.cells }
+            assertNotNull(owner, step.caption)
+            val foreign = step.considered.filter { it !in owner.cells }
+            assertTrue(foreign.isEmpty(), "${step.caption} considered $foreign outside ${owner.cells}")
+            assertTrue(step.arrows.all { it.from in owner.cells && it.to == step.cell }, "${step.caption} arrows ${step.arrows}")
+        }
+        val repeated = trace.beats.flatMap { it.steps }.map { it.caption }.filter { caption ->
+            Regex("""(?i)thermometer from the thermometer|arrow from the arrow|cage from the cage""").containsMatchIn(caption)
+        }
+        assertTrue(repeated.isEmpty(), repeated.toString())
+        assertTrue(trace.beats.flatMap { it.steps }.filter { it.kind == "place" }.none { step ->
+            step.marks.any { it.cell == step.cell }
+        })
+        val firstStuck = trace.beats.first { it.steps.any { step -> step.kind == "stuck" } }
+        val placedClueCells = trace.beats.takeWhile { it.index < firstStuck.index }
+            .flatMap { it.added }
+            .flatMap { id -> trace.clues.first { it.id == id }.cells }
+            .toSet()
+        val stuck = firstStuck.steps.single()
+        assertTrue(stuck.considered.isNotEmpty())
+        for (mark in stuck.marks) {
+            val onClue = mark.cell in placedClueCells
+            val narrowed = mark.digits.size < puzzle.digits.size
+            assertTrue(onClue || narrowed, "stuck cell ${mark.cell} is off the placed clues and still has ${mark.digits}")
+        }
         val encoded = PuzzleJson.encode(traced)
         val decoded = PuzzleJson.decode(encoded)
         assertEquals(hash, decoded.contentHash())

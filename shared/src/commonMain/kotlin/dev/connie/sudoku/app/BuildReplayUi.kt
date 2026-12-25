@@ -214,7 +214,7 @@ internal fun ReplayOverlay(
         val glyphs = Glyphs()
         val markCells = (frame.marks.keys + frame.considered + listOfNotNull(frame.target)).toSet()
         for (index in markCells) {
-            if (index == frame.placedCell) continue
+            if (index == frame.placedCell || index == frame.target && frame.kind == "place") continue
             val filled = frame.play.values.getOrNull(index) ?: dev.connie.sudoku.model.EMPTY
             if (filled != dev.connie.sudoku.model.EMPTY) continue
             val digits = frame.marks[index] ?: continue

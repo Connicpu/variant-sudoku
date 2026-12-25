@@ -54,6 +54,12 @@ data class Puzzle(
     val source: String? = null,
     /** How a generated puzzle was made. Null for hand-set puzzles. */
     val generator: GeneratorInfo? = null,
+    /**
+     * Optional designed-build replay. Absent on puzzles that have none.
+     * Not part of [dev.connie.sudoku.progress.contentHash], so adding or
+     * refreshing a trace does not invalidate saved solve progress.
+     */
+    val buildTrace: BuildTrace? = null,
 ) {
     init {
         require(rows > 0 && cols > 0) { "Grid size must be positive." }

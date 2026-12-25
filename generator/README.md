@@ -26,6 +26,7 @@ app shows these with a "Generated" badge and a Made by filter.
 | `--date YYYYMMDD` | Date in the ids (default today). Ids look like `gen-20261204-thermo-7d0`. |
 | `--avoid FILE` | An `index.json` whose titles and ids must not be reused. Repeatable. |
 | `--attempts N` | Seeds to try per puzzle before giving up (default 40). |
+| `--backfill-traces DIR` | Write a `buildTrace` into designed puzzle JSON under DIR. Grids and `contentHash()` stay the same. |
 
 Each written puzzle prints one tab-separated line: id, title, recipe, givens, clues, solver
 rounds, difficulty, seed. The exit code is 0 when every requested puzzle was made, 4 when some
@@ -138,6 +139,10 @@ The builder keeps a witness grid instead of a fixed solution, adds the best ther
 clue or given whenever the traced solver is stuck, tightens a solve only while it is
 longer than the round band, with moves aimed at the cells it reaches late, prunes what the solve does not need,
 and keeps a puzzle only when the scorer passes every check and the solution is unique.
+A finished designed puzzle also stores a `buildTrace` in its JSON: each remaining clue
+or given in the order it was added, a stuck pause when the solver needs the next clue,
+then the placements and notable deductions that follow, with the cells, arrows, and
+pencil-mark candidates the replay draws. The trace is not part of `contentHash()`.
 
 Calibration scores the hand-made puzzles of a catalog index without changing it:
 
@@ -181,7 +186,10 @@ designed builder, rotating through the designed recipes in `DesignedRecipes.kt`
 (`designed-thermo`, `designed-knight-long-thermo`, `designed-knight-arrow`, `designed-fog-thermo`), into a staging catalog folder plus
 `reports/<id>.design.json` and `summary.md`. Ids are `dsn-DATE-RECIPE-SEED` and titles start
 with "Designed". Each catalog row is tagged "designed", beside its rule and easy tags, and
-keeps source "generated". It exits 4 when it builds fewer than N.
+keeps source "generated". Each puzzle file includes a `buildTrace` for the in-app
+replay. It exits 4 when it builds fewer than N. Existing designed puzzles can be
+given a trace with `--backfill-traces`; republish those files and bump the catalog
+`updatedAt` so clients fetch the new bodies.
 
 The build takes minutes per puzzle, so the catalog script runs it on the job runner:
 

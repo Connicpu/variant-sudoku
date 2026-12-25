@@ -9,7 +9,7 @@
 # through the designed recipes (default: all; see --designed in the generator help), then on
 # the box:
 #   - checks each staged puzzle is source "generated", has a dsn- id and a "Designed" title,
-#     passed its design report, and clashes with no id or title in the site
+#     passed its design report, carries a build trace, and clashes with no id or title in the site
 #   - gives each kept row the tag "designed", beside its rule and easy tags, if it lacks it
 #   - audits the givens: every given equals the solution digit in its cell, and the givens are
 #     exactly the ones in the puzzle's design report
@@ -132,6 +132,8 @@ for row in staged["puzzles"]:
         reasons.append("id or title clash")
     if not report.get("passed"):
         reasons.append("design report did not pass")
+    if not (body.get("buildTrace") or {}).get("beats"):
+        reasons.append("missing build trace")
     sol, cols = body.get("solution") or [], body.get("cols", 9)
     givens = body.get("givens") or {}
     for cell, digit in givens.items():

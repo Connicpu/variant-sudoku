@@ -140,9 +140,9 @@ clue or given whenever the traced solver is stuck, tightens a solve only while i
 longer than the round band, with moves aimed at the cells it reaches late, prunes what the solve does not need,
 and keeps a puzzle only when the scorer passes every check and the solution is unique.
 A finished designed puzzle also stores a `buildTrace` in its JSON: each remaining clue
-or given in the order it was added, then the placements and notable deductions that
-follow, with the cells and arrows the replay draws. The trace is not part of
-`contentHash()`.
+or given in the order it was added, a stuck pause when the solver needs the next clue,
+then the placements and notable deductions that follow, with the cells, arrows, and
+pencil-mark candidates the replay draws. The trace is not part of `contentHash()`.
 
 Calibration scores the hand-made puzzles of a catalog index without changing it:
 

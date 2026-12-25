@@ -17,7 +17,6 @@ import dev.connie.sudoku.model.Puzzle
 import dev.connie.sudoku.model.ShapeFeature
 import dev.connie.sudoku.model.ThermometerSpec
 import dev.connie.sudoku.model.XvSpec
-import dev.connie.sudoku.model.TraceBeat
 import dev.connie.sudoku.model.TraceClue
 import dev.connie.sudoku.model.TraceStep
 import dev.connie.sudoku.rules.ConstraintRegistry
@@ -35,16 +34,22 @@ data class ReplayFrame(
     val considered: Set<Int>,
     val target: Int?,
     val addedCells: Set<Int>,
+    val addedPath: List<Int> = emptyList(),
     val arrows: List<Pair<Int, Int>>,
     val aha: Boolean,
     val placedCell: Int?,
     val placedDigit: Int?,
     val reveal: Boolean,
+    val kind: String = "open",
+    val marks: Map<Int, List<Int>> = emptyMap(),
+    val struck: List<Int> = emptyList(),
+    val holdMs: Long = 900,
 )
 
 /**
  * Steps through a [BuildTrace] on [puzzle]. Frames start from the empty or
- * fog-window board, introduce each beat's clues, then play the deductions.
+ * fog-window board, pause when the solver is stuck, introduce each clue on
+ * its own, then play the deductions and the candidates they narrow.
  */
 class BuildReplay(
     val puzzle: Puzzle,
@@ -66,8 +71,6 @@ class BuildReplay(
         val values = MutableList(grid.cellCount) { EMPTY }
         val frames = mutableListOf<ReplayFrame>()
         fun snapshot(): Puzzle = snapshotPuzzle(puzzle, trace, added)
-        fun revealed(body: Puzzle, digits: List<Int>): List<Boolean> =
-            if (body.fog == null) List(grid.cellCount) { true } else visibleFog(body, grid, digits)
         fun emit(
             beat: Int,
             step: Int,
@@ -75,11 +78,15 @@ class BuildReplay(
             considered: Set<Int> = emptySet(),
             target: Int? = null,
             addedCells: Set<Int> = emptySet(),
+            addedPath: List<Int> = emptyList(),
             arrows: List<Pair<Int, Int>> = emptyList(),
             aha: Boolean = false,
             placedCell: Int? = null,
             placedDigit: Int? = null,
             reveal: Boolean = false,
+            kind: String = "open",
+            marks: Map<Int, List<Int>> = emptyMap(),
+            struck: List<Int> = emptyList(),
         ) {
             val body = snapshot()
             val play = playOf(body, values)
@@ -93,27 +100,52 @@ class BuildReplay(
                 considered = considered,
                 target = target,
                 addedCells = addedCells,
+                addedPath = addedPath,
                 arrows = arrows,
                 aha = aha,
                 placedCell = placedCell,
                 placedDigit = placedDigit,
                 reveal = reveal,
+                kind = kind,
+                marks = marks,
+                struck = struck,
+                holdMs = holdFor(kind),
             )
         }
-        emit(beat = 0, step = 0, caption = openingCaption(puzzle, trace))
+        emit(beat = 0, step = 0, caption = openingCaption(puzzle, trace), kind = "open")
         for (beat in trace.beats) {
+            if (beat.added.isEmpty()) {
+                var stepIndex = 0
+                for (step in beat.steps) {
+                    stepIndex++
+                    emitStep(grid::indexOf, beat.index, stepIndex, step, beat.caption, ::emit)
+                }
+                if (beat.steps.isEmpty()) {
+                    emit(beat = beat.index, step = 0, caption = beat.caption, kind = "stuck")
+                }
+                continue
+            }
             val newCells = LinkedHashSet<Int>()
+            val path = mutableListOf<Int>()
+            val pendingGivens = mutableListOf<Pair<Int, Int>>()
+            var drawingClue = false
             for (id in beat.added) {
-                added += id
                 val clue = clues[id] ?: continue
                 if (clue.kind == "given") {
                     val cell = clue.cells.singleOrNull()?.let { runCatching { grid.indexOf(it) }.getOrNull() } ?: continue
                     val digit = clue.digit ?: continue
-                    values[cell] = digit
+                    pendingGivens += cell to digit
                     newCells += cell
+                    path += cell
+                    added += id
+                    values[cell] = digit
                 } else {
+                    drawingClue = true
                     for (address in clue.cells) {
-                        runCatching { grid.indexOf(address) }.getOrNull()?.let { newCells += it }
+                        runCatching { grid.indexOf(address) }.getOrNull()?.let {
+                            newCells += it
+                            path += it
+                        }
                     }
                 }
             }
@@ -122,32 +154,18 @@ class BuildReplay(
                 step = 0,
                 caption = beat.caption,
                 addedCells = newCells,
+                addedPath = path,
                 considered = newCells,
+                placedCell = pendingGivens.singleOrNull()?.first,
+                placedDigit = pendingGivens.singleOrNull()?.second,
+                kind = "clue",
             )
+            if (drawingClue) for (id in beat.added) added += id
             var stepIndex = 0
             for (step in beat.steps) {
                 stepIndex++
                 applyStep(grid.cellCount, grid::indexOf, values, step)
-                val target = step.cell.takeIf { it.isNotEmpty() }?.let { runCatching { grid.indexOf(it) }.getOrNull() }
-                val considered = step.considered.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() }.toSet()
-                val arrows = step.arrows.mapNotNull { arrow ->
-                    val from = runCatching { grid.indexOf(arrow.from) }.getOrNull() ?: return@mapNotNull null
-                    val to = runCatching { grid.indexOf(arrow.to) }.getOrNull() ?: return@mapNotNull null
-                    from to to
-                }
-                emit(
-                    beat = beat.index,
-                    step = stepIndex,
-                    caption = step.caption.ifEmpty { beat.caption },
-                    considered = considered,
-                    target = target,
-                    addedCells = emptySet(),
-                    arrows = arrows,
-                    aha = step.aha || step.kind == "aha",
-                    placedCell = if (step.kind == "place") target else null,
-                    placedDigit = if (step.kind == "place") step.digit else null,
-                    reveal = step.kind == "reveal" || step.reveals.isNotEmpty(),
-                )
+                emitStep(grid::indexOf, beat.index, stepIndex, step, beat.caption, ::emit)
             }
             if (beat.reveals.isNotEmpty() && beat.steps.none { it.kind == "reveal" }) {
                 emit(
@@ -156,6 +174,7 @@ class BuildReplay(
                     caption = "Fog lifts from ${beat.reveals.size} cell${if (beat.reveals.size == 1) "" else "s"}.",
                     considered = beat.reveals.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() }.toSet(),
                     reveal = true,
+                    kind = "reveal",
                 )
             }
         }
@@ -169,6 +188,76 @@ class BuildReplay(
             return BuildReplay(puzzle, trace)
         }
     }
+}
+
+private fun emitStep(
+    indexOf: (String) -> Int,
+    beat: Int,
+    stepIndex: Int,
+    step: TraceStep,
+    beatCaption: String,
+    emit: (
+        beat: Int,
+        step: Int,
+        caption: String,
+        considered: Set<Int>,
+        target: Int?,
+        addedCells: Set<Int>,
+        addedPath: List<Int>,
+        arrows: List<Pair<Int, Int>>,
+        aha: Boolean,
+        placedCell: Int?,
+        placedDigit: Int?,
+        reveal: Boolean,
+        kind: String,
+        marks: Map<Int, List<Int>>,
+        struck: List<Int>,
+    ) -> Unit,
+) {
+    val target = step.cell.takeIf { it.isNotEmpty() }?.let { runCatching { indexOf(it) }.getOrNull() }
+    val considered = step.considered.mapNotNull { runCatching { indexOf(it) }.getOrNull() }.toSet()
+    val arrows = step.arrows.mapNotNull { arrow ->
+        val from = runCatching { indexOf(arrow.from) }.getOrNull() ?: return@mapNotNull null
+        val to = runCatching { indexOf(arrow.to) }.getOrNull() ?: return@mapNotNull null
+        from to to
+    }
+    val marks = step.marks.mapNotNull { mark ->
+        val cell = runCatching { indexOf(mark.cell) }.getOrNull() ?: return@mapNotNull null
+        cell to mark.digits
+    }.toMap()
+    val kind = when (step.kind) {
+        "place" -> "place"
+        "eliminate", "aha" -> "eliminate"
+        "reveal" -> "reveal"
+        "stuck" -> "stuck"
+        else -> step.kind
+    }
+    emit(
+        beat,
+        stepIndex,
+        step.caption.ifEmpty { beatCaption },
+        considered,
+        target,
+        emptySet(),
+        emptyList(),
+        arrows,
+        step.aha || step.kind == "aha",
+        if (step.kind == "place") target else null,
+        if (step.kind == "place") step.digit else null,
+        step.kind == "reveal" || step.reveals.isNotEmpty(),
+        kind,
+        marks,
+        step.struck.ifEmpty { step.digits },
+    )
+}
+
+internal fun holdFor(kind: String): Long = when (kind) {
+    "open", "stuck" -> 1500
+    "clue" -> 1700
+    "place" -> 1100
+    "eliminate" -> 1200
+    "reveal" -> 1000
+    else -> 900
 }
 
 internal fun openingCaption(puzzle: Puzzle, trace: BuildTrace): String =

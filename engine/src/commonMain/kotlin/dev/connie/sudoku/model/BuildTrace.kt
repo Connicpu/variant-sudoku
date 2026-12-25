@@ -26,7 +26,8 @@ data class TraceClue(
 
 /**
  * One construction beat: the clues or givens introduced, fog cells that lift,
- * and the deductions that follow.
+ * and the deductions that follow. A beat with no [added] clues is a solver
+ * pause, such as the stuck point before the next clue is drawn.
  */
 @Serializable
 data class TraceBeat(
@@ -38,8 +39,10 @@ data class TraceBeat(
 )
 
 /**
- * One replayable deduction. [kind] is `place`, `eliminate`, `reveal`, or `aha`.
- * [considered] are the reason cells; [arrows] point from those cells to [cell].
+ * One replayable deduction. [kind] is `place`, `eliminate`, `reveal`, `aha`,
+ * or `stuck`. [considered] are the reason cells; [arrows] point from those
+ * cells to [cell]. [marks] are the pencil-mark candidates shown on those
+ * cells before the step; [struck] are the digits this step removes.
  */
 @Serializable
 data class TraceStep(
@@ -54,6 +57,15 @@ data class TraceStep(
     val aha: Boolean = false,
     val caption: String = "",
     val reveals: List<String> = emptyList(),
+    val marks: List<TraceMarks> = emptyList(),
+    val struck: List<Int> = emptyList(),
+)
+
+/** Pencil-mark candidates on one cell at a replay step. */
+@Serializable
+data class TraceMarks(
+    val cell: String,
+    val digits: List<Int> = emptyList(),
 )
 
 @Serializable

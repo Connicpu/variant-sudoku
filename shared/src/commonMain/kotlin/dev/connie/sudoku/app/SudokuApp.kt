@@ -1171,6 +1171,7 @@ private fun PuzzleScreen(
         speed = replaySpeed,
         index = replayIndex,
         last = replay?.lastIndex ?: 0,
+        holdMs = replayFrame?.holdMs ?: 900L,
         onIndex = { replayIndex = it },
         onPlaying = { replayPlaying = it },
     )

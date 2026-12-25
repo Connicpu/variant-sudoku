@@ -14,6 +14,7 @@ import dev.connie.sudoku.model.ShapeFeature
 import dev.connie.sudoku.model.TraceArrow
 import dev.connie.sudoku.model.TraceBeat
 import dev.connie.sudoku.model.TraceClue
+import dev.connie.sudoku.model.TraceMarks
 import dev.connie.sudoku.model.TraceStep
 import dev.connie.sudoku.replay.snapshotPuzzle
 import dev.connie.sudoku.rules.ConstraintRegistry
@@ -25,14 +26,12 @@ import dev.connie.sudoku.state.visibleFog
  * pruning); otherwise they follow first use in the finished solve.
  */
 object BuildTraceGen {
-    private val HOUSES = setOf("rows", "columns", "boxes", "regions")
-    private val GLOBALS = setOf(
-        "anti-knight", "anti-king", "anti-bishop", "anti-queen", "negative-sum", "nonconsecutive",
-        "diagonal", "disjoint-groups", "extra-region", "dutch-flat-mates", "pseudoku",
-    )
     private val KEEP_ELIMINATION = setOf(
+        Technique.HIDDEN_SINGLE, Technique.NAKED_PAIR, Technique.HIDDEN_PAIR,
+        Technique.POINTING, Technique.CLAIMING, Technique.CLUE_POINTING, Technique.INNIES,
         Technique.ONE_STEP_CONTRADICTION, Technique.TWO_STEP_CONTRADICTION,
     )
+    private const val ELIMINATION_CAP = 8
 
     fun attach(puzzle: Puzzle, order: List<String>? = null): Puzzle =
         puzzle.copy(buildTrace = generate(puzzle, order))
@@ -46,6 +45,7 @@ object BuildTraceGen {
         val added = LinkedHashSet<String>()
         val seenPlace = HashSet<Int>()
         var previousVisible = visibility(puzzle, emptyBoard(puzzle))
+        val byId = clues.associateBy { it.id }
         if (puzzle.fog != null) {
             val window = TraceClue("fog-window", "fog-window", puzzle.fog!!.lights)
             beats += TraceBeat(
@@ -57,9 +57,15 @@ object BuildTraceGen {
             added += window.id
         }
         var beatIndex = beats.size
-        val byId = clues.associateBy { it.id }
+        var lastLog: SolveLog? = null
+        var lastFilled = 0
+        val seenElim = HashSet<String>()
         for (id in sequence) {
             val clue = byId[id] ?: continue
+            if (lastLog != null && !lastLog.solved) {
+                beatIndex++
+                beats += stuckBeat(puzzle, lastLog, beatIndex, lastFilled)
+            }
             added += id
             beatIndex++
             val partial = snapshotPuzzle(puzzle, BuildTrace(fog = puzzle.fog != null, clues = clues + fogClue(puzzle), beats = emptyList()), added)
@@ -71,17 +77,30 @@ object BuildTraceGen {
                 start,
                 Difficulty.DesignedEasy.solverOptions(),
             )
+            lastLog = log
             val values = start.toMutableList()
+            val candidates = CandidateBoard(puzzle, values)
             val steps = mutableListOf<TraceStep>()
             val ahaCells = log.aha.map { it.cell to it.round }.toSet()
+            val newPlaces = log.beats.flatMap { it.placements }.map { it.cell }.filter { seenPlace.add(it) }.toSet()
+            var shownEliminations = 0
             for (solveBeat in log.beats) {
                 for (step in solveBeat.steps) {
-                    if (step.kind == StepKind.Placement) {
-                        if (!seenPlace.add(step.cell)) continue
+                    if (step.kind == StepKind.Elimination) {
+                        val before = candidates.snapshot(step.cell)
+                        candidates.eliminate(step.cell, step.digits)
+                        val key = step.cell.toString() + ":" + step.digits.sorted().joinToString(",")
+                        if (seenElim.add(key) && showElimination(step, ahaCells, newPlaces, shownEliminations)) {
+                            shownEliminations++
+                            steps += paint(puzzle, values, candidates, step, ahaCells, byId, before)
+                        }
+                    } else {
+                        val before = candidates.snapshot(step.cell)
+                        if (step.cell in newPlaces) {
+                            steps += paint(puzzle, values, candidates, step, ahaCells, byId, before)
+                        }
                         values[step.cell] = step.digits.single()
-                        steps += paint(puzzle, values, step, ahaCells, byId)
-                    } else if (keepElimination(step, ahaCells)) {
-                        steps += paint(puzzle, values, step, ahaCells, byId)
+                        candidates.place(step.cell, step.digits.single())
                     }
                 }
             }
@@ -103,6 +122,7 @@ object BuildTraceGen {
                 reveals = lifted,
                 steps = steps,
             )
+            lastFilled = values.count { it != EMPTY }
         }
         val all = clues + fogClue(puzzle)
         return BuildTrace(fog = puzzle.fog != null, clues = all, beats = beats)
@@ -113,8 +133,7 @@ object BuildTraceGen {
         SpecSplitter.split(puzzle.constraints).forEach { part ->
             val source = part.source
             if (source !is Source.Clue) return@forEach
-            val kind = kindOf(part.spec)
-            out += TraceClue(source.id, kind, part.cells.toList())
+            out += TraceClue(source.id, kindOf(part.spec), part.cells.toList())
         }
         for ((address, digit) in puzzle.givens.entries.sortedBy { it.key }) {
             out += TraceClue("given:$address", "given", listOf(address), digit)
@@ -165,38 +184,79 @@ object BuildTraceGen {
         }
         val givensFirst = puzzle.givens.keys.associate { address ->
             val cell = loaded.grid.indexOf(address)
-            val beat = log.beats.firstOrNull { b -> b.placements.any { it.cell == cell } }?.index
-                ?: log.firstVisibleBeat[cell]
-                ?: 1
-            "given:$address" to beat
-        }
-        return clues.sortedWith(
-            compareBy<TraceClue> { clue ->
-                when (clue.kind) {
-                    "given" -> givensFirst[clue.id] ?: Int.MAX_VALUE
-                    else -> first[clue.id] ?: Int.MAX_VALUE
+            val used = log.beats.firstOrNull { beat ->
+                beat.steps.any { step ->
+                    cell in consideredHint(puzzle, step) || step.cell == cell
                 }
-            }.thenBy { it.id },
-        ).map { it.id }
+            }?.index
+            "given:$address" to (used ?: log.firstVisibleBeat[cell] ?: Int.MAX_VALUE)
+        }
+        val clueOrder = clues.filter { it.kind != "given" }.sortedWith(
+            compareBy<TraceClue> { first[it.id] ?: Int.MAX_VALUE }.thenBy { it.id },
+        )
+        val givenOrder = clues.filter { it.kind == "given" }.sortedWith(
+            compareBy<TraceClue> { givensFirst[it.id] ?: Int.MAX_VALUE }.thenBy { it.id },
+        )
+        return (clueOrder + givenOrder).map { it.id }
     }
 
-    private fun fogClue(puzzle: Puzzle): List<TraceClue> =
-        if (puzzle.fog == null) emptyList() else listOf(TraceClue("fog-window", "fog-window", puzzle.fog!!.lights))
-
-    private fun emptyBoard(puzzle: Puzzle) = List(puzzle.cellCount) { EMPTY }
-
-    private fun visibility(puzzle: Puzzle, values: List<Int>): List<Boolean> {
-        if (puzzle.fog == null) return List(puzzle.cellCount) { true }
-        return visibleFog(puzzle, puzzle.load().grid, values)
+    private fun consideredHint(puzzle: Puzzle, step: Step): Set<Int> {
+        val grid = puzzle.load().grid
+        val cells = mutableSetOf(step.cell)
+        val at = grid.cellOf(step.cell)
+        cells += grid.row(at.row)
+        cells += grid.column(at.col)
+        return cells
     }
 
-    private fun keepElimination(step: Step, ahaCells: Set<Pair<Int, Int>>): Boolean {
+    private fun stuckBeat(puzzle: Puzzle, log: SolveLog, index: Int, filled: Int): TraceBeat {
+        val grid = puzzle.load().grid
+        val emptyCount = (puzzle.cellCount - filled).coerceAtLeast(0)
+        val empty = (0 until puzzle.cellCount).filter { cell ->
+            log.stall?.values?.getOrNull(cell).let { it == null || it == EMPTY }
+        }.ifEmpty { (0 until puzzle.cellCount).toList() }
+        val frontier = empty.sortedBy { cell ->
+            log.stall?.candidates?.getOrNull(cell)?.let { java.lang.Long.bitCount(it) } ?: 9
+        }.take(12)
+        val marks = frontier.mapNotNull { cell ->
+            val mask = log.stall?.candidates?.getOrNull(cell) ?: return@mapNotNull null
+            TraceMarks(grid.cellOf(cell).toAddress(), digitsOf(puzzle, mask))
+        }
+        val caption = if (emptyCount == 0) {
+            "The solver has filled every cell it can."
+        } else {
+            "The solver is stuck: $emptyCount cell${if (emptyCount == 1) "" else "s"} still empty, so the next clue is needed."
+        }
+        return TraceBeat(
+            index = index,
+            caption = caption,
+            steps = listOf(
+                TraceStep(
+                    kind = "stuck",
+                    caption = caption,
+                    considered = frontier.map { grid.cellOf(it).toAddress() },
+                    marks = marks,
+                ),
+            ),
+        )
+    }
+
+    private fun showElimination(step: Step, ahaCells: Set<Pair<Int, Int>>, placing: Set<Int>, shown: Int): Boolean {
         if (step.cell to step.round in ahaCells) return true
-        if (step.technique in KEEP_ELIMINATION || step.depth > 0) return true
+        if (step.technique in KEEP_ELIMINATION || step.depth > 0) return shown < ELIMINATION_CAP + 4
+        if (step.cell in placing && shown < ELIMINATION_CAP) return true
         return false
     }
 
-    private fun paint(puzzle: Puzzle, values: List<Int>, step: Step, ahaCells: Set<Pair<Int, Int>>, clues: Map<String, TraceClue>): TraceStep {
+    private fun paint(
+        puzzle: Puzzle,
+        values: List<Int>,
+        candidates: CandidateBoard,
+        step: Step,
+        ahaCells: Set<Pair<Int, Int>>,
+        clues: Map<String, TraceClue>,
+        before: List<Int>,
+    ): TraceStep {
         val grid = puzzle.load().grid
         val target = step.cell
         val considered = considered(puzzle, values, step)
@@ -207,17 +267,25 @@ object BuildTraceGen {
             aha -> "aha"
             else -> "eliminate"
         }
+        val marks = considered.map { cell ->
+            val digits = if (cell == target && step.kind == StepKind.Elimination) before
+            else if (values[cell] != EMPTY) emptyList()
+            else candidates.snapshot(cell)
+            TraceMarks(grid.cellOf(cell).toAddress(), digits)
+        }
         return TraceStep(
             kind = kind,
             cell = grid.cellOf(target).toAddress(),
             digit = if (step.kind == StepKind.Placement) step.digits.single() else null,
             digits = if (step.kind == StepKind.Elimination) step.digits else emptyList(),
             technique = step.technique,
-            sources = step.sources.map { it.toString() }.sorted(),
+            sources = step.sources.map { sourceLabel(it, clues) }.sorted(),
             considered = considered.map { grid.cellOf(it).toAddress() },
             arrows = arrows,
             aha = aha,
-            caption = stepCaption(puzzle, step, aha, clues),
+            caption = stepCaption(puzzle, step, aha, clues, before),
+            marks = marks,
+            struck = if (step.kind == StepKind.Elimination) step.digits else emptyList(),
         )
     }
 
@@ -243,7 +311,7 @@ object BuildTraceGen {
                         else -> emptyList()
                     }
                     peers.filter { values[it] != EMPTY }.forEach { cells += it }
-                    if (cells.size == 1) peers.forEach { cells += it }
+                    if (cells.size == 1) peers.take(4).forEach { cells += it }
                 }
                 is Source.Clue -> {
                     val part = parts.firstOrNull { it.source == source }
@@ -267,23 +335,43 @@ object BuildTraceGen {
         "kropki" -> "A kropki dot is drawn between ${clue.cells.joinToString(" and ")}."
         "xv" -> "An XV mark is drawn between ${clue.cells.joinToString(" and ")}."
         "fog-window" -> "The opening window is cleared."
-        else -> "A ${clue.kind} clue is drawn on ${clue.cells.joinToString(", ")}."
+        else -> "A ${clue.kind.replace('-', ' ')} clue is drawn on ${clue.cells.joinToString(", ")}."
     }
 
-    private fun stepCaption(puzzle: Puzzle, step: Step, aha: Boolean, clues: Map<String, TraceClue>): String {
+    private fun stepCaption(puzzle: Puzzle, step: Step, aha: Boolean, clues: Map<String, TraceClue>, before: List<Int>): String {
         val address = puzzle.load().grid.cellOf(step.cell).toAddress()
         val sources = step.sources.filter { it != Source.House }.joinToString(" and ") { sourceLabel(it, clues) }.ifEmpty { "the houses" }
+        val technique = techniqueLabel(step.technique)
         return when {
             step.kind == StepKind.Placement && aha ->
-                "Aha: $sources together place ${step.digits.single()} in $address."
+                "Aha: $sources together leave only ${step.digits.single()} in $address."
             step.kind == StepKind.Placement ->
-                "${sources.replaceFirstChar { it.uppercase() }} ${if (step.sources.filter { it != Source.House }.size <= 1) "places" else "place"} ${step.digits.single()} in $address."
+                "${placementSubject(step, clues)} ${step.digits.single()} in $address."
             aha ->
-                "Aha: $sources together rule ${step.digits.joinToString(", ")} out of $address."
+                "Aha: $sources together rule ${step.digits.joinToString(", ")} out of $address, leaving ${before.filter { it !in step.digits }.joinToString(", ").ifEmpty { "no candidate" }}."
             step.depth > 0 ->
                 "A guess of ${step.digits.single()} in $address breaks $sources, so that digit is removed."
             else ->
-                "$sources remove ${step.digits.joinToString(", ")} from $address (${step.technique})."
+                "${eliminationLead(step, clues, technique, sources)} ${step.digits.joinToString(", ")} from $address, leaving ${before.filter { it !in step.digits }.joinToString(", ").ifEmpty { "no candidate" }}."
+        }
+    }
+
+    private fun placementSubject(step: Step, clues: Map<String, TraceClue>): String {
+        val named = step.sources.filter { it != Source.House }
+        return when {
+            named.isEmpty() -> "House logic places"
+            named.size == 1 -> "${sourceLabel(named.single(), clues).replaceFirstChar { it.uppercase() }} places"
+            else -> named.joinToString(" and ") { sourceLabel(it, clues) }.replaceFirstChar { it.uppercase() } + " place"
+        }
+    }
+
+    private fun eliminationLead(step: Step, clues: Map<String, TraceClue>, technique: String, sources: String): String {
+        val named = step.sources.filter { it != Source.House }
+        val clueOnly = named.singleOrNull() as? Source.Clue
+        return if (clueOnly != null && step.technique !in KEEP_ELIMINATION) {
+            "${sourceLabel(clueOnly, clues).replaceFirstChar { it.uppercase() }} removes"
+        } else {
+            "$technique from $sources removes"
         }
     }
 
@@ -296,11 +384,39 @@ object BuildTraceGen {
             "killer" -> "the cage"
             "kropki" -> "the kropki dot"
             "xv" -> "the XV mark"
-            else -> clues[source.id]?.kind ?: "the clue"
+            else -> "the clue"
         }
     }
 
+    private fun techniqueLabel(technique: String): String = when (technique) {
+        Technique.SEES -> "Seeing a placed digit"
+        Technique.HIDDEN_SINGLE -> "A hidden single"
+        Technique.NAKED_PAIR -> "A naked pair"
+        Technique.HIDDEN_PAIR -> "A hidden pair"
+        Technique.POINTING -> "Pointing"
+        Technique.CLAIMING -> "Claiming"
+        Technique.CLUE_POINTING -> "Clue pointing"
+        Technique.INNIES -> "The 45 rule"
+        Technique.ONE_STEP_CONTRADICTION -> "A one-step contradiction"
+        Technique.TWO_STEP_CONTRADICTION -> "A two-step contradiction"
+        Technique.NAKED_SINGLE -> "A naked single"
+        else -> technique.replace('-', ' ').replaceFirstChar { it.uppercase() }.ifEmpty { "A deduction" }
+    }
+
     private fun kindOf(spec: ConstraintSpec): String = ConstraintRegistry.typeName(spec)
+
+    private fun fogClue(puzzle: Puzzle): List<TraceClue> =
+        if (puzzle.fog == null) emptyList() else listOf(TraceClue("fog-window", "fog-window", puzzle.fog!!.lights))
+
+    private fun emptyBoard(puzzle: Puzzle) = List(puzzle.cellCount) { EMPTY }
+
+    private fun visibility(puzzle: Puzzle, values: List<Int>): List<Boolean> {
+        if (puzzle.fog == null) return List(puzzle.cellCount) { true }
+        return visibleFog(puzzle, puzzle.load().grid, values)
+    }
+
+    private fun digitsOf(puzzle: Puzzle, mask: Long): List<Int> =
+        puzzle.load().grid.codec.digitsIn(mask)
 
     fun featureCells(feature: Feature): Set<String>? = when (feature) {
         is LineFeature -> feature.cells.toSet()
@@ -309,5 +425,24 @@ object BuildTraceGen {
         is EdgeFeature -> feature.cells.toSet()
         is ShapeFeature -> feature.cells.toSet()
         else -> null
+    }
+}
+
+/** Candidate digits still possible in each cell while a beat is replayed. */
+private class CandidateBoard(puzzle: Puzzle, values: List<Int>) {
+    private val digits = puzzle.digits
+    private val left = Array(puzzle.cellCount) { cell ->
+        if (values[cell] != EMPTY) mutableListOf(values[cell]) else digits.toMutableList()
+    }
+
+    fun snapshot(cell: Int): List<Int> = left[cell].toList()
+
+    fun eliminate(cell: Int, digits: List<Int>) {
+        left[cell].removeAll(digits.toSet())
+    }
+
+    fun place(cell: Int, digit: Int) {
+        left[cell].clear()
+        left[cell] += digit
     }
 }

@@ -38,6 +38,16 @@ class BuildTraceTest {
                         considered = listOf("r1c1", "r1c2", "r1c3", "r1c4"),
                         arrows = listOf(TraceArrow("r1c2", "r1c1")),
                         caption = "The thermometer places 1 in r1c1.",
+                        marks = listOf(dev.connie.sudoku.model.TraceMarks("r1c1", listOf(1))),
+                    ),
+                    TraceStep(
+                        kind = "eliminate",
+                        cell = "r1c2",
+                        digits = listOf(1),
+                        technique = "sees",
+                        caption = "Seeing a placed digit from the houses removes 1 from r1c2, leaving 2, 3, 4.",
+                        marks = listOf(dev.connie.sudoku.model.TraceMarks("r1c2", listOf(1, 2, 3, 4))),
+                        struck = listOf(1),
                     ),
                 ),
             ),
@@ -81,7 +91,12 @@ class BuildTraceTest {
         assertTrue(open.puzzle.givens.isEmpty())
         assertEquals(-1, open.play.values[0])
         val drawn = replay.frames.first { it.addedCells.isNotEmpty() }
-        assertTrue(drawn.puzzle.features.isNotEmpty())
+        assertEquals("clue", drawn.kind)
+        val afterClue = replay.frames.first { it.puzzle.features.isNotEmpty() }
+        assertTrue(afterClue.puzzle.features.isNotEmpty())
+        val narrowed = replay.frames.first { it.kind == "eliminate" }
+        assertEquals(listOf(1), narrowed.struck)
+        assertEquals(listOf(1, 2, 3, 4), narrowed.marks[1])
         val placed = replay.frames.first { it.placedCell == 0 }
         assertEquals(1, placed.placedDigit)
         assertEquals(1, placed.play.values[0])

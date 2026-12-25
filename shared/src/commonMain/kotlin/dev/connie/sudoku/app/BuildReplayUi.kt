@@ -45,6 +45,8 @@ internal val ReplayTarget = Color(0xFFE07A5F)
 internal val ReplayAdded = Color(0xFFD4A017)
 internal val ReplayAha = Color(0xFFC9A227)
 internal val ReplayArrow = Color(0xFF2F5D50)
+internal val ReplayStruck = Color(0xFF7A1212)
+internal val ReplayMark = Color(0xFF24312C)
 
 internal val ReplayFrameIdle = dev.connie.sudoku.replay.ReplayFrame(
     index = -1,
@@ -142,16 +144,17 @@ internal fun ReplayAdvance(
     speed: Float,
     index: Int,
     last: Int,
+    holdMs: Long,
     onIndex: (Int) -> Unit,
     onPlaying: (Boolean) -> Unit,
 ) {
-    LaunchedEffect(playing, speed, index) {
+    LaunchedEffect(playing, speed, index, holdMs) {
         if (!playing) return@LaunchedEffect
         if (index >= last) {
             onPlaying(false)
             return@LaunchedEffect
         }
-        delay((900L / speed).toLong().coerceAtLeast(220L))
+        delay((holdMs / speed).toLong().coerceAtLeast(280L))
         onIndex(index + 1)
     }
 }
@@ -185,7 +188,10 @@ internal fun ReplayOverlay(
             if (index == frame.target) continue
             wash(index, ReplayConsidered, 0.28f + glow * 0.2f)
         }
-        for (index in frame.addedCells) {
+        val drawnClue = if (frame.kind == "clue") pulse.coerceIn(0f, 1f) else 1f
+        val shownAdded = if (frame.addedPath.isEmpty()) frame.addedCells.toList()
+        else frame.addedPath.take(((frame.addedPath.size * drawnClue).toInt()).coerceAtLeast(1).coerceAtMost(frame.addedPath.size))
+        for (index in shownAdded) {
             wash(index, ReplayAdded, 0.30f + glow * 0.25f)
             drawRect(
                 ReplayAdded.copy(alpha = 0.9f),
@@ -194,9 +200,36 @@ internal fun ReplayOverlay(
                 style = Stroke(width = (cell * 0.06f).coerceAtLeast(2f)),
             )
         }
+        if (shownAdded.size >= 2) {
+            for (i in 0 until shownAdded.lastIndex) {
+                drawLine(
+                    ReplayAdded.copy(alpha = 0.85f),
+                    center(shownAdded[i]),
+                    center(shownAdded[i + 1]),
+                    strokeWidth = (cell * 0.08f).coerceAtLeast(3f),
+                    cap = StrokeCap.Round,
+                )
+            }
+        }
+        val glyphs = Glyphs()
+        val markCells = (frame.marks.keys + frame.considered + listOfNotNull(frame.target)).toSet()
+        for (index in markCells) {
+            if (index == frame.placedCell) continue
+            val filled = frame.play.values.getOrNull(index) ?: dev.connie.sudoku.model.EMPTY
+            if (filled != dev.connie.sudoku.model.EMPTY) continue
+            val digits = frame.marks[index] ?: continue
+            drawReplayMarks(
+                glyphs = glyphs,
+                digits = digits,
+                struck = if (index == frame.target) frame.struck else emptyList(),
+                topLeft = topLeft(index),
+                cell = cell,
+                fade = if (index == frame.target && frame.kind == "eliminate") pulse.coerceIn(0f, 1f) else 0f,
+            )
+        }
         frame.target?.let { target ->
             val color = if (frame.aha) ReplayAha else ReplayTarget
-            wash(target, color, 0.32f + glow * 0.3f)
+            wash(target, color, if (frame.kind == "eliminate") 0.16f + glow * 0.12f else 0.32f + glow * 0.3f)
             drawRect(
                 color,
                 topLeft(target),
@@ -216,6 +249,40 @@ internal fun ReplayOverlay(
             frame.target?.let { target ->
                 drawCircle(ReplayAha.copy(alpha = glow), radius = cell * (0.42f + 0.08f * glow), center = center(target), style = Stroke(width = 3f))
             }
+        }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawReplayMarks(
+    glyphs: Glyphs,
+    digits: List<Int>,
+    struck: List<Int>,
+    topLeft: Offset,
+    cell: Float,
+    fade: Float,
+) {
+    val shown = (digits + struck).distinct().sorted()
+    if (shown.isEmpty()) return
+    val cols = 3
+    val slot = cell / cols
+    for (digit in shown) {
+        val col = (digit - 1).coerceAtLeast(0) % cols
+        val row = (digit - 1).coerceAtLeast(0) / cols
+        val x = topLeft.x + (col + 0.5f) * slot
+        val y = topLeft.y + (row + 0.55f) * slot
+        val gone = digit in struck
+        val alpha = if (gone) (1f - fade * 0.85f).coerceIn(0.2f, 1f) else 0.92f
+        val color = if (gone) ReplayStruck.copy(alpha = alpha) else ReplayMark.copy(alpha = alpha)
+        val label = digit.toString()
+        glyphs.draw(this, label, x, glyphs.baseline(y, slot * 0.42f, false), slot * 0.42f, color.packedArgb(), GlyphAlign.Center, false, gone, 0, label.length)
+        if (gone) {
+            drawLine(
+                ReplayStruck.copy(alpha = alpha),
+                Offset(x - slot * 0.22f, y + slot * 0.08f),
+                Offset(x + slot * 0.22f, y - slot * 0.22f),
+                strokeWidth = (slot * 0.08f).coerceAtLeast(1.5f),
+                cap = StrokeCap.Round,
+            )
         }
     }
 }

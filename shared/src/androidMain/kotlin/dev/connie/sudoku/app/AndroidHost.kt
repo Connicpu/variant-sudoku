@@ -113,9 +113,20 @@ internal actual fun parseHexColor(hex: String): Color = try {
 internal actual fun packRgb(red: Int, green: Int, blue: Int): Int =
     android.graphics.Color.rgb(red, green, blue)
 
-class AndroidHost(private val context: Context) : SudokuHost {
+class AndroidHost(
+    private val context: Context,
+    solveLogToken: String = "",
+    solveLogUrl: String = "",
+    appVersion: String = "",
+) : SudokuHost {
     private val catalogRoot = File(context.filesDir, "catalog")
     override val progress: ProgressStore = FileProgressStore(File(context.filesDir, "progress"))
+    override val solveLogs: SolveLogSink = AndroidSolveLogs(
+        root = context.filesDir,
+        token = solveLogToken,
+        url = solveLogUrl,
+        appVersion = appVersion,
+    )
     override val library: PuzzleLibrary = PuzzleLibrary(
         files = CatalogFilesOnDisk(catalogRoot),
         prefs = SharedPrefStore(context.getSharedPreferences(PuzzleLibrary.PREFS, Context.MODE_PRIVATE)),

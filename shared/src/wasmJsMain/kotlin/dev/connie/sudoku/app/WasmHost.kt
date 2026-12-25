@@ -65,15 +65,15 @@ private external fun openExternal(url: String)
 
 @OptIn(ExperimentalWasmJsInterop::class)
 @JsFun("(key) => { try { return localStorage.getItem(key); } catch (e) { return null; } }")
-private external fun storageGet(key: String): String?
+internal external fun storageGet(key: String): String?
 
 @OptIn(ExperimentalWasmJsInterop::class)
 @JsFun("(key, value) => { try { localStorage.setItem(key, value); return true; } catch (e) { return false; } }")
-private external fun storageSet(key: String, value: String): Boolean
+internal external fun storageSet(key: String, value: String): Boolean
 
 @OptIn(ExperimentalWasmJsInterop::class)
 @JsFun("(key) => { try { localStorage.removeItem(key); } catch (e) {} }")
-private external fun storageRemove(key: String)
+internal external fun storageRemove(key: String)
 
 @OptIn(ExperimentalWasmJsInterop::class)
 @JsFun("(prefix) => { try { const out = []; for (let i = 0; i < localStorage.length; i++) { const key = localStorage.key(i); if (key && key.startsWith(prefix)) out.push(key); } return out.join('\\n'); } catch (e) { return ''; } }")
@@ -594,6 +594,7 @@ private object BrowserHttp : HttpGet {
 
 class WasmHost : SudokuHost {
     override val progress: ProgressStore = BrowserProgress()
+    override val solveLogs: SolveLogSink = browserSolveLogs()
     override val library: PuzzleLibrary = PuzzleLibrary(
         files = BrowserFiles(),
         prefs = BrowserPrefs(),

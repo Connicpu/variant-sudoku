@@ -78,8 +78,8 @@ android {
         applicationId = "dev.connie.sudoku"
         minSdk = 26
         targetSdk = 35
-        versionCode = 60
-        versionName = "0.12.3"
+        versionCode = 61
+        versionName = "0.12.4"
         buildConfigField("String", "SOLVE_LOG_TOKEN", buildConfigString(solveLogToken))
         buildConfigField("String", "SOLVE_LOG_URL", "\"https://sudoku.cczhome.net/api/solve-logs\"")
     }

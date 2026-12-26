@@ -449,37 +449,31 @@ private fun DateSelectorRow(
 ) {
     val strip = remember(days, selectedIso) { buildDailyStripState(days, selectedIso) }
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            strip.pinnedOlderDay?.let { older ->
-                DateStripPill(
-                    group = older,
-                    selected = true,
-                    onClick = { onSelect(older.day) },
-                )
-                Box(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .height(28.dp)
-                        .background(CardBorder),
-                )
-            }
-            for (group in strip.recentDays) {
-                DateStripPill(
-                    group = group,
-                    selected = group.day.iso() == selectedIso,
-                    onClick = { onSelect(group.day) },
-                )
-            }
+        strip.pinnedOlderDay?.let { older ->
+            DateStripPill(
+                group = older,
+                selected = true,
+                onClick = { onSelect(older.day) },
+            )
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(28.dp)
+                    .background(CardBorder),
+            )
+        }
+        for (group in strip.recentDays) {
+            DateStripPill(
+                group = group,
+                selected = group.day.iso() == selectedIso,
+                onClick = { onSelect(group.day) },
+            )
         }
         Column(
             modifier = Modifier

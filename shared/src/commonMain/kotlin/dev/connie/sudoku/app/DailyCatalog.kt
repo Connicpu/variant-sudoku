@@ -309,7 +309,6 @@ fun buildDailyCatalogSummary(
             val sortedItems = items.sortedWith(
                 compareBy<DailyPuzzleItem>(
                     { it.difficulty.tier },
-                    { clueDensityRank(cachedBodies[it.entry.id]) },
                     { it.entry.title.lowercase() },
                     { it.entry.id },
                 ),
@@ -330,11 +329,6 @@ fun buildDailyCatalogSummary(
     val streaks = computeStreaks(sortedDays)
     val trophies = buildTrophies(streaks, solvedRecipes)
     return DailyCatalogSummary(days = sortedDays, streaks = streaks, trophies = trophies)
-}
-
-private fun clueDensityRank(puzzle: Puzzle?): Int {
-    if (puzzle == null) return Int.MAX_VALUE
-    return puzzle.features.size * 2 - puzzle.givens.size
 }
 
 /**
@@ -553,7 +547,6 @@ fun buildDailyCatalogSummaryFromManifest(
             }.sortedWith(
                 compareBy<DailyPuzzleItem>(
                     { it.difficulty.tier },
-                    { clueDensityRank(cachedBodies[it.entry.id]) },
                     { it.entry.title.lowercase() },
                     { it.entry.id },
                 ),

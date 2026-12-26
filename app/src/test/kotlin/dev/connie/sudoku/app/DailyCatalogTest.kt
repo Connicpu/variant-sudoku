@@ -304,4 +304,31 @@ class DailyCatalogTest {
         assertEquals(7, olderStrip.recentDays.size)
         assertEquals(ReleaseDay(2026, 12, 16), olderStrip.pinnedOlderDay?.day)
     }
+
+    @Test
+    fun puzzlesWithinDaySortStrictlyByTierThenTitleThenId() {
+        val entries = listOf(
+            entry(id = "dsn-20261226-knight-long-thermo-b", title = "Zebra Pond", tags = listOf("designed", "anti-knight", "thermo")),
+            entry(id = "dsn-20261226-knight-long-thermo-a", title = "alpine pond", tags = listOf("designed", "anti-knight", "thermo")),
+            entry(id = "dsn-20261226-knight-long-thermo-c", title = "Alpine Pond", tags = listOf("designed", "anti-knight", "thermo")),
+            entry(id = "dsn-20261226-knight-arrow-a", title = "Amber Brook", tags = listOf("designed", "anti-knight", "arrow")),
+        )
+        val summary = buildDailyCatalogSummary(
+            entries = entries,
+            progressNotes = emptyMap(),
+            cachedIds = emptySet(),
+            bodyHashes = emptyMap(),
+        )
+        val ids = summary.days.single().puzzles.map { it.entry.id }
+        // Tier 1 (Breezy) before Tier 2 (Moderate); within Breezy: "alpine pond" (a before c by id) before "Zebra Pond"
+        assertEquals(
+            listOf(
+                "dsn-20261226-knight-long-thermo-a",
+                "dsn-20261226-knight-long-thermo-c",
+                "dsn-20261226-knight-long-thermo-b",
+                "dsn-20261226-knight-arrow-a",
+            ),
+            ids,
+        )
+    }
 }

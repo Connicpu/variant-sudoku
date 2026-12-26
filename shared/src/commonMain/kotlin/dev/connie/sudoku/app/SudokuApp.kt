@@ -61,6 +61,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -357,9 +358,9 @@ fun SudokuApp(
     dailyEdition: Boolean = false,
     onThemeChanged: (AppTheme) -> Unit = {},
 ) {
-    var appTheme by remember { mutableStateOf(host.library.appTheme()) }
+    val appThemeState = remember { mutableStateOf(host.library.appTheme()) }
     val systemDark = isSystemInDarkTheme()
-    val resolvedTheme = appTheme.resolve(systemDark)
+    val resolvedTheme = appThemeState.value.resolve(systemDark)
     val palette = remember(resolvedTheme) { paletteFor(resolvedTheme) }
     activePaletteState = palette
     LaunchedEffect(resolvedTheme) {
@@ -371,9 +372,9 @@ fun SudokuApp(
                 SudokuScaffold(
                     host = host,
                     dailyEdition = dailyEdition,
-                    appTheme = appTheme,
+                    appThemeState = appThemeState,
                     onAppTheme = { next ->
-                        appTheme = next
+                        appThemeState.value = next
                         host.library.setAppTheme(next)
                     },
                 )
@@ -386,7 +387,7 @@ fun SudokuApp(
 private fun SudokuScaffold(
     host: SudokuHost,
     dailyEdition: Boolean,
-    appTheme: AppTheme,
+    appThemeState: State<AppTheme>,
     onAppTheme: (AppTheme) -> Unit,
 ) {
     PrepareGlyphs()
@@ -695,7 +696,7 @@ private fun SudokuScaffold(
                         shell.autoUpdate = enabled
                         library.setAutoUpdateEnabled(enabled)
                     },
-                    appTheme = appTheme,
+                    appTheme = appThemeState.value,
                     onAppTheme = onAppTheme,
                     shareSolveTraces = shell.shareSolveTraces,
                     onShareSolveTraces = { enabled ->
@@ -1043,7 +1044,7 @@ private fun SettingsScreen(
                     Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                         Text("Share anonymous solve traces", color = GridInk, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         Text(
-                            "Anonymous move timings used only to improve puzzles, never sold.",
+                            "Send anonymous move timings to help improve puzzle quality.",
                             color = GridInk.copy(alpha = 0.7f),
                             fontSize = 12.sp,
                         )

@@ -15,6 +15,8 @@ interface PrefStore {
     fun contains(key: String): Boolean
     fun getBoolean(key: String, default: Boolean): Boolean
     fun putBoolean(key: String, value: Boolean)
+    fun getString(key: String): String? = null
+    fun putString(key: String, value: String) {}
     fun remove(key: String)
 }
 

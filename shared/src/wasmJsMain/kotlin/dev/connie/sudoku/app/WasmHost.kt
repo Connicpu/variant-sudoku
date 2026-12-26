@@ -465,6 +465,12 @@ private class BrowserPrefs : PrefStore {
         storageSet(PREF_PREFIX + key, if (value) "true" else "false")
     }
 
+    override fun getString(key: String): String? = storageGet(PREF_PREFIX + key)
+
+    override fun putString(key: String, value: String) {
+        storageSet(PREF_PREFIX + key, value)
+    }
+
     override fun remove(key: String) {
         storageRemove(PREF_PREFIX + key)
     }

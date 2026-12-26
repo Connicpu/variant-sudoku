@@ -58,32 +58,45 @@ import dev.connie.sudoku.progress.ProgressNote
 import dev.connie.sudoku.progress.ProgressStatus
 import dev.connie.sudoku.progress.formatElapsed
 
-private val GoldInk = Color(0xFF8A5D00)
-private val GoldAccent = Color(0xFFC98F14)
-private val GoldWash = Color(0xFFFFF3CC)
-private val SilverInk = Color(0xFF425260)
-private val SilverAccent = Color(0xFF7B8E9F)
-private val SilverWash = Color(0xFFEAF0F5)
-private val BronzeInk = Color(0xFF7D4826)
-private val BronzeAccent = Color(0xFFB36B3B)
-private val BronzeWash = Color(0xFFF6E7DA)
-private val CardSurface = Color(0xFFFFFDF8)
-private val CardBorder = Color(0xFFE3DAC9)
-private val MutedInk = Color(0xFF5A655F)
-private val RuleChipWash = Color(0xFFEDE7DB)
+private val GoldInk: Color @Composable get() = LocalAppPalette.current.gold.ink
+private val GoldAccent: Color @Composable get() = LocalAppPalette.current.gold.accent
+private val GoldWash: Color @Composable get() = LocalAppPalette.current.gold.wash
+private val SilverInk: Color @Composable get() = LocalAppPalette.current.silver.ink
+private val SilverAccent: Color @Composable get() = LocalAppPalette.current.silver.accent
+private val SilverWash: Color @Composable get() = LocalAppPalette.current.silver.wash
+private val BronzeInk: Color @Composable get() = LocalAppPalette.current.bronze.ink
+private val BronzeAccent: Color @Composable get() = LocalAppPalette.current.bronze.accent
+private val BronzeWash: Color @Composable get() = LocalAppPalette.current.bronze.wash
+private val CardSurface: Color @Composable get() = LocalAppPalette.current.cardSurface
+private val CardBorder: Color @Composable get() = LocalAppPalette.current.cardBorder
+private val MutedInk: Color @Composable get() = LocalAppPalette.current.mutedInk
+private val RuleChipWash: Color @Composable get() = LocalAppPalette.current.ruleChipWash
+private val DailyPaper: Color @Composable get() = LocalAppPalette.current.paper
+private val DailyInk: Color @Composable get() = LocalAppPalette.current.ink
+private val DailyOnInk: Color @Composable get() = LocalAppPalette.current.onInk
+private val DailyGridInk: Color @Composable get() = LocalAppPalette.current.gridInk
+private val SoftWash: Color @Composable get() = LocalAppPalette.current.softWash
+private val ProgressTrack: Color @Composable get() = LocalAppPalette.current.progressTrack
+private val DailySolvedWash: Color @Composable get() = LocalAppPalette.current.solvedWash
 
 private data class DailyTierPalette(val stripe: Color, val wash: Color, val ink: Color)
 private data class MedalPalette(val wash: Color, val accent: Color, val ink: Color)
 
-private fun tierPalette(difficulty: DailyDifficulty): DailyTierPalette = when (difficulty) {
-    DailyDifficulty.Breezy -> DailyTierPalette(Color(0xFF1F6B4A), Color(0xFFE3F2EA), Color(0xFF1B5A40))
-    DailyDifficulty.Moderate -> DailyTierPalette(Color(0xFF1A586B), Color(0xFFE1EFF4), Color(0xFF164A5B))
-    DailyDifficulty.Tricky -> DailyTierPalette(Color(0xFF9A6610), Color(0xFFF9EED3), Color(0xFF734A08))
-    DailyDifficulty.Chewy -> DailyTierPalette(Color(0xFF943A1F), Color(0xFFF8E5DC), Color(0xFF7A2D16))
+@Composable
+private fun tierPalette(difficulty: DailyDifficulty): DailyTierPalette {
+    val p = LocalAppPalette.current
+    val t = when (difficulty) {
+        DailyDifficulty.Breezy -> p.breezy
+        DailyDifficulty.Moderate -> p.moderate
+        DailyDifficulty.Tricky -> p.tricky
+        DailyDifficulty.Chewy -> p.chewy
+    }
+    return DailyTierPalette(t.stripe, t.wash, t.ink)
 }
 
+@Composable
 private fun medalPalette(medal: DailyMedal): MedalPalette = when (medal) {
-    DailyMedal.NONE -> MedalPalette(CardSurface, CardBorder, GridInk)
+    DailyMedal.NONE -> MedalPalette(CardSurface, CardBorder, DailyGridInk)
     DailyMedal.BRONZE -> MedalPalette(BronzeWash, BronzeAccent, BronzeInk)
     DailyMedal.SILVER -> MedalPalette(SilverWash, SilverAccent, SilverInk)
     DailyMedal.GOLD -> MedalPalette(GoldWash, GoldAccent, GoldInk)
@@ -147,7 +160,7 @@ internal fun DailyHomeScreen(
         onRefresh = { onRefresh(selectedDay?.day?.iso()) },
         modifier = Modifier
             .fillMaxSize()
-            .background(Paper)
+            .background(DailyPaper)
             .windowInsetsPadding(safeInsets),
     ) {
         LazyColumn(
@@ -167,7 +180,7 @@ internal fun DailyHomeScreen(
                             text = "Daily Sudoku",
                             fontSize = 21.sp,
                             fontWeight = FontWeight.Bold,
-                            color = GridInk,
+                            color = DailyGridInk,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -175,7 +188,7 @@ internal fun DailyHomeScreen(
                             Text(
                                 text = newHint,
                                 fontSize = 12.sp,
-                                color = Ink,
+                                color = DailyInk,
                                 fontWeight = FontWeight.Medium,
                             )
                         }
@@ -203,7 +216,7 @@ internal fun DailyHomeScreen(
                             onClick = onSettings,
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         ) {
-                            Text("Settings", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text("Settings", color = DailyInk, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -232,7 +245,7 @@ internal fun DailyHomeScreen(
                             Text(
                                 text = if (refreshing) "Loading daily puzzles..." else "No daily puzzles loaded yet.",
                                 fontWeight = FontWeight.SemiBold,
-                                color = GridInk,
+                                color = DailyGridInk,
                                 fontSize = 16.sp,
                             )
                             Text(
@@ -407,7 +420,7 @@ private fun StatTile(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(if (highlight) GoldWash else Color(0xFFF3EDE1))
+            .background(if (highlight) GoldWash else SoftWash)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -415,7 +428,7 @@ private fun StatTile(
             text = value,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
-            color = if (highlight) GoldInk else GridInk,
+            color = if (highlight) GoldInk else DailyGridInk,
         )
         Text(
             text = label,
@@ -472,7 +485,7 @@ private fun DateSelectorRow(
             modifier = Modifier
                 .clip(RoundedCornerShape(12.dp))
                 .background(CardSurface)
-                .border(1.dp, Ink.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                .border(1.dp, DailyInk.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                 .clickable { onOpenArchive() }
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -485,7 +498,7 @@ private fun DateSelectorRow(
                 text = "Archive",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = Ink,
+                color = DailyInk,
             )
         }
     }
@@ -498,10 +511,10 @@ private fun DateStripPill(
     onClick: () -> Unit,
 ) {
     val mp = medalPalette(group.medal)
-    val bg = if (selected) Ink else mp.wash
-    val border = if (selected) Ink else if (group.medalEarned) mp.accent.copy(alpha = 0.65f) else CardBorder
-    val titleColor = if (selected) Color.White else if (group.medalEarned) mp.ink else GridInk
-    val subColor = if (selected) Color.White.copy(alpha = 0.88f) else if (group.medalEarned) mp.ink else MutedInk
+    val bg = if (selected) DailyInk else mp.wash
+    val border = if (selected) DailyInk else if (group.medalEarned) mp.accent.copy(alpha = 0.65f) else CardBorder
+    val titleColor = if (selected) DailyOnInk else if (group.medalEarned) mp.ink else DailyGridInk
+    val subColor = if (selected) DailyOnInk.copy(alpha = 0.88f) else if (group.medalEarned) mp.ink else MutedInk
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(12.dp))
@@ -559,27 +572,27 @@ private fun DayProgressCard(group: DailyReleaseGroup) {
                     text = group.day.formatLong(),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
-                    color = GridInk,
+                    color = DailyGridInk,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (group.medalEarned) {
                         SmallPill(
                             text = "${group.medal.emoji} ${group.medal.label} · ${group.solvedCount} solved",
-                            bg = Color.White.copy(alpha = 0.8f),
+                            bg = CardSurface.copy(alpha = 0.85f),
                             fg = mp.ink,
                         )
                     } else {
                         SmallPill(
                             text = "${group.solvedCount} / $DAILY_MEDAL_TARGET for Bronze",
                             bg = RuleChipWash,
-                            fg = GridInk,
+                            fg = DailyGridInk,
                         )
                     }
                     if (group.fullClear) {
                         SmallPill(
                             text = "Full Clear",
-                            bg = Color(0xFFE3F2EA),
-                            fg = Ink,
+                            bg = DailySolvedWash,
+                            fg = DailyInk,
                         )
                     }
                 }
@@ -590,8 +603,8 @@ private fun DayProgressCard(group: DailyReleaseGroup) {
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(RoundedCornerShape(999.dp)),
-                color = if (group.medalEarned) mp.accent else Ink,
-                trackColor = if (group.medalEarned) mp.accent.copy(alpha = 0.22f) else Color(0xFFE5DDD0),
+                color = if (group.medalEarned) mp.accent else DailyInk,
+                trackColor = if (group.medalEarned) mp.accent.copy(alpha = 0.22f) else ProgressTrack,
             )
             Text(
                 text = "${group.nextMedalHint()} · ${group.totalCount} puzzles (easiest to chewiest)",
@@ -616,7 +629,7 @@ private fun DailyPuzzleCard(
         color = bg,
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, if (item.solved) Ink.copy(alpha = 0.35f) else CardBorder, RoundedCornerShape(14.dp))
+            .border(1.dp, if (item.solved) DailyInk.copy(alpha = 0.35f) else CardBorder, RoundedCornerShape(14.dp))
             .clickable { onClick() },
     ) {
         Row(
@@ -641,7 +654,7 @@ private fun DailyPuzzleCard(
                     text = item.entry.title,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = GridInk,
+                    color = DailyGridInk,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -673,7 +686,7 @@ private fun DailyPuzzleCard(
                             text = "\u2713 Solved",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Ink,
+                            color = DailyInk,
                         )
                         if (item.progress.elapsedMillis > 0L) {
                             Text(
@@ -703,7 +716,7 @@ private fun DailyPuzzleCard(
                             text = "Play",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Ink,
+                            color = DailyInk,
                         )
                     }
                 }
@@ -742,7 +755,7 @@ private fun TrophyShelfDialog(
                     text = "\uD83C\uDFC6 Trophy Shelf ($unlocked/${trophies.size})",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = GridInk,
+                    color = DailyGridInk,
                 )
                 Text(
                     text = "${DailyMedal.GOLD.emoji} ${streaks.goldDays} · ${DailyMedal.SILVER.emoji} ${streaks.silverDays} · ${DailyMedal.BRONZE.emoji} ${streaks.bronzeDays} · ${streaks.totalSolved} solved",
@@ -784,7 +797,7 @@ private fun TrophyShelfDialog(
                                     text = (if (trophy.unlocked) "\uD83C\uDFC6 " else "\uD83D\uDD12 ") + trophy.title,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (trophy.unlocked) GoldInk else GridInk,
+                                    color = if (trophy.unlocked) GoldInk else DailyGridInk,
                                 )
                                 Text(
                                     text = "${trophy.current}/${trophy.target}",
@@ -804,8 +817,8 @@ private fun TrophyShelfDialog(
                                     .fillMaxWidth()
                                     .height(5.dp)
                                     .clip(RoundedCornerShape(999.dp)),
-                                color = if (trophy.unlocked) GoldAccent else Ink,
-                                trackColor = Color(0xFFE5DDD0),
+                                color = if (trophy.unlocked) GoldAccent else DailyInk,
+                                trackColor = ProgressTrack,
                             )
                         }
                     }
@@ -814,7 +827,7 @@ private fun TrophyShelfDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close", color = Ink, fontWeight = FontWeight.SemiBold)
+                Text("Close", color = DailyInk, fontWeight = FontWeight.SemiBold)
             }
         },
     )
@@ -860,14 +873,14 @@ private fun DailyArchiveCalendarDialog(
                         text = "\u2039",
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (canPrev) Ink else MutedInk.copy(alpha = 0.35f),
+                        color = if (canPrev) DailyInk else MutedInk.copy(alpha = 0.35f),
                     )
                 }
                 Text(
                     text = displayedMonth.formatLabel(),
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
-                    color = GridInk,
+                    color = DailyGridInk,
                 )
                 TextButton(
                     onClick = { if (canNext) displayedMonth = displayedMonth.next() },
@@ -878,7 +891,7 @@ private fun DailyArchiveCalendarDialog(
                         text = "\u203A",
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (canNext) Ink else MutedInk.copy(alpha = 0.35f),
+                        color = if (canNext) DailyInk else MutedInk.copy(alpha = 0.35f),
                     )
                 }
             }
@@ -932,19 +945,19 @@ private fun DailyArchiveCalendarDialog(
                                 val hasPartial = !group.medalEarned && group.solvedCount > 0
                                 val bg = when {
                                     group.medalEarned -> mp.wash
-                                    hasPartial -> Color(0xFFF3EDE1)
+                                    hasPartial -> SoftWash
                                     else -> CardSurface
                                 }
                                 val borderColor = when {
-                                    isSelected -> Ink
+                                    isSelected -> DailyInk
                                     group.medalEarned -> mp.accent.copy(alpha = 0.7f)
-                                    hasPartial -> Ink.copy(alpha = 0.35f)
+                                    hasPartial -> DailyInk.copy(alpha = 0.35f)
                                     else -> CardBorder
                                 }
                                 val borderWidth = if (isSelected) 2.dp else 1.dp
                                 val dayColor = when {
                                     group.medalEarned -> mp.ink
-                                    else -> GridInk
+                                    else -> DailyGridInk
                                 }
                                 Column(
                                     modifier = Modifier
@@ -978,7 +991,7 @@ private fun DailyArchiveCalendarDialog(
                                                 text = "${group.solvedCount}/$DAILY_MEDAL_TARGET",
                                                 fontSize = 9.sp,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = Ink,
+                                                color = DailyInk,
                                                 lineHeight = 11.sp,
                                             )
                                         }
@@ -999,13 +1012,13 @@ private fun DailyArchiveCalendarDialog(
                     CalendarLegendItem(dotColor = GoldAccent, label = "Gold")
                     CalendarLegendItem(dotColor = SilverAccent, label = "Silver")
                     CalendarLegendItem(dotColor = BronzeAccent, label = "Bronze")
-                    CalendarLegendItem(dotColor = Ink, label = "In progress")
+                    CalendarLegendItem(dotColor = DailyInk, label = "In progress")
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close", color = Ink, fontWeight = FontWeight.SemiBold)
+                Text("Close", color = DailyInk, fontWeight = FontWeight.SemiBold)
             }
         },
     )

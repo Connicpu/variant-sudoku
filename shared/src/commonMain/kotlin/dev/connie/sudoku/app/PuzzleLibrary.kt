@@ -66,6 +66,13 @@ class PuzzleLibrary(
         prefs.putBoolean(KEY_SHARE_SOLVE_TRACES, enabled)
     }
 
+    /** Selected visual theme. Missing defaults to Solarized Light. */
+    fun appTheme(): AppTheme = AppTheme.fromKey(prefs.getString(KEY_APP_THEME))
+
+    fun setAppTheme(theme: AppTheme) {
+        prefs.putString(KEY_APP_THEME, theme.key)
+    }
+
     /** A filter section on the puzzle list. Missing means collapsed. */
     fun filterSectionExpanded(name: String): Boolean = prefs.getBoolean(filterKey(name), false)
 
@@ -319,6 +326,7 @@ class PuzzleLibrary(
         private const val KEY_DESCRIPTION = "description_expanded"
         private const val KEY_AUTO_UPDATE = "offline_auto_update"
         private const val KEY_SHARE_SOLVE_TRACES = "share_solve_traces"
+        private const val KEY_APP_THEME = "app_theme"
 
         private fun filterKey(name: String) = "filter_open_$name"
     }

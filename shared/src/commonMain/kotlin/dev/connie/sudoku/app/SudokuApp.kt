@@ -4,6 +4,7 @@ import dev.connie.sudoku.catalog.OriginFilter
 import dev.connie.sudoku.catalog.PuzzleOrigin
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.Role
@@ -35,12 +36,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -58,6 +61,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,6 +78,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -183,23 +188,25 @@ import kotlinx.coroutines.withContext
 import dev.connie.sudoku.catalog.CatalogSyncPlan
 import kotlin.random.Random
 
-val Paper = Color(0xFFF6F1E7)
-val Ink = Color(0xFF1F6B4A)
-internal val GridInk = Color(0xFF24312C)
-private val ConflictTint = Readable.conflict.wash(Readable.conflictAlpha)
-private val SelectTint = Readable.select.wash(Readable.selectAlpha)
-private val PeerTint = Readable.peer.wash(Readable.peerAlpha)
-private val SameDigitTint = Readable.sameDigit.wash(Readable.sameAlpha)
-private val CenterMarkTint = Readable.centerMarks.wash(Readable.centerMarksAlpha)
-private val FogShade = Color(0xFF4A5C70)
-private val ProgressAmber = Color(0xFF8A5A12)
-private val ProgressAmberWash = Color(0xFFF6E7C8)
-private val ProgressNeutral = Color(0xFF3E4741)
-private val ProgressNeutralWash = Color(0xFFE7E4DC)
+private var activePaletteState by mutableStateOf(paletteFor(AppTheme.SOLARIZED_LIGHT))
+
+val Paper: Color get() = activePaletteState.paper
+val Ink: Color get() = activePaletteState.ink
+internal val GridInk: Color get() = activePaletteState.gridInk
+private val ConflictTint: Color get() = activePaletteState.conflictTint
+private val SelectTint: Color get() = activePaletteState.selectTint
+private val PeerTint: Color get() = activePaletteState.peerTint
+private val SameDigitTint: Color get() = activePaletteState.sameDigitTint
+private val CenterMarkTint: Color get() = activePaletteState.centerMarkTint
+private val FogShade: Color get() = activePaletteState.fogShade
+private val ProgressAmber: Color get() = activePaletteState.progressAmber
+private val ProgressAmberWash: Color get() = activePaletteState.progressAmberWash
+private val ProgressNeutral: Color get() = activePaletteState.progressNeutral
+private val ProgressNeutralWash: Color get() = activePaletteState.progressNeutralWash
 /** Badge for puzzles made by the generator, kept apart from the progress and difficulty colours. */
-private val GeneratedInk = Color(0xFF5B4B8A)
-private val GeneratedWash = Color(0xFFE9E4F5)
-private val SolvedWash = Color(0xFFE3F2EA)
+private val GeneratedInk: Color get() = activePaletteState.generatedInk
+private val GeneratedWash: Color get() = activePaletteState.generatedWash
+private val SolvedWash: Color get() = activePaletteState.solvedWash
 
 private data class Accent(val stripe: Color, val chip: Color, val ink: Color)
 
@@ -345,16 +352,43 @@ private class ShellState(catalog: CatalogIndex?) {
 }
 
 @Composable
-fun SudokuApp(host: SudokuHost, dailyEdition: Boolean = false) {
-    MaterialTheme(colorScheme = lightColorScheme(primary = Ink, secondary = Ink)) {
-        Surface(modifier = Modifier.fillMaxSize(), color = Paper) {
-            SudokuScaffold(host, dailyEdition)
+fun SudokuApp(
+    host: SudokuHost,
+    dailyEdition: Boolean = false,
+    onThemeChanged: (AppTheme) -> Unit = {},
+) {
+    var appTheme by remember { mutableStateOf(host.library.appTheme()) }
+    val systemDark = isSystemInDarkTheme()
+    val resolvedTheme = appTheme.resolve(systemDark)
+    val palette = remember(resolvedTheme) { paletteFor(resolvedTheme) }
+    activePaletteState = palette
+    LaunchedEffect(resolvedTheme) {
+        onThemeChanged(resolvedTheme)
+    }
+    CompositionLocalProvider(LocalAppPalette provides palette) {
+        MaterialTheme(colorScheme = palette.materialColorScheme()) {
+            Surface(modifier = Modifier.fillMaxSize(), color = palette.paper) {
+                SudokuScaffold(
+                    host = host,
+                    dailyEdition = dailyEdition,
+                    appTheme = appTheme,
+                    onAppTheme = { next ->
+                        appTheme = next
+                        host.library.setAppTheme(next)
+                    },
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun SudokuScaffold(host: SudokuHost, dailyEdition: Boolean) {
+private fun SudokuScaffold(
+    host: SudokuHost,
+    dailyEdition: Boolean,
+    appTheme: AppTheme,
+    onAppTheme: (AppTheme) -> Unit,
+) {
     PrepareGlyphs()
     val library = host.library
     val scope = rememberCoroutineScope()
@@ -661,6 +695,8 @@ private fun SudokuScaffold(host: SudokuHost, dailyEdition: Boolean) {
                         shell.autoUpdate = enabled
                         library.setAutoUpdateEnabled(enabled)
                     },
+                    appTheme = appTheme,
+                    onAppTheme = onAppTheme,
                     shareSolveTraces = shell.shareSolveTraces,
                     onShareSolveTraces = { enabled ->
                         shell.shareSolveTraces = enabled
@@ -958,6 +994,8 @@ private fun SettingsScreen(
     downloadTotal: Int,
     autoUpdate: Boolean,
     onAutoUpdate: (Boolean) -> Unit,
+    appTheme: AppTheme,
+    onAppTheme: (AppTheme) -> Unit,
     shareSolveTraces: Boolean,
     onShareSolveTraces: (Boolean) -> Unit,
     onPrivacyPolicy: () -> Unit,
@@ -987,7 +1025,11 @@ private fun SettingsScreen(
                 onCancelDownload = onCancelDownload,
                 onRemove = { confirmRemove = true },
             )
-            status?.let { Text(it, color = Color(0xFF9C3B2E), fontSize = 13.sp) }
+            status?.let { Text(it, color = LocalAppPalette.current.errorText, fontSize = 13.sp) }
+            ThemePickerSection(
+                selected = appTheme,
+                onSelect = onAppTheme,
+            )
             Column(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1089,6 +1131,102 @@ private fun OfflineCatalogBar(
                 fontSize = 13.sp,
             )
             Switch(checked = autoUpdate, onCheckedChange = onAutoUpdate)
+        }
+    }
+}
+
+@Composable
+private fun ThemePickerSection(
+    selected: AppTheme,
+    onSelect: (AppTheme) -> Unit,
+) {
+    val active = LocalAppPalette.current
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Appearance", color = active.gridInk, fontWeight = FontWeight.Medium)
+        for (option in AppTheme.entries) {
+            val isSelected = option == selected
+            val preview = when (option) {
+                AppTheme.SYSTEM -> paletteFor(AppTheme.SOLARIZED_LIGHT)
+                else -> paletteFor(option)
+            }
+            val darkPreview = if (option == AppTheme.SYSTEM) paletteFor(AppTheme.DARK) else null
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(
+                        width = if (isSelected) 2.dp else 1.dp,
+                        color = if (isSelected) active.ink else active.cardBorder,
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                    .clickable { onSelect(option) },
+                color = active.cardSurface,
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(preview.paper)
+                            .border(1.dp, preview.cardBorder, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(preview.ink),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(darkPreview?.paper ?: preview.gridInk),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (option == AppTheme.NEWSPAPER) preview.errorText
+                                    else darkPreview?.ink ?: preview.gold.accent,
+                                ),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = option.label,
+                            color = active.gridInk,
+                            fontSize = 14.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        )
+                        Text(
+                            text = option.subtitle,
+                            color = active.mutedInk,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    if (isSelected) {
+                        Text(
+                            text = "Active",
+                            color = active.ink,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -2072,6 +2210,7 @@ private fun PuzzleCanvas(
     )
     val onSelectionState = rememberUpdatedState(onSelection)
     val haptic = LocalHapticFeedback.current
+    val palette = LocalAppPalette.current
     Box(modifier = Modifier.fillMaxSize()) {
         Canvas(
             modifier = Modifier
@@ -2307,7 +2446,7 @@ private fun PuzzleCanvas(
 
             for (feature in loaded.puzzle.features) {
                 if (feature !is CellShadeFeature) continue
-                val color = CellShade.drawn(Srgb.parse(feature.fill)).compose()
+                val color = palette.adaptBoardColor(CellShade.drawn(Srgb.parse(feature.fill)).compose(), forLineOrArrow = false)
                 for (address in feature.cells) {
                     val index = runCatching { grid.indexOf(address) }.getOrNull() ?: continue
                     drawRect(color, topLeft(index), Size(cell, cell))
@@ -2318,7 +2457,7 @@ private fun PuzzleCanvas(
                 if (feature is HighlightFeature) {
                     val index = runCatching { grid.indexOf(feature.cell) }.getOrNull() ?: continue
                     if (!visible(index)) continue
-                    drawRect(parseHex(feature.color).copy(alpha = 0.45f), topLeft(index), Size(cell, cell))
+                    drawRect(palette.adaptBoardColor(parseHex(feature.color), forLineOrArrow = false).copy(alpha = 0.45f), topLeft(index), Size(cell, cell))
                 }
             }
             fun wash(index: Int, tint: Color) {
@@ -2370,7 +2509,7 @@ private fun PuzzleCanvas(
                         feature.cells.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() },
                         cell,
                         ::center,
-                        parseHex(feature.color ?: defaultLineColor(feature.style)),
+                        palette.adaptBoardColor(parseHex(feature.color ?: defaultLineColor(feature.style)), forLineOrArrow = true),
                         bulb = feature.style == "thermometer",
                         zipper = feature.style == "zipper",
                     )
@@ -2379,7 +2518,7 @@ private fun PuzzleCanvas(
                         feature.lines.map { line -> line.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() } },
                         cell,
                         ::center,
-                        arrowInk(feature.color),
+                        arrowInk(feature.color, palette),
                         heads = false,
                         visible = ::visible,
                         ownBulb = !shapePill(feature.bulb),
@@ -2390,7 +2529,7 @@ private fun PuzzleCanvas(
                         cell,
                         origin,
                         feature.label ?: feature.total?.toString(),
-                        cageInk(feature, grid, ::ground),
+                        cageInk(feature, grid, ::ground, palette),
                     )
                     is CellMarkFeature -> {
                         if (ParityMarks.cellMark(
@@ -2521,7 +2660,7 @@ private fun PuzzleCanvas(
                     feature.lines.map { line -> line.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() } },
                     cell,
                     ::center,
-                    arrowInk(feature.color),
+                    arrowInk(feature.color, palette),
                     heads = true,
                     visible = ::visible,
                     ownBulb = false,
@@ -2559,26 +2698,26 @@ private fun PuzzleCanvas(
                 )
             }
             val ringWidth = (cell * 0.07f).coerceAtLeast(2.5f)
-            fun hue(onPaper: Srgb, onFog: Srgb, index: Int) =
-                if (visible(index)) onPaper.compose() else onFog.compose()
+            fun hue(onPaper: Color, onFog: Color, index: Int) =
+                if (visible(index)) onPaper else onFog
             for (index in selected) {
-                ring(index, hue(Readable.selectRing, Readable.selectRingOnDark, index), ringWidth)
+                ring(index, hue(palette.selectRing, palette.selectRingOnFog, index), ringWidth)
             }
             for (index in conflictCells) {
                 if (index in selected) continue
-                ring(index, hue(Readable.conflictRing, Readable.conflictRingOnDark, index), ringWidth * 0.7f)
+                ring(index, hue(palette.conflictRing, palette.conflictRingOnFog, index), ringWidth * 0.7f)
             }
             for (index in sameDigits) {
                 if (index in selected || index in conflictCells) continue
-                ring(index, hue(Readable.sameRing, Readable.sameRingOnDark, index), ringWidth * 0.55f)
+                ring(index, hue(palette.sameRing, palette.sameRingOnFog, index), ringWidth * 0.55f)
             }
             for (index in centerMatches) {
                 if (index in selected || index in conflictCells || index in sameDigits) continue
-                ring(index, hue(Readable.centerMarksRing, Readable.centerMarksRingOnDark, index), ringWidth * 0.5f)
+                ring(index, hue(palette.centerMarksRing, palette.centerMarksRingOnFog, index), ringWidth * 0.5f)
             }
             for (index in peers) {
                 if (visible(index) || index in selected || index in conflictCells || index in sameDigits || index in centerMatches) continue
-                ring(index, Readable.peerRingOnDark.compose(), ringWidth * 0.45f)
+                ring(index, palette.peerRingOnFog, ringWidth * 0.45f)
             }
             play.colors.forEachIndexed { index, color ->
                 if (color == null) return@forEachIndexed
@@ -2596,22 +2735,22 @@ private fun PuzzleCanvas(
                 val at = center(index)
                 val background = ground(index)
                 if (value != EMPTY) {
-                    val ink = if (loaded.isGiven(index)) Readable.givenInk(background) else Readable.enteredInk(background)
+                    val inkArgb = if (loaded.isGiven(index)) palette.givenArgb(background, !seen) else palette.enteredArgb(background, !seen)
                     val label = value.toString()
                     val pop = if (index == replayPopCell) (0.55f + 0.45f * replayPulse.coerceIn(0f, 1f)) else 1f
-                    glyphs.draw(this, label, at.x, at.y + cell * 0.18f, cell * 0.55f * pop, ink.argb(), GlyphAlign.Center, loaded.isGiven(index), false, 0, label.length)
+                    glyphs.draw(this, label, at.x, at.y + cell * 0.18f, cell * 0.55f * pop, inkArgb, GlyphAlign.Center, loaded.isGiven(index), false, 0, label.length)
                 } else if (letter != EMPTY) {
-                    val ink = Readable.enteredInk(background)
+                    val inkArgb = palette.enteredArgb(background, !seen)
                     val label = letterLabel(letter)
-                    glyphs.draw(this, label, at.x, at.y + cell * 0.18f, cell * 0.55f, ink.argb(), GlyphAlign.Center, false, false, 0, label.length)
+                    glyphs.draw(this, label, at.x, at.y + cell * 0.18f, cell * 0.55f, inkArgb, GlyphAlign.Center, false, false, 0, label.length)
                 } else {
                     drawMarks(
                         play.cornerMarks[index],
                         play.centerMarks[index],
                         topLeft(index),
                         cell,
-                        Readable.markInk(background).argb(),
-                        conflictInk = Readable.conflictMarkInk(background).argb(),
+                        palette.markArgb(background, !seen),
+                        conflictInk = palette.conflictMarkArgb(background, !seen),
                         ruledCenterDigits = ruledCenters[index],
                         avoidCage = index in cageLabels,
                     )
@@ -2620,8 +2759,8 @@ private fun PuzzleCanvas(
                         play.letterCenters.getOrNull(index).orEmpty(),
                         topLeft(index),
                         cell,
-                        Readable.markInk(background).argb(),
-                        conflictInk = Readable.conflictMarkInk(background).argb(),
+                        palette.markArgb(background, !seen),
+                        conflictInk = palette.conflictMarkArgb(background, !seen),
                         ruledCenterDigits = ruledLetters.getOrElse(index) { emptySet() },
                         avoidCage = index in cageLabels,
                         label = ::letterLabel,
@@ -2667,7 +2806,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPill(
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawEdge(x1: Float, y1: Float, x2: Float, y2: Float, unused: Boolean, thick: Boolean) {
-    drawLine(GridInk, Offset(x1, y1), Offset(x2, y2), strokeWidth = if (thick) 4f else 1.2f)
+    val edgeColor = if (thick) activePaletteState.gridThick else activePaletteState.gridThin
+    drawLine(edgeColor, Offset(x1, y1), Offset(x2, y2), strokeWidth = if (thick) 4f else 1.2f)
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawArrow(
@@ -3116,16 +3256,21 @@ internal fun metrics(
     return Metrics(frame.cell, Offset(frame.originX, frame.originY))
 }
 
-private fun arrowInk(hex: String?): Color =
-    Readable.graphic(Srgb.parse(hex ?: "#6B7280"), Readable.paper).compose()
+private fun arrowInk(hex: String?, palette: AppPalette): Color {
+    val base = Readable.graphic(Srgb.parse(hex ?: "#6B7280"), palette.boardGround).compose()
+    return palette.adaptBoardColor(base, forLineOrArrow = true)
+}
 
 private fun cageInk(
     feature: CageFeature,
     grid: dev.connie.sudoku.grid.Grid,
     ground: (Int) -> Srgb,
+    palette: AppPalette,
 ): Color {
+    if (palette.theme.isDark) return palette.gridInk.copy(alpha = 0.85f)
+    if (palette.isMonochromeBoard) return palette.gridInk.copy(alpha = 0.85f)
     val label = feature.cells.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() }.minOrNull()
-    val background = if (label == null) Readable.paper else ground(label)
+    val background = if (label == null) palette.boardGround else ground(label)
     return Readable.ink(background, Srgb.parse(feature.color ?: "#24312C"), Readable.SMALL_TEXT).compose()
 }
 

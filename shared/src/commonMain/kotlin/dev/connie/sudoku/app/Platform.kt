@@ -15,6 +15,8 @@ interface PrefStore {
     fun contains(key: String): Boolean
     fun getBoolean(key: String, default: Boolean): Boolean
     fun putBoolean(key: String, value: Boolean)
+    fun getString(key: String): String? = null
+    fun putString(key: String, value: String) {}
     fun remove(key: String)
 }
 
@@ -61,8 +63,10 @@ interface SudokuHost {
     val library: PuzzleLibrary
     val progress: ProgressStore
     val solveLogs: SolveLogSink get() = SilentSolveLogs
+    val appVersion: String get() = ""
     fun unmeteredNetwork(): Boolean
     fun openUrl(url: String)
+    suspend fun registerOwnerDevice(url: String = OWNER_REGISTER_URL): String? = null
 }
 
 internal expect val IoDispatcher: CoroutineDispatcher
@@ -70,6 +74,9 @@ internal expect val IoDispatcher: CoroutineDispatcher
 internal expect fun epochMillis(): Long
 
 internal expect fun uptimeMillis(): Long
+
+/** Current civil date in the device's local timezone. */
+internal expect fun currentLocalDate(): ReleaseDay
 
 @Composable
 internal expect fun ObserveForeground(key: Any?, onStop: () -> Unit, onStart: () -> Unit)

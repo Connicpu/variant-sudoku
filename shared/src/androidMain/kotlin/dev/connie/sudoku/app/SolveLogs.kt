@@ -17,12 +17,12 @@ internal const val SOLVE_LOG_MAX_QUEUE = 200
 internal const val SOLVE_LOG_CONNECT_TIMEOUT_MS = 10_000
 internal const val SOLVE_LOG_READ_TIMEOUT_MS = 10_000
 
-internal fun interface SolveLogPoster {
-    fun post(url: String, token: String, body: String): Int
+fun interface SolveLogPoster {
+    fun post(url: String, token: String, body: String, ownerKey: String?): Int
 }
 
 internal object HttpSolveLogPoster : SolveLogPoster {
-    override fun post(url: String, token: String, body: String): Int {
+    override fun post(url: String, token: String, body: String, ownerKey: String?): Int {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = SOLVE_LOG_CONNECT_TIMEOUT_MS
@@ -30,6 +30,10 @@ internal object HttpSolveLogPoster : SolveLogPoster {
             doOutput = true
             instanceFollowRedirects = true
             setRequestProperty("Authorization", "Bearer $token")
+            val trimmedOwnerKey = ownerKey?.trim().orEmpty()
+            if (trimmedOwnerKey.isNotEmpty()) {
+                setRequestProperty("X-Owner-Key", trimmedOwnerKey)
+            }
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("Accept", "application/json")
         }
@@ -92,6 +96,11 @@ internal class SolveLogFiles(private val root: File) {
         file.delete()
     }
 
+    fun clearAll() {
+        activeDir.deleteRecursively()
+        queueDir.deleteRecursively()
+    }
+
     private fun trimQueue() {
         val files = queued()
         val extra = files.size - SOLVE_LOG_MAX_QUEUE
@@ -120,19 +129,25 @@ internal class SolveLogUploader(
     private val token: String,
     private val url: String,
     private val poster: SolveLogPoster = HttpSolveLogPoster,
+    private val ownerKeyProvider: () -> String? = { null },
 ) {
+    private val flushLock = Any()
+
     fun flush() {
         if (token.isBlank() || url.isBlank()) return
-        for (file in files.queued()) {
-            val log = files.readQueued(file) ?: continue
-            val body = SolveLogJson.encodeToString(SolveLog.serializer(), log)
-            val code = try {
-                poster.post(url, token, body)
-            } catch (_: Exception) {
-                return
-            }
-            if (code == 200 || code == 201) {
-                files.deleteQueued(file)
+        synchronized(flushLock) {
+            val ownerKey = ownerKeyProvider()?.trim()?.takeIf { it.isNotEmpty() }
+            for (file in files.queued()) {
+                val log = files.readQueued(file) ?: continue
+                val body = SolveLogJson.encodeToString(SolveLog.serializer(), log)
+                val code = try {
+                    poster.post(url, token, body, ownerKey)
+                } catch (_: Exception) {
+                    return
+                }
+                if (code == 200 || code == 201) {
+                    files.deleteQueued(file)
+                }
             }
         }
     }
@@ -148,13 +163,21 @@ class AndroidSolveLogs(
     private val url: String,
     private val appVersion: String,
     poster: (url: String, token: String, body: String) -> Int = { url, token, body ->
-        HttpSolveLogPoster.post(url, token, body)
+        HttpSolveLogPoster.post(url, token, body, null)
     },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val clock: () -> Long = { System.currentTimeMillis() },
+    ownerKeyProvider: () -> String? = { null },
+    private val posterWithOwner: SolveLogPoster? = null,
 ) : SolveLogSink {
     private val files = SolveLogFiles(root)
-    private val uploader = SolveLogUploader(files, token, url, SolveLogPoster(poster))
+    private val uploader = SolveLogUploader(
+        files = files,
+        token = token,
+        url = url,
+        poster = posterWithOwner ?: SolveLogPoster { u, t, b, _ -> poster(u, t, b) },
+        ownerKeyProvider = ownerKeyProvider,
+    )
     private val lock = Any()
     private var current: ActiveSolveLog? = null
     private var recording = false
@@ -268,6 +291,14 @@ class AndroidSolveLogs(
 
     fun flushBlocking() {
         uploader.flush()
+    }
+
+    override fun discardPending() {
+        synchronized(lock) {
+            current = null
+            recording = false
+            files.clearAll()
+        }
     }
 
     private fun recoverSolvedLocked(puzzle: Puzzle, nowEpochMillis: Long) {

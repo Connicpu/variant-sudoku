@@ -189,6 +189,11 @@ cp -p "$SITE/index.json" "$BACKUPS/index.json.$(date -u +%Y%m%d-%H%M%S).pre-desi
 
 python3 "$REPO/generator/promote.py" "$BUILT" "$SITE" --only "${KEEP[@]}"
 
+DAILY_BUILDER="$(dirname "$0")/build-daily-index.py"
+if [[ -f $DAILY_BUILDER ]]; then
+  python3 "$DAILY_BUILDER" --site "$SITE"
+fi
+
 if [[ $PUBLISH -eq 1 ]]; then
   /workspace/sudoku-catalog/publish.sh
 fi

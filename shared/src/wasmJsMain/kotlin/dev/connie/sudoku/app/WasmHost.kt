@@ -103,7 +103,14 @@ internal actual val IoDispatcher: CoroutineDispatcher = Dispatchers.Default
 
 internal actual fun epochMillis(): Long = dateNow().toLong()
 
+@OptIn(ExperimentalWasmJsInterop::class)
+@JsFun("() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }")
+private external fun localDateIso(): String
+
 internal actual fun uptimeMillis(): Long = dateNow().toLong()
+
+internal actual fun currentLocalDate(): ReleaseDay =
+    ReleaseDay.parse("", localDateIso()) ?: ReleaseDay(1970, 1, 1)
 
 @Composable
 internal actual fun ObserveForeground(key: Any?, onStop: () -> Unit, onStart: () -> Unit) {
@@ -463,6 +470,12 @@ private class BrowserPrefs : PrefStore {
 
     override fun putBoolean(key: String, value: Boolean) {
         storageSet(PREF_PREFIX + key, if (value) "true" else "false")
+    }
+
+    override fun getString(key: String): String? = storageGet(PREF_PREFIX + key)
+
+    override fun putString(key: String, value: String) {
+        storageSet(PREF_PREFIX + key, value)
     }
 
     override fun remove(key: String) {

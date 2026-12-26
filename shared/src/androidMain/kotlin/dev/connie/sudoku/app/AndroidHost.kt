@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.connie.sudoku.catalog.DEFAULT_CATALOG_BASE_URL
 import dev.connie.sudoku.model.Puzzle
 import dev.connie.sudoku.progress.ProgressFiles
 import dev.connie.sudoku.progress.ProgressNote
@@ -29,12 +30,18 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal actual val IoDispatcher: CoroutineDispatcher = Dispatchers.IO
 
 internal actual fun epochMillis(): Long = System.currentTimeMillis()
 
 internal actual fun uptimeMillis(): Long = SystemClock.uptimeMillis()
+
+internal actual fun currentLocalDate(): ReleaseDay {
+    val today = java.time.LocalDate.now()
+    return ReleaseDay(today.year, today.monthValue, today.dayOfMonth)
+}
 
 @Composable
 internal actual fun ObserveForeground(key: Any?, onStop: () -> Unit, onStart: () -> Unit) {
@@ -115,22 +122,26 @@ internal actual fun packRgb(red: Int, green: Int, blue: Int): Int =
 
 class AndroidHost(
     private val context: Context,
+    catalogBaseUrl: String = DEFAULT_CATALOG_BASE_URL,
     solveLogToken: String = "",
     solveLogUrl: String = "",
-    appVersion: String = "",
+    override val appVersion: String = "",
 ) : SudokuHost {
     private val catalogRoot = File(context.filesDir, "catalog")
     override val progress: ProgressStore = FileProgressStore(File(context.filesDir, "progress"))
+    override val library: PuzzleLibrary = PuzzleLibrary(
+        files = CatalogFilesOnDisk(catalogRoot),
+        prefs = SharedPrefStore(context.getSharedPreferences(PuzzleLibrary.PREFS, Context.MODE_PRIVATE)),
+        http = AndroidHttp,
+        catalogBaseUrl = catalogBaseUrl,
+    )
     override val solveLogs: SolveLogSink = AndroidSolveLogs(
         root = context.filesDir,
         token = solveLogToken,
         url = solveLogUrl,
         appVersion = appVersion,
-    )
-    override val library: PuzzleLibrary = PuzzleLibrary(
-        files = CatalogFilesOnDisk(catalogRoot),
-        prefs = SharedPrefStore(context.getSharedPreferences(PuzzleLibrary.PREFS, Context.MODE_PRIVATE)),
-        http = AndroidHttp,
+        ownerKeyProvider = { library.ownerTraceKey() },
+        posterWithOwner = HttpSolveLogPoster,
     )
 
     override fun unmeteredNetwork(): Boolean = try {
@@ -148,6 +159,31 @@ class AndroidHost(
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (_: ActivityNotFoundException) {
             // No browser or YouTube app can take this link.
+        }
+    }
+
+    override suspend fun registerOwnerDevice(url: String): String? = withContext(Dispatchers.IO) {
+        val connection = try {
+            (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 6_000
+                readTimeout = 8_000
+                doOutput = true
+                setFixedLengthStreamingMode(0)
+                setRequestProperty("Accept", "application/json")
+            }
+        } catch (_: Exception) {
+            return@withContext null
+        }
+        try {
+            connection.outputStream.close()
+            if (connection.responseCode != 200) return@withContext null
+            val body = connection.inputStream.bufferedReader().use { it.readText() }
+            parseOwnerRegistrationResponse(body)
+        } catch (_: Exception) {
+            null
+        } finally {
+            connection.disconnect()
         }
     }
 }
@@ -213,6 +249,12 @@ private class SharedPrefStore(private val prefs: SharedPreferences) : PrefStore 
 
     override fun putBoolean(key: String, value: Boolean) {
         prefs.edit().putBoolean(key, value).apply()
+    }
+
+    override fun getString(key: String): String? = prefs.getString(key, null)
+
+    override fun putString(key: String, value: String) {
+        prefs.edit().putString(key, value).apply()
     }
 
     override fun remove(key: String) {

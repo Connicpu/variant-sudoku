@@ -59,6 +59,32 @@ class PuzzleLibrary(
         prefs.putBoolean(KEY_AUTO_UPDATE, enabled)
     }
 
+    /** Anonymous solve trace sharing to improve puzzle difficulty. Missing means on. */
+    fun shareSolveTracesEnabled(): Boolean = prefs.getBoolean(KEY_SHARE_SOLVE_TRACES, true)
+
+    fun setShareSolveTracesEnabled(enabled: Boolean) {
+        prefs.putBoolean(KEY_SHARE_SOLVE_TRACES, enabled)
+    }
+
+    /** Selected visual theme. Missing defaults to Solarized Light. */
+    fun appTheme(): AppTheme = AppTheme.fromKey(prefs.getString(KEY_APP_THEME))
+
+    fun setAppTheme(theme: AppTheme) {
+        prefs.putString(KEY_APP_THEME, theme.key)
+    }
+
+    /** Minted owner trace key (blank/null for standard anonymous traces). */
+    fun ownerTraceKey(): String? = prefs.getString(KEY_OWNER_TRACE_KEY)?.trim()?.takeIf { it.isNotEmpty() }
+
+    fun setOwnerTraceKey(key: String?) {
+        val trimmed = key?.trim().orEmpty()
+        if (trimmed.isEmpty()) {
+            prefs.remove(KEY_OWNER_TRACE_KEY)
+        } else {
+            prefs.putString(KEY_OWNER_TRACE_KEY, trimmed)
+        }
+    }
+
     /** A filter section on the puzzle list. Missing means collapsed. */
     fun filterSectionExpanded(name: String): Boolean = prefs.getBoolean(filterKey(name), false)
 
@@ -67,6 +93,8 @@ class PuzzleLibrary(
     }
 
     fun baseUrl(): String = catalogBaseUrl
+
+    fun dailyIndexClient(): DailyIndexClient = DailyIndexClient(files, http, catalogBaseUrl)
 
     fun cachedIndex(): CatalogIndex? {
         val body = files.read("index.json") ?: return null
@@ -309,6 +337,9 @@ class PuzzleLibrary(
         private const val KEY_BASE = "base_url"
         private const val KEY_DESCRIPTION = "description_expanded"
         private const val KEY_AUTO_UPDATE = "offline_auto_update"
+        private const val KEY_SHARE_SOLVE_TRACES = "share_solve_traces"
+        private const val KEY_APP_THEME = "app_theme"
+        private const val KEY_OWNER_TRACE_KEY = "owner_trace_key"
 
         private fun filterKey(name: String) = "filter_open_$name"
     }

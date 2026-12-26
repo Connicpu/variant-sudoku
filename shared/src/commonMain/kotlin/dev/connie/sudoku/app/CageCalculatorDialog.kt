@@ -35,9 +35,10 @@ internal fun CageCalculatorDialog(
     onToggle: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val palette = LocalAppPalette.current
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            color = Paper,
+            color = if (palette.theme == AppTheme.SOLARIZED_LIGHT) palette.paper else palette.cardSurface,
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -47,19 +48,19 @@ internal fun CageCalculatorDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Sum $sum", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
+                        Text("Sum $sum", color = palette.ink, fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
                         Text(
                             if (cellCount == 1) "1 cell" else "$cellCount cells",
-                            color = GridInk.copy(alpha = 0.75f),
+                            color = palette.gridInk.copy(alpha = 0.75f),
                             fontSize = 14.sp,
                         )
                     }
-                    TextButton(onClick = onDismiss) { Text("Close", color = Ink) }
+                    TextButton(onClick = onDismiss) { Text("Close", color = palette.ink) }
                 }
                 if (lines.isEmpty()) {
                     Text(
                         "No combinations",
-                        color = GridInk,
+                        color = palette.gridInk,
                         modifier = Modifier.padding(vertical = 12.dp),
                     )
                 } else {

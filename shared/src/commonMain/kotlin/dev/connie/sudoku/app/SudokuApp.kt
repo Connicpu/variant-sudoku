@@ -4,8 +4,10 @@ import dev.connie.sudoku.catalog.OriginFilter
 import dev.connie.sudoku.catalog.PuzzleOrigin
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -35,12 +37,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -58,6 +62,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,6 +80,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -183,23 +190,25 @@ import kotlinx.coroutines.withContext
 import dev.connie.sudoku.catalog.CatalogSyncPlan
 import kotlin.random.Random
 
-val Paper = Color(0xFFF6F1E7)
-val Ink = Color(0xFF1F6B4A)
-internal val GridInk = Color(0xFF24312C)
-private val ConflictTint = Readable.conflict.wash(Readable.conflictAlpha)
-private val SelectTint = Readable.select.wash(Readable.selectAlpha)
-private val PeerTint = Readable.peer.wash(Readable.peerAlpha)
-private val SameDigitTint = Readable.sameDigit.wash(Readable.sameAlpha)
-private val CenterMarkTint = Readable.centerMarks.wash(Readable.centerMarksAlpha)
-private val FogShade = Color(0xFF4A5C70)
-private val ProgressAmber = Color(0xFF8A5A12)
-private val ProgressAmberWash = Color(0xFFF6E7C8)
-private val ProgressNeutral = Color(0xFF3E4741)
-private val ProgressNeutralWash = Color(0xFFE7E4DC)
+private var activePaletteState by mutableStateOf(paletteFor(AppTheme.SOLARIZED_LIGHT))
+
+val Paper: Color get() = activePaletteState.paper
+val Ink: Color get() = activePaletteState.ink
+internal val GridInk: Color get() = activePaletteState.gridInk
+private val ConflictTint: Color get() = activePaletteState.conflictTint
+private val SelectTint: Color get() = activePaletteState.selectTint
+private val PeerTint: Color get() = activePaletteState.peerTint
+private val SameDigitTint: Color get() = activePaletteState.sameDigitTint
+private val CenterMarkTint: Color get() = activePaletteState.centerMarkTint
+private val FogShade: Color get() = activePaletteState.fogShade
+private val ProgressAmber: Color get() = activePaletteState.progressAmber
+private val ProgressAmberWash: Color get() = activePaletteState.progressAmberWash
+private val ProgressNeutral: Color get() = activePaletteState.progressNeutral
+private val ProgressNeutralWash: Color get() = activePaletteState.progressNeutralWash
 /** Badge for puzzles made by the generator, kept apart from the progress and difficulty colours. */
-private val GeneratedInk = Color(0xFF5B4B8A)
-private val GeneratedWash = Color(0xFFE9E4F5)
-private val SolvedWash = Color(0xFFE3F2EA)
+private val GeneratedInk: Color get() = activePaletteState.generatedInk
+private val GeneratedWash: Color get() = activePaletteState.generatedWash
+private val SolvedWash: Color get() = activePaletteState.solvedWash
 
 private data class Accent(val stripe: Color, val chip: Color, val ink: Color)
 
@@ -338,19 +347,51 @@ private class ShellState(catalog: CatalogIndex?) {
     var downloadIndex by mutableIntStateOf(0)
     var downloadTotal by mutableIntStateOf(0)
     var autoUpdate by mutableStateOf(true)
+    var shareSolveTraces by mutableStateOf(true)
+    var ownerRegistered by mutableStateOf(false)
+    var dailyManifest by mutableStateOf<DailyManifest?>(null)
+    var dailyDays by mutableStateOf<Map<String, DailyDayIndex>>(emptyMap())
+    var dailyLoadingDate by mutableStateOf<String?>(null)
 }
 
 @Composable
-fun SudokuApp(host: SudokuHost) {
-    MaterialTheme(colorScheme = lightColorScheme(primary = Ink, secondary = Ink)) {
-        Surface(modifier = Modifier.fillMaxSize(), color = Paper) {
-            SudokuScaffold(host)
+fun SudokuApp(
+    host: SudokuHost,
+    dailyEdition: Boolean = false,
+    onThemeChanged: (AppTheme) -> Unit = {},
+) {
+    val appThemeState = remember { mutableStateOf(host.library.appTheme()) }
+    val systemDark = isSystemInDarkTheme()
+    val resolvedTheme = appThemeState.value.resolve(systemDark)
+    val palette = remember(resolvedTheme) { paletteFor(resolvedTheme) }
+    activePaletteState = palette
+    LaunchedEffect(resolvedTheme) {
+        onThemeChanged(resolvedTheme)
+    }
+    CompositionLocalProvider(LocalAppPalette provides palette) {
+        MaterialTheme(colorScheme = palette.materialColorScheme()) {
+            Surface(modifier = Modifier.fillMaxSize(), color = palette.paper) {
+                SudokuScaffold(
+                    host = host,
+                    dailyEdition = dailyEdition,
+                    appThemeState = appThemeState,
+                    onAppTheme = { next ->
+                        appThemeState.value = next
+                        host.library.setAppTheme(next)
+                    },
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun SudokuScaffold(host: SudokuHost) {
+private fun SudokuScaffold(
+    host: SudokuHost,
+    dailyEdition: Boolean,
+    appThemeState: State<AppTheme>,
+    onAppTheme: (AppTheme) -> Unit,
+) {
     PrepareGlyphs()
     val library = host.library
     val scope = rememberCoroutineScope()
@@ -363,8 +404,16 @@ private fun SudokuScaffold(host: SudokuHost) {
     fun back() {
         if (!browserHistoryBack()) nav.popBackStack()
     }
+    val dailyClient = remember(library) { library.dailyIndexClient() }
     val shell = remember {
-        ShellState(library.cachedIndex()).also { it.autoUpdate = library.autoUpdateEnabled() }
+        ShellState(if (dailyEdition) null else library.cachedIndex()).also {
+            it.autoUpdate = library.autoUpdateEnabled()
+            it.shareSolveTraces = library.shareSolveTracesEnabled()
+            it.ownerRegistered = library.ownerTraceKey() != null
+        }
+    }
+    val solveLogs = remember(host.solveLogs, shell) {
+        ToggleableSolveLogSink(host.solveLogs) { shell.shareSolveTraces }
     }
 
     fun adoptBodies() {
@@ -383,7 +432,8 @@ private fun SudokuScaffold(host: SudokuHost) {
     var quietSuppressed by remember { mutableStateOf(false) }
 
     suspend fun reloadPlan(index: CatalogIndex): CatalogSyncPlan {
-        val plan = withContext(IoDispatcher) { library.syncPlan(index, progress.ids()) }
+        val effective = if (dailyEdition) index.copy(puzzles = filterDesignedCatalog(index.puzzles)) else index
+        val plan = withContext(IoDispatcher) { library.syncPlan(effective, progress.ids()) }
         shell.offlinePlan = plan
         return plan
     }
@@ -462,8 +512,109 @@ private fun SudokuScaffold(host: SudokuHost) {
         }
     }
 
+    fun publishDailyCatalog(manifest: DailyManifest?, days: Map<String, DailyDayIndex>) {
+        val today = currentLocalDate()
+        val visibleDays = days.filterKeys { iso ->
+            val parsed = ReleaseDay.parse("", iso)
+            parsed != null && parsed <= today
+        }
+        val allPuzzles = visibleDays.values.flatMap { it.puzzles }
+        if (allPuzzles.isNotEmpty() || manifest != null) {
+            shell.catalog = CatalogIndex(
+                updatedAt = manifest?.updatedAt.orEmpty(),
+                puzzles = allPuzzles,
+            )
+        }
+    }
+
+    fun selectDailyDay(date: String, force: Boolean = false) {
+        val parsedDate = ReleaseDay.parse("", date)
+        if (parsedDate != null && parsedDate > currentLocalDate()) return
+        val expected = shell.dailyManifest?.days?.firstOrNull { it.date == date }?.updatedAt
+        val existing = shell.dailyDays[date]
+        if (!force && existing != null && (expected.isNullOrBlank() || existing.updatedAt == expected)) {
+            return
+        }
+        scope.launch {
+            shell.dailyLoadingDate = date
+            try {
+                val loaded = withContext(IoDispatcher) {
+                    dailyClient.loadDay(date, expectedUpdatedAt = expected, force = force)
+                }
+                val updated = shell.dailyDays + (date to loaded)
+                shell.dailyDays = updated
+                publishDailyCatalog(shell.dailyManifest, updated)
+                shell.catalog?.let { reloadPlan(it) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // Keep any previously cached day or show offline message in UI.
+            } finally {
+                if (shell.dailyLoadingDate == date) shell.dailyLoadingDate = null
+            }
+        }
+    }
+
+    fun refreshDaily(selectedDate: String?, forceDay: Boolean) {
+        scope.launch {
+            shell.refreshing = true
+            try {
+                val manifest = try {
+                    withContext(IoDispatcher) { dailyClient.refreshManifest() }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    val saved = shell.dailyManifest
+                    if (saved != null) {
+                        shell.status = "Offline. Showing cached daily puzzles."
+                    } else {
+                        shell.status = error.message ?: "Could not refresh daily puzzles."
+                    }
+                    return@launch
+                }
+                shell.dailyManifest = manifest
+                val localToday = currentLocalDate()
+                val visibleManifest = manifest.releasedThrough(localToday)
+                val cachedMap = withContext(IoDispatcher) {
+                    dailyClient.cachedDays(visibleManifest.days.map { it.date })
+                }
+                var merged = shell.dailyDays + cachedMap
+                shell.dailyDays = merged
+
+                val targetEntry = visibleManifest.days.firstOrNull { it.date == selectedDate } ?: visibleManifest.days.firstOrNull()
+                if (targetEntry != null) {
+                    val loaded = runCatching {
+                        withContext(IoDispatcher) {
+                            dailyClient.loadDay(targetEntry.date, expectedUpdatedAt = targetEntry.updatedAt, force = forceDay)
+                        }
+                    }.getOrNull()
+                    if (loaded != null) {
+                        merged = merged + (targetEntry.date to loaded)
+                        shell.dailyDays = merged
+                    }
+                }
+
+                val progressDays = runCatching {
+                    withContext(IoDispatcher) {
+                        dailyClient.syncDaysForProgress(visibleManifest, shell.progressNotes.keys, maxDate = localToday)
+                    }
+                }.getOrDefault(emptyMap())
+                if (progressDays.isNotEmpty()) {
+                    merged = merged + progressDays
+                    shell.dailyDays = merged
+                }
+
+                publishDailyCatalog(manifest, merged)
+                shell.catalog?.let { reloadPlan(it) }
+                shell.status = null
+            } finally {
+                shell.refreshing = false
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
-        host.solveLogs.flush()
+        solveLogs.flush()
         val notes = withContext(IoDispatcher) {
             SamplePuzzles.all.forEach { library.rememberPuzzle(it) }
             library.loadCachedIds()
@@ -477,34 +628,74 @@ private fun SudokuScaffold(host: SudokuHost) {
         }
         shell.progressNotes = notes
         adoptBodies()
-        val cached = shell.catalog
-        if (cached != null) reloadPlan(cached)
-        refreshCatalog(quietAfter = true)
+        if (dailyEdition) {
+            val cachedManifest = withContext(IoDispatcher) { dailyClient.cachedManifest() }
+            if (cachedManifest != null) {
+                shell.dailyManifest = cachedManifest
+                val visibleCached = cachedManifest.releasedThrough(currentLocalDate())
+                val cachedDays = withContext(IoDispatcher) {
+                    dailyClient.cachedDays(visibleCached.days.map { it.date })
+                }
+                shell.dailyDays = cachedDays
+                publishDailyCatalog(cachedManifest, cachedDays)
+                shell.catalog?.let { reloadPlan(it) }
+            }
+            refreshDaily(selectedDate = null, forceDay = false)
+        } else {
+            val cached = shell.catalog
+            if (cached != null) reloadPlan(cached)
+            refreshCatalog(quietAfter = true)
+        }
     }
 
     // Built once. A new graph on a later composition clears the back stack.
     val graph = remember(nav) {
         nav.createGraph(startDestination = CatalogRoute) {
             composable(CatalogRoute) {
-                CatalogScreen(
-                    library = library,
-                    catalog = shell.catalog,
-                    refreshing = shell.refreshing,
-                    progressNotes = shell.progressNotes,
-                    cachedIds = shell.cachedIds,
-                    bodyHashes = shell.bodyHashes,
-                    onRefresh = { refreshCatalog(quietAfter = false) },
-                    newHint = shell.offlinePlan?.newLabel(),
-                    onShown = { host.solveLogs.flush() },
-                    onSettings = {
-                        nav.navigate(SettingsRoute) { launchSingleTop = true }
-                    },
-                    onOpen = { row ->
-                        nav.navigate("puzzle/${row.id}/${if (row.onServer) 1 else 0}") {
-                            launchSingleTop = true
-                        }
-                    },
-                )
+                if (dailyEdition) {
+                    DailyHomeScreen(
+                        library = library,
+                        manifest = shell.dailyManifest,
+                        loadedDays = shell.dailyDays,
+                        loadingDate = shell.dailyLoadingDate,
+                        refreshing = shell.refreshing,
+                        progressNotes = shell.progressNotes,
+                        cachedIds = shell.cachedIds,
+                        bodyHashes = shell.bodyHashes,
+                        onSelectDay = { date -> selectDailyDay(date) },
+                        onRefresh = { selectedDate -> refreshDaily(selectedDate = selectedDate, forceDay = true) },
+                        newHint = shell.offlinePlan?.newLabel(),
+                        onShown = { solveLogs.flush() },
+                        onSettings = {
+                            nav.navigate(SettingsRoute) { launchSingleTop = true }
+                        },
+                        onOpen = { id, onServer ->
+                            nav.navigate("puzzle/$id/${if (onServer) 1 else 0}") {
+                                launchSingleTop = true
+                            }
+                        },
+                    )
+                } else {
+                    CatalogScreen(
+                        library = library,
+                        catalog = shell.catalog,
+                        refreshing = shell.refreshing,
+                        progressNotes = shell.progressNotes,
+                        cachedIds = shell.cachedIds,
+                        bodyHashes = shell.bodyHashes,
+                        onRefresh = { refreshCatalog(quietAfter = false) },
+                        newHint = shell.offlinePlan?.newLabel(),
+                        onShown = { solveLogs.flush() },
+                        onSettings = {
+                            nav.navigate(SettingsRoute) { launchSingleTop = true }
+                        },
+                        onOpen = { row ->
+                            nav.navigate("puzzle/${row.id}/${if (row.onServer) 1 else 0}") {
+                                launchSingleTop = true
+                            }
+                        },
+                    )
+                }
             }
             composable(SettingsRoute) {
                 SettingsScreen(
@@ -517,6 +708,33 @@ private fun SudokuScaffold(host: SudokuHost) {
                     onAutoUpdate = { enabled ->
                         shell.autoUpdate = enabled
                         library.setAutoUpdateEnabled(enabled)
+                    },
+                    appTheme = appThemeState.value,
+                    onAppTheme = onAppTheme,
+                    shareSolveTraces = shell.shareSolveTraces,
+                    onShareSolveTraces = { enabled ->
+                        shell.shareSolveTraces = enabled
+                        library.setShareSolveTracesEnabled(enabled)
+                        if (!enabled) solveLogs.discardPending()
+                    },
+                    onPrivacyPolicy = {
+                        host.openUrl("${library.baseUrl().trimEnd('/')}/privacy.html")
+                    },
+                    appVersion = host.appVersion,
+                    ownerRegistered = shell.ownerRegistered,
+                    onRegisterOwner = {
+                        val key = host.registerOwnerDevice()
+                        if (key != null) {
+                            library.setOwnerTraceKey(key)
+                            shell.ownerRegistered = true
+                            true
+                        } else {
+                            false
+                        }
+                    },
+                    onClearOwner = {
+                        library.setOwnerTraceKey(null)
+                        shell.ownerRegistered = false
                     },
                     onDownload = { startDownload() },
                     onCancelDownload = {
@@ -549,7 +767,7 @@ private fun SudokuScaffold(host: SudokuHost) {
                     onServer = entry.arguments?.read { getIntOrNull("onServer") } == 1,
                     library = library,
                     progress = progress,
-                    solveLogs = host.solveLogs,
+                    solveLogs = solveLogs,
                     openUrl = host::openUrl,
                     videoUrl = listed?.videoUrl,
                     sourceUrl = listed?.sourceUrl,
@@ -561,6 +779,7 @@ private fun SudokuScaffold(host: SudokuHost) {
                     onSession = shell::rememberSession,
                     onCached = { adoptBodies() },
                     onBack = { back() },
+                    dailyEdition = dailyEdition,
                 )
             }
         }
@@ -805,12 +1024,23 @@ private fun SettingsScreen(
     downloadTotal: Int,
     autoUpdate: Boolean,
     onAutoUpdate: (Boolean) -> Unit,
+    appTheme: AppTheme,
+    onAppTheme: (AppTheme) -> Unit,
+    shareSolveTraces: Boolean,
+    onShareSolveTraces: (Boolean) -> Unit,
+    onPrivacyPolicy: () -> Unit,
+    appVersion: String,
+    ownerRegistered: Boolean,
+    onRegisterOwner: suspend () -> Boolean,
+    onClearOwner: () -> Unit,
     onDownload: () -> Unit,
     onCancelDownload: () -> Unit,
     onRemoveOffline: () -> Unit,
     onBack: () -> Unit,
 ) {
     var confirmRemove by remember { mutableStateOf(false) }
+    var showOwnerDialog by remember { mutableStateOf(false) }
+    val tapUnlock = remember { RapidTapUnlock() }
     Column(modifier = Modifier.fillMaxSize().systemSafePadding()) {
         PuzzleTopBar(title = "Settings", onBack = onBack)
         Column(
@@ -831,7 +1061,54 @@ private fun SettingsScreen(
                 onCancelDownload = onCancelDownload,
                 onRemove = { confirmRemove = true },
             )
-            status?.let { Text(it, color = Color(0xFF9C3B2E), fontSize = 13.sp) }
+            status?.let { Text(it, color = LocalAppPalette.current.errorText, fontSize = 13.sp) }
+            ThemePickerSection(
+                selected = appTheme,
+                onSelect = onAppTheme,
+            )
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Privacy", color = GridInk, fontWeight = FontWeight.Medium)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Share anonymous solve traces", color = GridInk, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            "Send anonymous move timings to help improve puzzle quality.",
+                            color = GridInk.copy(alpha = 0.7f),
+                            fontSize = 12.sp,
+                        )
+                    }
+                    Switch(checked = shareSolveTraces, onCheckedChange = onShareSolveTraces)
+                }
+                TextButton(
+                    onClick = onPrivacyPolicy,
+                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+                ) {
+                    Text("Privacy Policy", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+            val versionText = if (appVersion.isNotBlank()) "Version $appVersion" else "Variant Sudoku"
+            Text(
+                text = versionText,
+                color = LocalAppPalette.current.mutedInk.copy(alpha = 0.7f),
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .padding(top = 20.dp, bottom = 8.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        if (tapUnlock.recordTap(uptimeMillis())) {
+                            showOwnerDialog = true
+                        }
+                    },
+            )
         }
     }
     if (confirmRemove) {
@@ -850,6 +1127,119 @@ private fun SettingsScreen(
             },
         )
     }
+    if (showOwnerDialog) {
+        OwnerRegistrationDialog(
+            registered = ownerRegistered,
+            onRegister = onRegisterOwner,
+            onClear = onClearOwner,
+            onDismiss = { showOwnerDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun OwnerRegistrationDialog(
+    registered: Boolean,
+    onRegister: suspend () -> Boolean,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val palette = LocalAppPalette.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var justRegistered by remember { mutableStateOf(false) }
+
+    fun triggerRegister() {
+        if (busy) return
+        busy = true
+        errorMessage = null
+        justRegistered = false
+        scope.launch {
+            val ok = onRegister()
+            busy = false
+            if (ok) {
+                justRegistered = true
+            } else {
+                errorMessage = "Could not reach Tailscale registration server. Connect to Tailscale and try again."
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        containerColor = palette.cardSurface,
+        title = {
+            Text(
+                text = "Owner device",
+                color = palette.gridInk,
+                fontWeight = FontWeight.SemiBold,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = if (registered) {
+                        "Owner device registered. Solve traces from this device are tagged as owner traces."
+                    } else {
+                        "Register this device over Tailscale so solve traces are tagged as owner traces, even when off Tailscale."
+                    },
+                    color = palette.gridInk,
+                    fontSize = 14.sp,
+                )
+                if (busy) {
+                    Text(
+                        text = "Registering over Tailscale...",
+                        color = palette.mutedInk,
+                        fontSize = 13.sp,
+                    )
+                }
+                if (justRegistered) {
+                    Text(
+                        text = "Registration saved.",
+                        color = palette.ink,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                errorMessage?.let { msg ->
+                    Text(
+                        text = msg,
+                        color = palette.errorText,
+                        fontSize = 13.sp,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (registered) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        onClick = {
+                            onClear()
+                            justRegistered = false
+                            errorMessage = null
+                        },
+                        enabled = !busy,
+                    ) {
+                        Text("Clear registration", color = palette.errorText)
+                    }
+                    TextButton(onClick = { triggerRegister() }, enabled = !busy) {
+                        Text("Re-register", color = palette.ink)
+                    }
+                }
+            } else {
+                TextButton(onClick = { triggerRegister() }, enabled = !busy) {
+                    Text("Register this device", color = palette.ink, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) {
+                Text("Close", color = palette.mutedInk)
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -906,6 +1296,102 @@ private fun OfflineCatalogBar(
                 fontSize = 13.sp,
             )
             Switch(checked = autoUpdate, onCheckedChange = onAutoUpdate)
+        }
+    }
+}
+
+@Composable
+private fun ThemePickerSection(
+    selected: AppTheme,
+    onSelect: (AppTheme) -> Unit,
+) {
+    val active = LocalAppPalette.current
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Appearance", color = active.gridInk, fontWeight = FontWeight.Medium)
+        for (option in AppTheme.entries) {
+            val isSelected = option == selected
+            val preview = when (option) {
+                AppTheme.SYSTEM -> paletteFor(AppTheme.SOLARIZED_LIGHT)
+                else -> paletteFor(option)
+            }
+            val darkPreview = if (option == AppTheme.SYSTEM) paletteFor(AppTheme.DARK) else null
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(
+                        width = if (isSelected) 2.dp else 1.dp,
+                        color = if (isSelected) active.ink else active.cardBorder,
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                    .clickable { onSelect(option) },
+                color = active.cardSurface,
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(preview.paper)
+                            .border(1.dp, preview.cardBorder, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(preview.ink),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(darkPreview?.paper ?: preview.gridInk),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (option == AppTheme.NEWSPAPER) preview.errorText
+                                    else darkPreview?.ink ?: preview.gold.accent,
+                                ),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = option.label,
+                            color = active.gridInk,
+                            fontSize = 14.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        )
+                        Text(
+                            text = option.subtitle,
+                            color = active.mutedInk,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    if (isSelected) {
+                        Text(
+                            text = "Active",
+                            color = active.ink,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -1044,6 +1530,7 @@ private fun PuzzleRoute(
     onSession: (Puzzle, PlayState) -> Unit,
     onCached: () -> Unit,
     onBack: () -> Unit,
+    dailyEdition: Boolean = false,
 ) {
     val readyNow = library.peekPuzzle(puzzleId)
     var puzzle by remember(puzzleId, onServer) { mutableStateOf(readyNow) }
@@ -1100,6 +1587,7 @@ private fun PuzzleRoute(
             onProgressNote = onProgressNote,
             onSession = onSession,
             onBack = onBack,
+            dailyEdition = dailyEdition,
         )
     }
 }
@@ -1123,6 +1611,7 @@ private fun PuzzleScreen(
     onProgressNote: (String, ProgressNote?) -> Unit,
     onSession: (Puzzle, PlayState) -> Unit,
     onBack: () -> Unit,
+    dailyEdition: Boolean = false,
 ) {
     val loaded = remember(puzzle.id, puzzle.contentHash()) { puzzle.load() }
     // start() without a timestamp leaves the clock paused. A saved clock
@@ -1404,7 +1893,11 @@ private fun PuzzleScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         PuzzleTopBar(title = puzzle.title, onBack = onBack, onRestart = { confirmRestart = true })
         Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-            DescriptionHeader(expanded = showDescription) {
+            val structuredRules = remember(puzzle.contentHash(), puzzle.fog != null, puzzle.constraints) { activeRules(puzzle) }
+            val infoDisplay = remember(dailyEdition, structuredRules.isNotEmpty()) {
+                playInfoDisplay(dailyEdition = dailyEdition, hasActiveRules = structuredRules.isNotEmpty())
+            }
+            DescriptionHeader(expanded = showDescription, display = infoDisplay) {
                 showDescription = !showDescription
                 onDescriptionExpanded(showDescription)
             }
@@ -1415,9 +1908,13 @@ private fun PuzzleScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    puzzle.author?.let { Text(it, color = GridInk.copy(alpha = 0.7f)) }
-                    puzzle.rules?.let { Text(it, color = GridInk) }
-                    ActiveRules(puzzle)
+                    if (infoDisplay.showAuthor) {
+                        puzzle.author?.let { Text(it, color = GridInk.copy(alpha = 0.7f)) }
+                    }
+                    if (infoDisplay.showProseRules) {
+                        puzzle.rules?.let { Text(it, color = GridInk) }
+                    }
+                    ActiveRules(puzzle, showHeading = infoDisplay.showRulesSubheading)
                     val video = videoUrl?.takeIf { it.isNotBlank() }
                     val source = sourceUrl?.takeIf { it.isNotBlank() }
                     if (video != null || source != null) {
@@ -1683,21 +2180,21 @@ private fun PuzzleScreen(
 }
 
 @Composable
-private fun DescriptionHeader(expanded: Boolean, onToggle: () -> Unit) {
+private fun DescriptionHeader(expanded: Boolean, display: PlayInfoDisplay, onToggle: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp)
             .semantics {
                 role = Role.Button
-                contentDescription = if (expanded) "Hide description" else "Show description"
+                contentDescription = if (expanded) display.hideContentDescription else display.showContentDescription
             }
             .clickable(onClick = onToggle),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(if (expanded) "▾" else "▸", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Text("Description", color = GridInk, fontWeight = FontWeight.Medium)
+        Text(display.headerLabel, color = GridInk, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -1799,28 +2296,30 @@ private fun burstPieces(): List<ConfettiPiece> {
 private const val RULES_ALWAYS_OPEN = 6
 
 @Composable
-private fun ActiveRules(puzzle: Puzzle) {
+private fun ActiveRules(puzzle: Puzzle, showHeading: Boolean = true) {
     val rules = remember(puzzle.contentHash(), puzzle.fog != null, puzzle.constraints) { activeRules(puzzle) }
     if (rules.isEmpty()) return
-    val collapsible = rules.size > RULES_ALWAYS_OPEN
+    val collapsible = showHeading && rules.size > RULES_ALWAYS_OPEN
     var open by rememberSaveable(puzzle.id) { mutableStateOf(true) }
-    if (collapsible) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { open = !open },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+    if (showHeading) {
+        if (collapsible) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { open = !open },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Rules", color = GridInk, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+                Text(
+                    if (open) "Hide" else "${rules.size}",
+                    color = Ink,
+                    fontSize = 13.sp,
+                )
+            }
+        } else {
             Text("Rules", color = GridInk, fontWeight = FontWeight.Medium, fontSize = 13.sp)
-            Text(
-                if (open) "Hide" else "${rules.size}",
-                color = Ink,
-                fontSize = 13.sp,
-            )
         }
-    } else {
-        Text("Rules", color = GridInk, fontWeight = FontWeight.Medium, fontSize = 13.sp)
     }
     if (!collapsible || open) {
         rules.forEach { rule ->
@@ -1876,6 +2375,7 @@ private fun PuzzleCanvas(
     )
     val onSelectionState = rememberUpdatedState(onSelection)
     val haptic = LocalHapticFeedback.current
+    val palette = LocalAppPalette.current
     Box(modifier = Modifier.fillMaxSize()) {
         Canvas(
             modifier = Modifier
@@ -2111,7 +2611,7 @@ private fun PuzzleCanvas(
 
             for (feature in loaded.puzzle.features) {
                 if (feature !is CellShadeFeature) continue
-                val color = CellShade.drawn(Srgb.parse(feature.fill)).compose()
+                val color = palette.adaptBoardColor(CellShade.drawn(Srgb.parse(feature.fill)).compose(), forLineOrArrow = false)
                 for (address in feature.cells) {
                     val index = runCatching { grid.indexOf(address) }.getOrNull() ?: continue
                     drawRect(color, topLeft(index), Size(cell, cell))
@@ -2122,7 +2622,7 @@ private fun PuzzleCanvas(
                 if (feature is HighlightFeature) {
                     val index = runCatching { grid.indexOf(feature.cell) }.getOrNull() ?: continue
                     if (!visible(index)) continue
-                    drawRect(parseHex(feature.color).copy(alpha = 0.45f), topLeft(index), Size(cell, cell))
+                    drawRect(palette.adaptBoardColor(parseHex(feature.color), forLineOrArrow = false).copy(alpha = 0.45f), topLeft(index), Size(cell, cell))
                 }
             }
             fun wash(index: Int, tint: Color) {
@@ -2174,7 +2674,7 @@ private fun PuzzleCanvas(
                         feature.cells.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() },
                         cell,
                         ::center,
-                        parseHex(feature.color ?: defaultLineColor(feature.style)),
+                        palette.adaptBoardColor(parseHex(feature.color ?: defaultLineColor(feature.style)), forLineOrArrow = true),
                         bulb = feature.style == "thermometer",
                         zipper = feature.style == "zipper",
                     )
@@ -2183,7 +2683,7 @@ private fun PuzzleCanvas(
                         feature.lines.map { line -> line.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() } },
                         cell,
                         ::center,
-                        arrowInk(feature.color),
+                        arrowInk(feature.color, palette),
                         heads = false,
                         visible = ::visible,
                         ownBulb = !shapePill(feature.bulb),
@@ -2194,7 +2694,7 @@ private fun PuzzleCanvas(
                         cell,
                         origin,
                         feature.label ?: feature.total?.toString(),
-                        cageInk(feature, grid, ::ground),
+                        cageInk(feature, grid, ::ground, palette),
                     )
                     is CellMarkFeature -> {
                         if (ParityMarks.cellMark(
@@ -2325,7 +2825,7 @@ private fun PuzzleCanvas(
                     feature.lines.map { line -> line.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() } },
                     cell,
                     ::center,
-                    arrowInk(feature.color),
+                    arrowInk(feature.color, palette),
                     heads = true,
                     visible = ::visible,
                     ownBulb = false,
@@ -2363,26 +2863,26 @@ private fun PuzzleCanvas(
                 )
             }
             val ringWidth = (cell * 0.07f).coerceAtLeast(2.5f)
-            fun hue(onPaper: Srgb, onFog: Srgb, index: Int) =
-                if (visible(index)) onPaper.compose() else onFog.compose()
+            fun hue(onPaper: Color, onFog: Color, index: Int) =
+                if (visible(index)) onPaper else onFog
             for (index in selected) {
-                ring(index, hue(Readable.selectRing, Readable.selectRingOnDark, index), ringWidth)
+                ring(index, hue(palette.selectRing, palette.selectRingOnFog, index), ringWidth)
             }
             for (index in conflictCells) {
                 if (index in selected) continue
-                ring(index, hue(Readable.conflictRing, Readable.conflictRingOnDark, index), ringWidth * 0.7f)
+                ring(index, hue(palette.conflictRing, palette.conflictRingOnFog, index), ringWidth * 0.7f)
             }
             for (index in sameDigits) {
                 if (index in selected || index in conflictCells) continue
-                ring(index, hue(Readable.sameRing, Readable.sameRingOnDark, index), ringWidth * 0.55f)
+                ring(index, hue(palette.sameRing, palette.sameRingOnFog, index), ringWidth * 0.55f)
             }
             for (index in centerMatches) {
                 if (index in selected || index in conflictCells || index in sameDigits) continue
-                ring(index, hue(Readable.centerMarksRing, Readable.centerMarksRingOnDark, index), ringWidth * 0.5f)
+                ring(index, hue(palette.centerMarksRing, palette.centerMarksRingOnFog, index), ringWidth * 0.5f)
             }
             for (index in peers) {
                 if (visible(index) || index in selected || index in conflictCells || index in sameDigits || index in centerMatches) continue
-                ring(index, Readable.peerRingOnDark.compose(), ringWidth * 0.45f)
+                ring(index, palette.peerRingOnFog, ringWidth * 0.45f)
             }
             play.colors.forEachIndexed { index, color ->
                 if (color == null) return@forEachIndexed
@@ -2400,22 +2900,22 @@ private fun PuzzleCanvas(
                 val at = center(index)
                 val background = ground(index)
                 if (value != EMPTY) {
-                    val ink = if (loaded.isGiven(index)) Readable.givenInk(background) else Readable.enteredInk(background)
+                    val inkArgb = if (loaded.isGiven(index)) palette.givenArgb(background, !seen) else palette.enteredArgb(background, !seen)
                     val label = value.toString()
                     val pop = if (index == replayPopCell) (0.55f + 0.45f * replayPulse.coerceIn(0f, 1f)) else 1f
-                    glyphs.draw(this, label, at.x, at.y + cell * 0.18f, cell * 0.55f * pop, ink.argb(), GlyphAlign.Center, loaded.isGiven(index), false, 0, label.length)
+                    glyphs.draw(this, label, at.x, at.y + cell * 0.18f, cell * 0.55f * pop, inkArgb, GlyphAlign.Center, loaded.isGiven(index), false, 0, label.length)
                 } else if (letter != EMPTY) {
-                    val ink = Readable.enteredInk(background)
+                    val inkArgb = palette.enteredArgb(background, !seen)
                     val label = letterLabel(letter)
-                    glyphs.draw(this, label, at.x, at.y + cell * 0.18f, cell * 0.55f, ink.argb(), GlyphAlign.Center, false, false, 0, label.length)
+                    glyphs.draw(this, label, at.x, at.y + cell * 0.18f, cell * 0.55f, inkArgb, GlyphAlign.Center, false, false, 0, label.length)
                 } else {
                     drawMarks(
                         play.cornerMarks[index],
                         play.centerMarks[index],
                         topLeft(index),
                         cell,
-                        Readable.markInk(background).argb(),
-                        conflictInk = Readable.conflictMarkInk(background).argb(),
+                        palette.markArgb(background, !seen),
+                        conflictInk = palette.conflictMarkArgb(background, !seen),
                         ruledCenterDigits = ruledCenters[index],
                         avoidCage = index in cageLabels,
                     )
@@ -2424,8 +2924,8 @@ private fun PuzzleCanvas(
                         play.letterCenters.getOrNull(index).orEmpty(),
                         topLeft(index),
                         cell,
-                        Readable.markInk(background).argb(),
-                        conflictInk = Readable.conflictMarkInk(background).argb(),
+                        palette.markArgb(background, !seen),
+                        conflictInk = palette.conflictMarkArgb(background, !seen),
                         ruledCenterDigits = ruledLetters.getOrElse(index) { emptySet() },
                         avoidCage = index in cageLabels,
                         label = ::letterLabel,
@@ -2471,7 +2971,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPill(
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawEdge(x1: Float, y1: Float, x2: Float, y2: Float, unused: Boolean, thick: Boolean) {
-    drawLine(GridInk, Offset(x1, y1), Offset(x2, y2), strokeWidth = if (thick) 4f else 1.2f)
+    val edgeColor = if (thick) activePaletteState.gridThick else activePaletteState.gridThin
+    drawLine(edgeColor, Offset(x1, y1), Offset(x2, y2), strokeWidth = if (thick) 4f else 1.2f)
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawArrow(
@@ -2920,16 +3421,21 @@ internal fun metrics(
     return Metrics(frame.cell, Offset(frame.originX, frame.originY))
 }
 
-private fun arrowInk(hex: String?): Color =
-    Readable.graphic(Srgb.parse(hex ?: "#6B7280"), Readable.paper).compose()
+private fun arrowInk(hex: String?, palette: AppPalette): Color {
+    val base = Readable.graphic(Srgb.parse(hex ?: "#6B7280"), palette.boardGround).compose()
+    return palette.adaptBoardColor(base, forLineOrArrow = true)
+}
 
 private fun cageInk(
     feature: CageFeature,
     grid: dev.connie.sudoku.grid.Grid,
     ground: (Int) -> Srgb,
+    palette: AppPalette,
 ): Color {
+    if (palette.theme.isDark) return palette.gridInk.copy(alpha = 0.85f)
+    if (palette.isMonochromeBoard) return palette.gridInk.copy(alpha = 0.85f)
     val label = feature.cells.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() }.minOrNull()
-    val background = if (label == null) Readable.paper else ground(label)
+    val background = if (label == null) palette.boardGround else ground(label)
     return Readable.ink(background, Srgb.parse(feature.color ?: "#24312C"), Readable.SMALL_TEXT).compose()
 }
 

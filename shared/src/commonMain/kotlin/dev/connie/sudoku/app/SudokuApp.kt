@@ -341,16 +341,16 @@ private class ShellState(catalog: CatalogIndex?) {
 }
 
 @Composable
-fun SudokuApp(host: SudokuHost) {
+fun SudokuApp(host: SudokuHost, dailyEdition: Boolean = false) {
     MaterialTheme(colorScheme = lightColorScheme(primary = Ink, secondary = Ink)) {
         Surface(modifier = Modifier.fillMaxSize(), color = Paper) {
-            SudokuScaffold(host)
+            SudokuScaffold(host, dailyEdition)
         }
     }
 }
 
 @Composable
-private fun SudokuScaffold(host: SudokuHost) {
+private fun SudokuScaffold(host: SudokuHost, dailyEdition: Boolean) {
     PrepareGlyphs()
     val library = host.library
     val scope = rememberCoroutineScope()
@@ -383,7 +383,8 @@ private fun SudokuScaffold(host: SudokuHost) {
     var quietSuppressed by remember { mutableStateOf(false) }
 
     suspend fun reloadPlan(index: CatalogIndex): CatalogSyncPlan {
-        val plan = withContext(IoDispatcher) { library.syncPlan(index, progress.ids()) }
+        val effective = if (dailyEdition) index.copy(puzzles = filterDesignedCatalog(index.puzzles)) else index
+        val plan = withContext(IoDispatcher) { library.syncPlan(effective, progress.ids()) }
         shell.offlinePlan = plan
         return plan
     }
@@ -486,25 +487,47 @@ private fun SudokuScaffold(host: SudokuHost) {
     val graph = remember(nav) {
         nav.createGraph(startDestination = CatalogRoute) {
             composable(CatalogRoute) {
-                CatalogScreen(
-                    library = library,
-                    catalog = shell.catalog,
-                    refreshing = shell.refreshing,
-                    progressNotes = shell.progressNotes,
-                    cachedIds = shell.cachedIds,
-                    bodyHashes = shell.bodyHashes,
-                    onRefresh = { refreshCatalog(quietAfter = false) },
-                    newHint = shell.offlinePlan?.newLabel(),
-                    onShown = { host.solveLogs.flush() },
-                    onSettings = {
-                        nav.navigate(SettingsRoute) { launchSingleTop = true }
-                    },
-                    onOpen = { row ->
-                        nav.navigate("puzzle/${row.id}/${if (row.onServer) 1 else 0}") {
-                            launchSingleTop = true
-                        }
-                    },
-                )
+                if (dailyEdition) {
+                    DailyHomeScreen(
+                        library = library,
+                        catalog = shell.catalog,
+                        refreshing = shell.refreshing,
+                        progressNotes = shell.progressNotes,
+                        cachedIds = shell.cachedIds,
+                        bodyHashes = shell.bodyHashes,
+                        onRefresh = { refreshCatalog(quietAfter = false) },
+                        newHint = shell.offlinePlan?.newLabel(),
+                        onShown = { host.solveLogs.flush() },
+                        onSettings = {
+                            nav.navigate(SettingsRoute) { launchSingleTop = true }
+                        },
+                        onOpen = { id, onServer ->
+                            nav.navigate("puzzle/$id/${if (onServer) 1 else 0}") {
+                                launchSingleTop = true
+                            }
+                        },
+                    )
+                } else {
+                    CatalogScreen(
+                        library = library,
+                        catalog = shell.catalog,
+                        refreshing = shell.refreshing,
+                        progressNotes = shell.progressNotes,
+                        cachedIds = shell.cachedIds,
+                        bodyHashes = shell.bodyHashes,
+                        onRefresh = { refreshCatalog(quietAfter = false) },
+                        newHint = shell.offlinePlan?.newLabel(),
+                        onShown = { host.solveLogs.flush() },
+                        onSettings = {
+                            nav.navigate(SettingsRoute) { launchSingleTop = true }
+                        },
+                        onOpen = { row ->
+                            nav.navigate("puzzle/${row.id}/${if (row.onServer) 1 else 0}") {
+                                launchSingleTop = true
+                            }
+                        },
+                    )
+                }
             }
             composable(SettingsRoute) {
                 SettingsScreen(

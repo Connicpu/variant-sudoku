@@ -93,6 +93,19 @@ android {
         }
     }
 
+    flavorDimensions += "edition"
+    productFlavors {
+        create("personal") {
+            dimension = "edition"
+            buildConfigField("Boolean", "DAILY_EDITION", "false")
+        }
+        create("daily") {
+            dimension = "edition"
+            applicationIdSuffix = ".daily"
+            buildConfigField("Boolean", "DAILY_EDITION", "true")
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

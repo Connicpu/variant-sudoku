@@ -25,7 +25,7 @@ class MainActivity : ComponentActivity() {
             appVersion = BuildConfig.VERSION_NAME,
         )
         setContent {
-            SudokuApp(host)
+            SudokuApp(host, dailyEdition = BuildConfig.DAILY_EDITION)
         }
     }
 }

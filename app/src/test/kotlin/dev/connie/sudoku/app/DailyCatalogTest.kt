@@ -162,4 +162,29 @@ class DailyCatalogTest {
         assertEquals(0, summary.streaks.currentStreak)
         assertEquals(1, summary.streaks.bestStreak)
     }
+
+    @Test
+    fun playInfoDisplayHidesAuthorAndDuplicateProseInDailyEditionOnly() {
+        val dailyWithRules = playInfoDisplay(dailyEdition = true, hasActiveRules = true)
+        assertEquals("Rules", dailyWithRules.headerLabel)
+        assertEquals("Show rules", dailyWithRules.showContentDescription)
+        assertEquals("Hide rules", dailyWithRules.hideContentDescription)
+        assertFalse(dailyWithRules.showAuthor)
+        assertFalse(dailyWithRules.showProseRules)
+        assertFalse(dailyWithRules.showRulesSubheading)
+
+        // Fallback if a puzzle ever has no structured active rules: keep prose visible so drawer isn't empty.
+        val dailyNoRules = playInfoDisplay(dailyEdition = true, hasActiveRules = false)
+        assertFalse(dailyNoRules.showAuthor)
+        assertTrue(dailyNoRules.showProseRules)
+
+        // Personal edition stays untouched.
+        val personal = playInfoDisplay(dailyEdition = false, hasActiveRules = true)
+        assertEquals("Description", personal.headerLabel)
+        assertEquals("Show description", personal.showContentDescription)
+        assertEquals("Hide description", personal.hideContentDescription)
+        assertTrue(personal.showAuthor)
+        assertTrue(personal.showProseRules)
+        assertTrue(personal.showRulesSubheading)
+    }
 }

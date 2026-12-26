@@ -392,3 +392,38 @@ private fun buildTrophies(streaks: DailyStreakSummary, solvedRecipes: Set<String
         target = VARIETY_RECIPES.size,
     ),
 )
+
+/**
+ * Controls what appears inside the collapsible play-screen info panel.
+ * Personal edition shows setter metadata and custom prose alongside structured rules;
+ * Daily edition omits the implicit generator author and avoids restating rules twice.
+ */
+data class PlayInfoDisplay(
+    val headerLabel: String,
+    val showContentDescription: String,
+    val hideContentDescription: String,
+    val showAuthor: Boolean,
+    val showProseRules: Boolean,
+    val showRulesSubheading: Boolean,
+)
+
+fun playInfoDisplay(dailyEdition: Boolean, hasActiveRules: Boolean): PlayInfoDisplay =
+    if (dailyEdition) {
+        PlayInfoDisplay(
+            headerLabel = "Rules",
+            showContentDescription = "Show rules",
+            hideContentDescription = "Hide rules",
+            showAuthor = false,
+            showProseRules = !hasActiveRules,
+            showRulesSubheading = false,
+        )
+    } else {
+        PlayInfoDisplay(
+            headerLabel = "Description",
+            showContentDescription = "Show description",
+            hideContentDescription = "Hide description",
+            showAuthor = true,
+            showProseRules = true,
+            showRulesSubheading = true,
+        )
+    }

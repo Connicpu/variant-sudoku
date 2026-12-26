@@ -584,6 +584,7 @@ private fun SudokuScaffold(host: SudokuHost, dailyEdition: Boolean) {
                     onSession = shell::rememberSession,
                     onCached = { adoptBodies() },
                     onBack = { back() },
+                    dailyEdition = dailyEdition,
                 )
             }
         }
@@ -1067,6 +1068,7 @@ private fun PuzzleRoute(
     onSession: (Puzzle, PlayState) -> Unit,
     onCached: () -> Unit,
     onBack: () -> Unit,
+    dailyEdition: Boolean = false,
 ) {
     val readyNow = library.peekPuzzle(puzzleId)
     var puzzle by remember(puzzleId, onServer) { mutableStateOf(readyNow) }
@@ -1123,6 +1125,7 @@ private fun PuzzleRoute(
             onProgressNote = onProgressNote,
             onSession = onSession,
             onBack = onBack,
+            dailyEdition = dailyEdition,
         )
     }
 }
@@ -1146,6 +1149,7 @@ private fun PuzzleScreen(
     onProgressNote: (String, ProgressNote?) -> Unit,
     onSession: (Puzzle, PlayState) -> Unit,
     onBack: () -> Unit,
+    dailyEdition: Boolean = false,
 ) {
     val loaded = remember(puzzle.id, puzzle.contentHash()) { puzzle.load() }
     // start() without a timestamp leaves the clock paused. A saved clock
@@ -1427,7 +1431,11 @@ private fun PuzzleScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         PuzzleTopBar(title = puzzle.title, onBack = onBack, onRestart = { confirmRestart = true })
         Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-            DescriptionHeader(expanded = showDescription) {
+            val structuredRules = remember(puzzle.contentHash(), puzzle.fog != null, puzzle.constraints) { activeRules(puzzle) }
+            val infoDisplay = remember(dailyEdition, structuredRules.isNotEmpty()) {
+                playInfoDisplay(dailyEdition = dailyEdition, hasActiveRules = structuredRules.isNotEmpty())
+            }
+            DescriptionHeader(expanded = showDescription, display = infoDisplay) {
                 showDescription = !showDescription
                 onDescriptionExpanded(showDescription)
             }
@@ -1438,9 +1446,13 @@ private fun PuzzleScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    puzzle.author?.let { Text(it, color = GridInk.copy(alpha = 0.7f)) }
-                    puzzle.rules?.let { Text(it, color = GridInk) }
-                    ActiveRules(puzzle)
+                    if (infoDisplay.showAuthor) {
+                        puzzle.author?.let { Text(it, color = GridInk.copy(alpha = 0.7f)) }
+                    }
+                    if (infoDisplay.showProseRules) {
+                        puzzle.rules?.let { Text(it, color = GridInk) }
+                    }
+                    ActiveRules(puzzle, showHeading = infoDisplay.showRulesSubheading)
                     val video = videoUrl?.takeIf { it.isNotBlank() }
                     val source = sourceUrl?.takeIf { it.isNotBlank() }
                     if (video != null || source != null) {
@@ -1706,21 +1718,21 @@ private fun PuzzleScreen(
 }
 
 @Composable
-private fun DescriptionHeader(expanded: Boolean, onToggle: () -> Unit) {
+private fun DescriptionHeader(expanded: Boolean, display: PlayInfoDisplay, onToggle: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp)
             .semantics {
                 role = Role.Button
-                contentDescription = if (expanded) "Hide description" else "Show description"
+                contentDescription = if (expanded) display.hideContentDescription else display.showContentDescription
             }
             .clickable(onClick = onToggle),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(if (expanded) "▾" else "▸", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Text("Description", color = GridInk, fontWeight = FontWeight.Medium)
+        Text(display.headerLabel, color = GridInk, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -1822,28 +1834,30 @@ private fun burstPieces(): List<ConfettiPiece> {
 private const val RULES_ALWAYS_OPEN = 6
 
 @Composable
-private fun ActiveRules(puzzle: Puzzle) {
+private fun ActiveRules(puzzle: Puzzle, showHeading: Boolean = true) {
     val rules = remember(puzzle.contentHash(), puzzle.fog != null, puzzle.constraints) { activeRules(puzzle) }
     if (rules.isEmpty()) return
-    val collapsible = rules.size > RULES_ALWAYS_OPEN
+    val collapsible = showHeading && rules.size > RULES_ALWAYS_OPEN
     var open by rememberSaveable(puzzle.id) { mutableStateOf(true) }
-    if (collapsible) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { open = !open },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+    if (showHeading) {
+        if (collapsible) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { open = !open },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Rules", color = GridInk, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+                Text(
+                    if (open) "Hide" else "${rules.size}",
+                    color = Ink,
+                    fontSize = 13.sp,
+                )
+            }
+        } else {
             Text("Rules", color = GridInk, fontWeight = FontWeight.Medium, fontSize = 13.sp)
-            Text(
-                if (open) "Hide" else "${rules.size}",
-                color = Ink,
-                fontSize = 13.sp,
-            )
         }
-    } else {
-        Text("Rules", color = GridInk, fontWeight = FontWeight.Medium, fontSize = 13.sp)
     }
     if (!collapsible || open) {
         rules.forEach { rule ->

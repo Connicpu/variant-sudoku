@@ -7,8 +7,8 @@ import dev.connie.sudoku.progress.ProgressNote
 import dev.connie.sudoku.progress.ProgressStatus
 import dev.connie.sudoku.progress.shownProgress
 
-/** Number of solved puzzles from a single release day required to earn that day's Gold Trophy. */
-const val GOLD_DAY_TARGET = 3
+/** Number of solved puzzles from a single release day required to earn a daily medal. */
+const val DAILY_MEDAL_TARGET = 3
 
 /**
  * Pure multiplatform civil date (Gregorian calendar) for grouping daily puzzle releases
@@ -82,6 +82,31 @@ enum class DailyDifficulty(val tier: Int, val label: String) {
     Moderate(2, "Moderate"),
     Tricky(3, "Tricky"),
     Chewy(4, "Chewy"),
+}
+
+/**
+ * Three-tier daily medal earned on a release day:
+ * - [NONE]: fewer than 3 puzzles solved for that day
+ * - [BRONZE]: 3+ puzzles solved (any difficulty)
+ * - [SILVER]: 3+ puzzles solved AND at least 1 solved puzzle is Moderate or harder
+ * - [GOLD]: 3+ puzzles solved AND at least 1 solved puzzle is Tricky or harder
+ */
+enum class DailyMedal(val label: String, val emoji: String) {
+    NONE("None", ""),
+    BRONZE("Bronze", "\uD83E\uDD49"),
+    SILVER("Silver", "\uD83E\uDD48"),
+    GOLD("Gold", "\uD83E\uDD47");
+
+    val earned: Boolean get() = this != NONE
+}
+
+fun dailyMedalFor(solvedDifficulties: List<DailyDifficulty>): DailyMedal {
+    if (solvedDifficulties.size < DAILY_MEDAL_TARGET) return DailyMedal.NONE
+    return when {
+        solvedDifficulties.any { it.tier >= DailyDifficulty.Tricky.tier } -> DailyMedal.GOLD
+        solvedDifficulties.any { it.tier >= DailyDifficulty.Moderate.tier } -> DailyMedal.SILVER
+        else -> DailyMedal.BRONZE
+    }
 }
 
 /** Canonical designed recipe families tracked for difficulty scoring and Variety Solver trophy. */
@@ -185,19 +210,35 @@ data class DailyReleaseGroup(
     val puzzles: List<DailyPuzzleItem>,
     val solvedCount: Int,
     val totalCount: Int,
-    val goldEarned: Boolean,
+    val medal: DailyMedal,
     val fullClear: Boolean,
-)
+) {
+    val medalEarned: Boolean get() = medal.earned
+    val goldEarned: Boolean get() = medal == DailyMedal.GOLD
+
+    fun nextMedalHint(): String = when (medal) {
+        DailyMedal.NONE -> {
+            val remaining = (DAILY_MEDAL_TARGET - solvedCount).coerceAtLeast(1)
+            "Solve $remaining more for Bronze"
+        }
+        DailyMedal.BRONZE -> "Solve a Moderate+ puzzle for Silver"
+        DailyMedal.SILVER -> "Solve a Tricky+ puzzle for Gold"
+        DailyMedal.GOLD -> "Gold Trophy earned!"
+    }
+}
 
 data class DailyStreakSummary(
     val currentStreak: Int,
     val bestStreak: Int,
+    val medalDays: Int,
+    val bronzeDays: Int,
+    val silverDays: Int,
     val goldDays: Int,
     val totalSolved: Int,
     val fullClearDays: Int,
     val latestDay: ReleaseDay?,
     val latestDaySolved: Int,
-    val latestDayGold: Boolean,
+    val latestDayMedal: DailyMedal,
 )
 
 data class Trophy(
@@ -220,8 +261,8 @@ data class DailyCatalogSummary(
 /**
  * Builds the full daily-edition view model from catalog entries and local progress:
  * filters to designed puzzles, groups by release day descending, sorts each day by
- * actual difficulty (Breezy -> Moderate -> Tricky -> Chewy), and computes Gold Days,
- * active/best streaks, and Trophy Shelf progress.
+ * actual difficulty (Breezy -> Moderate -> Tricky -> Chewy), and computes Bronze/Silver/Gold
+ * daily medals, active/best streaks, and Trophy Shelf progress.
  */
 fun buildDailyCatalogSummary(
     entries: List<CatalogEntry>,
@@ -264,13 +305,15 @@ fun buildDailyCatalogSummary(
                     { it.entry.id },
                 ),
             )
-            val solved = sortedItems.count { it.solved }
+            val solvedItems = sortedItems.filter { it.solved }
+            val solved = solvedItems.size
+            val medal = dailyMedalFor(solvedItems.map { it.difficulty })
             DailyReleaseGroup(
                 day = day,
                 puzzles = sortedItems,
                 solvedCount = solved,
                 totalCount = sortedItems.size,
-                goldEarned = solved >= GOLD_DAY_TARGET,
+                medal = medal,
                 fullClear = sortedItems.isNotEmpty() && solved >= sortedItems.size,
             )
         }
@@ -282,23 +325,22 @@ fun buildDailyCatalogSummary(
 
 private fun clueDensityRank(puzzle: Puzzle?): Int {
     if (puzzle == null) return Int.MAX_VALUE
-    // Fewer clues and more givens tend to feel slightly lighter within the same tier.
     return puzzle.features.size * 2 - puzzle.givens.size
 }
 
 /**
- * Computes Gold Day streaks using consecutive Gregorian calendar days.
- * If the latest release day has not yet earned Gold, an active streak ending on the
+ * Computes daily streaks using consecutive Gregorian calendar days with at least [DailyMedal.BRONZE].
+ * If the latest release day has not yet earned a medal, an active streak ending on the
  * immediately preceding calendar day stays alive so completing today's 3 extends it.
  */
 fun computeStreaks(daysDescending: List<DailyReleaseGroup>): DailyStreakSummary {
-    val goldEpochDays = daysDescending.filter { it.goldEarned }.map { it.day.toEpochDay() }.distinct().sorted()
-    val goldSet = goldEpochDays.toHashSet()
+    val medalEpochDays = daysDescending.filter { it.medalEarned }.map { it.day.toEpochDay() }.distinct().sorted()
+    val medalSet = medalEpochDays.toHashSet()
 
     var bestStreak = 0
     var run = 0
     var prev: Long? = null
-    for (epoch in goldEpochDays) {
+    for (epoch in medalEpochDays) {
         run = if (prev != null && epoch == prev + 1L) run + 1 else 1
         if (run > bestStreak) bestStreak = run
         prev = epoch
@@ -309,13 +351,13 @@ fun computeStreaks(daysDescending: List<DailyReleaseGroup>): DailyStreakSummary 
     if (latest != null) {
         val latestEpoch = latest.day.toEpochDay()
         val anchor = when {
-            latestEpoch in goldSet -> latestEpoch
-            (latestEpoch - 1L) in goldSet -> latestEpoch - 1L
+            latestEpoch in medalSet -> latestEpoch
+            (latestEpoch - 1L) in medalSet -> latestEpoch - 1L
             else -> null
         }
         if (anchor != null) {
             var cursor = anchor
-            while (cursor in goldSet) {
+            while (cursor in medalSet) {
                 currentStreak++
                 cursor -= 1L
             }
@@ -325,48 +367,58 @@ fun computeStreaks(daysDescending: List<DailyReleaseGroup>): DailyStreakSummary 
     return DailyStreakSummary(
         currentStreak = currentStreak,
         bestStreak = bestStreak,
-        goldDays = goldSet.size,
+        medalDays = medalSet.size,
+        bronzeDays = daysDescending.count { it.medal == DailyMedal.BRONZE },
+        silverDays = daysDescending.count { it.medal == DailyMedal.SILVER },
+        goldDays = daysDescending.count { it.medal == DailyMedal.GOLD },
         totalSolved = daysDescending.sumOf { it.solvedCount },
         fullClearDays = daysDescending.count { it.fullClear },
         latestDay = latest?.day,
         latestDaySolved = latest?.solvedCount ?: 0,
-        latestDayGold = latest?.goldEarned ?: false,
+        latestDayMedal = latest?.medal ?: DailyMedal.NONE,
     )
 }
 
 private fun buildTrophies(streaks: DailyStreakSummary, solvedRecipes: Set<String>): List<Trophy> = listOf(
     Trophy(
+        id = "first-medal",
+        title = "First Daily Medal",
+        description = "Solve $DAILY_MEDAL_TARGET puzzles from a single release day (Bronze, Silver, or Gold).",
+        current = streaks.medalDays.coerceAtMost(1),
+        target = 1,
+    ),
+    Trophy(
         id = "first-gold",
         title = "First Gold Day",
-        description = "Solve $GOLD_DAY_TARGET puzzles from a single release day.",
+        description = "Earn Gold on a release day ($DAILY_MEDAL_TARGET+ solved, including a Tricky or Chewy puzzle).",
         current = streaks.goldDays.coerceAtMost(1),
         target = 1,
     ),
     Trophy(
         id = "streak-3",
         title = "3-Day Streak",
-        description = "Earn Gold on 3 consecutive days.",
+        description = "Earn at least Bronze on 3 consecutive days.",
         current = streaks.bestStreak.coerceAtMost(3),
         target = 3,
     ),
     Trophy(
         id = "streak-7",
         title = "7-Day Streak",
-        description = "Earn Gold on 7 consecutive days.",
+        description = "Earn at least Bronze on 7 consecutive days.",
         current = streaks.bestStreak.coerceAtMost(7),
         target = 7,
     ),
     Trophy(
         id = "streak-14",
         title = "14-Day Streak",
-        description = "Earn Gold on 14 consecutive days.",
+        description = "Earn at least Bronze on 14 consecutive days.",
         current = streaks.bestStreak.coerceAtMost(14),
         target = 14,
     ),
     Trophy(
         id = "streak-30",
         title = "30-Day Streak",
-        description = "Earn Gold on 30 consecutive days.",
+        description = "Earn at least Bronze on 30 consecutive days.",
         current = streaks.bestStreak.coerceAtMost(30),
         target = 30,
     ),

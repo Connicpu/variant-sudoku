@@ -59,18 +59,32 @@ import dev.connie.sudoku.progress.formatElapsed
 private val GoldInk = Color(0xFF8A5D00)
 private val GoldAccent = Color(0xFFC98F14)
 private val GoldWash = Color(0xFFFFF3CC)
+private val SilverInk = Color(0xFF425260)
+private val SilverAccent = Color(0xFF7B8E9F)
+private val SilverWash = Color(0xFFEAF0F5)
+private val BronzeInk = Color(0xFF7D4826)
+private val BronzeAccent = Color(0xFFB36B3B)
+private val BronzeWash = Color(0xFFF6E7DA)
 private val CardSurface = Color(0xFFFFFDF8)
 private val CardBorder = Color(0xFFE3DAC9)
 private val MutedInk = Color(0xFF5A655F)
 private val RuleChipWash = Color(0xFFEDE7DB)
 
 private data class DailyTierPalette(val stripe: Color, val wash: Color, val ink: Color)
+private data class MedalPalette(val wash: Color, val accent: Color, val ink: Color)
 
 private fun tierPalette(difficulty: DailyDifficulty): DailyTierPalette = when (difficulty) {
     DailyDifficulty.Breezy -> DailyTierPalette(Color(0xFF1F6B4A), Color(0xFFE3F2EA), Color(0xFF1B5A40))
     DailyDifficulty.Moderate -> DailyTierPalette(Color(0xFF1A586B), Color(0xFFE1EFF4), Color(0xFF164A5B))
     DailyDifficulty.Tricky -> DailyTierPalette(Color(0xFF9A6610), Color(0xFFF9EED3), Color(0xFF734A08))
     DailyDifficulty.Chewy -> DailyTierPalette(Color(0xFF943A1F), Color(0xFFF8E5DC), Color(0xFF7A2D16))
+}
+
+private fun medalPalette(medal: DailyMedal): MedalPalette = when (medal) {
+    DailyMedal.NONE -> MedalPalette(CardSurface, CardBorder, GridInk)
+    DailyMedal.BRONZE -> MedalPalette(BronzeWash, BronzeAccent, BronzeInk)
+    DailyMedal.SILVER -> MedalPalette(SilverWash, SilverAccent, SilverInk)
+    DailyMedal.GOLD -> MedalPalette(GoldWash, GoldAccent, GoldInk)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -299,18 +313,29 @@ private fun StreakSummaryCard(
             val latest = streaks.latestDay
             val prompt = when {
                 latest == null -> "Pull down to fetch today's puzzles."
-                streaks.latestDayGold -> "\uD83C\uDFC6 Gold earned for ${latest.formatShort()} (${streaks.latestDaySolved} solved). Tap for Trophy Shelf."
+                streaks.latestDayMedal == DailyMedal.GOLD ->
+                    "${DailyMedal.GOLD.emoji} Gold Trophy earned for ${latest.formatShort()} (${streaks.latestDaySolved} solved). Tap for Trophy Shelf."
+                streaks.latestDayMedal == DailyMedal.SILVER ->
+                    "${DailyMedal.SILVER.emoji} Silver earned for ${latest.formatShort()} · Solve a Tricky+ puzzle for Gold."
+                streaks.latestDayMedal == DailyMedal.BRONZE ->
+                    "${DailyMedal.BRONZE.emoji} Bronze earned for ${latest.formatShort()} · Solve a Moderate+ puzzle for Silver."
                 else -> {
-                    val remaining = (GOLD_DAY_TARGET - streaks.latestDaySolved).coerceAtLeast(1)
-                    val suffix = if (streaks.currentStreak > 0) " to extend your ${streaks.currentStreak}-day streak." else " for today's Gold Trophy."
+                    val remaining = (DAILY_MEDAL_TARGET - streaks.latestDaySolved).coerceAtLeast(1)
+                    val suffix = if (streaks.currentStreak > 0) " for Bronze & to extend your ${streaks.currentStreak}-day streak." else " for Bronze."
                     "Solve $remaining more from ${latest.formatShort()}$suffix"
                 }
+            }
+            val promptColor = when (streaks.latestDayMedal) {
+                DailyMedal.GOLD -> GoldInk
+                DailyMedal.SILVER -> SilverInk
+                DailyMedal.BRONZE -> BronzeInk
+                DailyMedal.NONE -> MutedInk
             }
             Text(
                 text = prompt,
                 fontSize = 12.sp,
-                color = if (streaks.latestDayGold) GoldInk else MutedInk,
-                fontWeight = if (streaks.latestDayGold) FontWeight.Medium else FontWeight.Normal,
+                color = promptColor,
+                fontWeight = if (streaks.latestDayMedal.earned) FontWeight.Medium else FontWeight.Normal,
             )
         }
     }
@@ -360,26 +385,11 @@ private fun DateSelectorRow(
     ) {
         for (group in days) {
             val selected = group.day.iso() == selectedIso
-            val bg = when {
-                selected -> Ink
-                group.goldEarned -> GoldWash
-                else -> CardSurface
-            }
-            val border = when {
-                selected -> Ink
-                group.goldEarned -> GoldAccent.copy(alpha = 0.6f)
-                else -> CardBorder
-            }
-            val titleColor = when {
-                selected -> Color.White
-                group.goldEarned -> GoldInk
-                else -> GridInk
-            }
-            val subColor = when {
-                selected -> Color.White.copy(alpha = 0.88f)
-                group.goldEarned -> GoldInk
-                else -> MutedInk
-            }
+            val mp = medalPalette(group.medal)
+            val bg = if (selected) Ink else mp.wash
+            val border = if (selected) Ink else if (group.medalEarned) mp.accent.copy(alpha = 0.65f) else CardBorder
+            val titleColor = if (selected) Color.White else if (group.medalEarned) mp.ink else GridInk
+            val subColor = if (selected) Color.White.copy(alpha = 0.88f) else if (group.medalEarned) mp.ink else MutedInk
             Column(
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
@@ -396,14 +406,14 @@ private fun DateSelectorRow(
                     color = titleColor,
                 )
                 val badge = when {
-                    group.fullClear -> "\uD83C\uDFC6 All"
-                    group.goldEarned -> "\uD83C\uDFC6 ${group.solvedCount}"
-                    else -> "${group.solvedCount}/$GOLD_DAY_TARGET"
+                    group.fullClear && group.medalEarned -> "${group.medal.emoji} All"
+                    group.medalEarned -> "${group.medal.emoji} ${group.solvedCount}"
+                    else -> "${group.solvedCount}/$DAILY_MEDAL_TARGET"
                 }
                 Text(
                     text = badge,
                     fontSize = 11.sp,
-                    fontWeight = if (group.goldEarned) FontWeight.SemiBold else FontWeight.Normal,
+                    fontWeight = if (group.medalEarned) FontWeight.SemiBold else FontWeight.Normal,
                     color = subColor,
                 )
             }
@@ -413,15 +423,16 @@ private fun DateSelectorRow(
 
 @Composable
 private fun DayProgressCard(group: DailyReleaseGroup) {
-    val progress = (group.solvedCount.toFloat() / GOLD_DAY_TARGET.toFloat()).coerceIn(0f, 1f)
+    val mp = medalPalette(group.medal)
+    val progress = (group.solvedCount.toFloat() / DAILY_MEDAL_TARGET.toFloat()).coerceIn(0f, 1f)
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = if (group.goldEarned) GoldWash else CardSurface,
+        color = mp.wash,
         modifier = Modifier
             .fillMaxWidth()
             .border(
                 1.dp,
-                if (group.goldEarned) GoldAccent.copy(alpha = 0.55f) else CardBorder,
+                if (group.medalEarned) mp.accent.copy(alpha = 0.55f) else CardBorder,
                 RoundedCornerShape(14.dp),
             ),
     ) {
@@ -441,15 +452,15 @@ private fun DayProgressCard(group: DailyReleaseGroup) {
                     color = GridInk,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (group.goldEarned) {
+                    if (group.medalEarned) {
                         SmallPill(
-                            text = "\uD83C\uDFC6 Gold · ${group.solvedCount} solved",
-                            bg = Color.White.copy(alpha = 0.78f),
-                            fg = GoldInk,
+                            text = "${group.medal.emoji} ${group.medal.label} · ${group.solvedCount} solved",
+                            bg = Color.White.copy(alpha = 0.8f),
+                            fg = mp.ink,
                         )
                     } else {
                         SmallPill(
-                            text = "${group.solvedCount} / $GOLD_DAY_TARGET for Gold",
+                            text = "${group.solvedCount} / $DAILY_MEDAL_TARGET for Bronze",
                             bg = RuleChipWash,
                             fg = GridInk,
                         )
@@ -469,13 +480,14 @@ private fun DayProgressCard(group: DailyReleaseGroup) {
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(RoundedCornerShape(999.dp)),
-                color = if (group.goldEarned) GoldAccent else Ink,
-                trackColor = if (group.goldEarned) GoldAccent.copy(alpha = 0.22f) else Color(0xFFE5DDD0),
+                color = if (group.medalEarned) mp.accent else Ink,
+                trackColor = if (group.medalEarned) mp.accent.copy(alpha = 0.22f) else Color(0xFFE5DDD0),
             )
             Text(
-                text = "${group.totalCount} puzzles · sorted easiest to chewiest",
+                text = "${group.nextMedalHint()} · ${group.totalCount} puzzles (easiest to chewiest)",
                 fontSize = 12.sp,
-                color = MutedInk,
+                color = if (group.medalEarned) mp.ink else MutedInk,
+                fontWeight = if (group.medal == DailyMedal.GOLD) FontWeight.Medium else FontWeight.Normal,
             )
         }
     }
@@ -623,7 +635,7 @@ private fun TrophyShelfDialog(
                     color = GridInk,
                 )
                 Text(
-                    text = "${streaks.goldDays} Gold Days · ${streaks.totalSolved} total solved",
+                    text = "${DailyMedal.GOLD.emoji} ${streaks.goldDays} · ${DailyMedal.SILVER.emoji} ${streaks.silverDays} · ${DailyMedal.BRONZE.emoji} ${streaks.bronzeDays} · ${streaks.totalSolved} solved",
                     fontSize = 12.sp,
                     color = MutedInk,
                 )

@@ -53,7 +53,6 @@ class DailyCatalogTest {
         assertEquals(ReleaseDay(2026, 12, 26), ReleaseDay.parse("dsn-20261226-thermo-1234", "2026-12-27T01:00:00Z"))
         assertEquals(ReleaseDay(2026, 12, 24), ReleaseDay.parse("gen-custom-1", "2026-12-24T08:30:00Z"))
         assertNull(ReleaseDay.parse("bad-id", "not-a-date"))
-        // Leap year validation
         assertEquals(ReleaseDay(2024, 2, 29), ReleaseDay.of(2024, 2, 29))
         assertNull(ReleaseDay.of(2026, 2, 29))
     }
@@ -82,85 +81,130 @@ class DailyCatalogTest {
     }
 
     @Test
-    fun computesGoldDaysActiveStreakKeepingYesterdayAliveAndGapReset() {
-        // Dec 26 (latest): 1/3 solved (not gold yet)
-        // Dec 25: 3/3 solved (gold + full clear)
-        // Dec 24: 3/4 solved (gold)
-        // Dec 22: 3/3 solved (gold, but gap on Dec 23 breaks streak)
-        val entries = buildList {
-            // Dec 26 (3 puzzles, 1 solved)
-            add(entry("dsn-20261226-knight-long-thermo-1"))
-            add(entry("dsn-20261226-knight-arrow-1"))
-            add(entry("dsn-20261226-thermo-1"))
-            // Dec 25 (3 puzzles, all 3 solved -> Gold + Full Clear)
-            add(entry("dsn-20261225-knight-long-thermo-1"))
-            add(entry("dsn-20261225-knight-arrow-1"))
-            add(entry("dsn-20261225-fog-thermo-1"))
-            // Dec 24 (4 puzzles, 3 solved -> Gold, not Full Clear)
-            add(entry("dsn-20261224-knight-long-thermo-1"))
-            add(entry("dsn-20261224-knight-arrow-1"))
-            add(entry("dsn-20261224-thermo-1"))
-            add(entry("dsn-20261224-thermo-2"))
-            // Dec 22 (3 puzzles, all 3 solved -> Gold, separated by gap on Dec 23)
-            add(entry("dsn-20261222-thermo-1"))
-            add(entry("dsn-20261222-thermo-2"))
-            add(entry("dsn-20261222-thermo-3"))
-        }
+    fun dailyMedalRulesForBronzeSilverGoldAndUnderThree() {
+        // Fewer than 3 solved is always NONE, even with Tricky/Chewy
+        assertEquals(DailyMedal.NONE, dailyMedalFor(emptyList()))
+        assertEquals(DailyMedal.NONE, dailyMedalFor(listOf(DailyDifficulty.Tricky)))
+        assertEquals(DailyMedal.NONE, dailyMedalFor(listOf(DailyDifficulty.Chewy, DailyDifficulty.Tricky)))
+
+        // 3 Breezy -> BRONZE
+        assertEquals(
+            DailyMedal.BRONZE,
+            dailyMedalFor(listOf(DailyDifficulty.Breezy, DailyDifficulty.Breezy, DailyDifficulty.Breezy)),
+        )
+        // 2 Breezy + 1 Moderate -> SILVER
+        assertEquals(
+            DailyMedal.SILVER,
+            dailyMedalFor(listOf(DailyDifficulty.Breezy, DailyDifficulty.Breezy, DailyDifficulty.Moderate)),
+        )
+        // 2 Breezy + 1 Tricky -> GOLD
+        assertEquals(
+            DailyMedal.GOLD,
+            dailyMedalFor(listOf(DailyDifficulty.Breezy, DailyDifficulty.Breezy, DailyDifficulty.Tricky)),
+        )
+        // 2 Breezy + 1 Chewy -> GOLD
+        assertEquals(
+            DailyMedal.GOLD,
+            dailyMedalFor(listOf(DailyDifficulty.Breezy, DailyDifficulty.Breezy, DailyDifficulty.Chewy)),
+        )
+    }
+
+    @Test
+    fun computesBronzeSilverGoldMedalsStreaksKeepingYesterdayAliveAndTrophies() {
+        // Dec 26 (latest): 1/3 solved (NONE yet)
+        // Dec 25: 3 Breezy solved -> BRONZE + Full Clear
+        // Dec 24: 2 Breezy + 1 Moderate solved (3/4) -> SILVER
+        // Dec 22: 2 Breezy + 1 Chewy solved (3/3) -> GOLD + Full Clear (gap on Dec 23 breaks streak)
+        val entries = listOf(
+            // Dec 26
+            entry("dsn-20261226-knight-long-thermo-1"),
+            entry("dsn-20261226-knight-arrow-1"),
+            entry("dsn-20261226-fog-thermo-1"),
+            // Dec 25 (3 Breezy -> Bronze + Full Clear)
+            entry("dsn-20261225-knight-long-thermo-1"),
+            entry("dsn-20261225-knight-long-thermo-2"),
+            entry("dsn-20261225-knight-long-thermo-3"),
+            // Dec 24 (2 Breezy + 1 Moderate solved out of 4 -> Silver)
+            entry("dsn-20261224-knight-long-thermo-1"),
+            entry("dsn-20261224-knight-long-thermo-2"),
+            entry("dsn-20261224-knight-arrow-1"),
+            entry("dsn-20261224-thermo-1"),
+            // Dec 22 (2 Breezy + 1 Chewy -> Gold + Full Clear, separated by gap on Dec 23)
+            entry("dsn-20261222-knight-long-thermo-1"),
+            entry("dsn-20261222-knight-long-thermo-2"),
+            entry("dsn-20261222-thermo-1"),
+        )
         val solvedIds = listOf(
             "dsn-20261226-knight-long-thermo-1",
-            "dsn-20261225-knight-long-thermo-1", "dsn-20261225-knight-arrow-1", "dsn-20261225-fog-thermo-1",
-            "dsn-20261224-knight-long-thermo-1", "dsn-20261224-knight-arrow-1", "dsn-20261224-thermo-1",
-            "dsn-20261222-thermo-1", "dsn-20261222-thermo-2", "dsn-20261222-thermo-3",
+            "dsn-20261225-knight-long-thermo-1", "dsn-20261225-knight-long-thermo-2", "dsn-20261225-knight-long-thermo-3",
+            "dsn-20261224-knight-long-thermo-1", "dsn-20261224-knight-long-thermo-2", "dsn-20261224-knight-arrow-1",
+            "dsn-20261222-knight-long-thermo-1", "dsn-20261222-knight-long-thermo-2", "dsn-20261222-thermo-1",
         )
         val notes = solvedIds.associateWith { solvedNote(it) }
         val summary = buildDailyCatalogSummary(entries, notes)
 
-        assertFalse(summary.days[0].goldEarned) // Dec 26: 1/3
-        assertTrue(summary.days[1].goldEarned && summary.days[1].fullClear) // Dec 25: 3/3
-        assertTrue(summary.days[2].goldEarned && !summary.days[2].fullClear) // Dec 24: 3/4
-        assertTrue(summary.days[3].goldEarned && summary.days[3].fullClear) // Dec 22: 3/3
+        assertEquals(DailyMedal.NONE, summary.days[0].medal) // Dec 26: 1/3
+        assertEquals(DailyMedal.BRONZE, summary.days[1].medal) // Dec 25: 3 Breezy
+        assertTrue(summary.days[1].fullClear)
+        assertEquals(DailyMedal.SILVER, summary.days[2].medal) // Dec 24: 2 Breezy + 1 Moderate
+        assertFalse(summary.days[2].fullClear)
+        assertEquals(DailyMedal.GOLD, summary.days[3].medal) // Dec 22: 2 Breezy + 1 Chewy
+        assertTrue(summary.days[3].fullClear)
 
-        // Active streak from Dec 24-25 stays alive at 2 even though Dec 26 isn't at 3 yet!
+        // Streak counts consecutive days with >= BRONZE; Dec 24-25 stays alive while Dec 26 is in progress
         assertEquals(2, summary.streaks.currentStreak)
         assertEquals(2, summary.streaks.bestStreak)
-        assertEquals(3, summary.streaks.goldDays)
+        assertEquals(3, summary.streaks.medalDays)
+        assertEquals(1, summary.streaks.bronzeDays)
+        assertEquals(1, summary.streaks.silverDays)
+        assertEquals(1, summary.streaks.goldDays)
         assertEquals(2, summary.streaks.fullClearDays)
-        assertFalse(summary.streaks.latestDayGold)
+        assertEquals(DailyMedal.NONE, summary.streaks.latestDayMedal)
 
-        // Trophy checks: First Gold Day, Full Day Clear, Variety Solver unlocked; 3-Day Streak at 2/3
         val byId = summary.trophies.associateBy { it.id }
+        assertTrue(byId.getValue("first-medal").unlocked)
         assertTrue(byId.getValue("first-gold").unlocked)
         assertTrue(byId.getValue("full-clear").unlocked)
-        assertTrue(byId.getValue("variety-solver").unlocked)
         assertFalse(byId.getValue("streak-3").unlocked)
         assertEquals(2, byId.getValue("streak-3").current)
+        // Variety solver: solved knight-long-thermo, knight-arrow, thermo (missing fog-thermo) -> 3/4
+        assertFalse(byId.getValue("variety-solver").unlocked)
+        assertEquals(3, byId.getValue("variety-solver").current)
 
-        // Solving 2 more on Dec 26 extends current & best streak to 3 and unlocks 3-Day Streak!
+        // Solving knight-arrow + fog-thermo on Dec 26 earns GOLD for Dec 26, extends streak to 3, and unlocks Variety Solver!
         val extendedNotes = notes + mapOf(
             "dsn-20261226-knight-arrow-1" to solvedNote("dsn-20261226-knight-arrow-1"),
-            "dsn-20261226-thermo-1" to solvedNote("dsn-20261226-thermo-1"),
+            "dsn-20261226-fog-thermo-1" to solvedNote("dsn-20261226-fog-thermo-1"),
         )
         val extended = buildDailyCatalogSummary(entries, extendedNotes)
+        assertEquals(DailyMedal.GOLD, extended.days[0].medal)
         assertEquals(3, extended.streaks.currentStreak)
         assertEquals(3, extended.streaks.bestStreak)
-        assertEquals(4, extended.streaks.goldDays)
-        assertTrue(extended.streaks.latestDayGold)
-        assertTrue(extended.trophies.first { it.id == "streak-3" }.unlocked)
+        assertEquals(2, extended.streaks.goldDays)
+        assertEquals(DailyMedal.GOLD, extended.streaks.latestDayMedal)
+        val extById = extended.trophies.associateBy { it.id }
+        assertTrue(extById.getValue("streak-3").unlocked)
+        assertTrue(extById.getValue("variety-solver").unlocked)
     }
 
     @Test
     fun gapBeforeLatestDayResetsCurrentStreakToZero() {
         val entries = listOf(
             entry("dsn-20261226-thermo-1"),
-            entry("dsn-20261224-thermo-1"),
-            entry("dsn-20261224-thermo-2"),
-            entry("dsn-20261224-thermo-3"),
+            entry("dsn-20261224-knight-long-thermo-1"),
+            entry("dsn-20261224-knight-long-thermo-2"),
+            entry("dsn-20261224-knight-long-thermo-3"),
         )
-        val notes = listOf("dsn-20261224-thermo-1", "dsn-20261224-thermo-2", "dsn-20261224-thermo-3")
-            .associateWith { solvedNote(it) }
+        val notes = listOf(
+            "dsn-20261224-knight-long-thermo-1",
+            "dsn-20261224-knight-long-thermo-2",
+            "dsn-20261224-knight-long-thermo-3",
+        ).associateWith { solvedNote(it) }
         val summary = buildDailyCatalogSummary(entries, notes)
         assertEquals(0, summary.streaks.currentStreak)
         assertEquals(1, summary.streaks.bestStreak)
+        assertEquals(1, summary.streaks.bronzeDays)
+        assertEquals(0, summary.streaks.goldDays)
     }
 
     @Test
@@ -173,12 +217,10 @@ class DailyCatalogTest {
         assertFalse(dailyWithRules.showProseRules)
         assertFalse(dailyWithRules.showRulesSubheading)
 
-        // Fallback if a puzzle ever has no structured active rules: keep prose visible so drawer isn't empty.
         val dailyNoRules = playInfoDisplay(dailyEdition = true, hasActiveRules = false)
         assertFalse(dailyNoRules.showAuthor)
         assertTrue(dailyNoRules.showProseRules)
 
-        // Personal edition stays untouched.
         val personal = playInfoDisplay(dailyEdition = false, hasActiveRules = true)
         assertEquals("Description", personal.headerLabel)
         assertEquals("Show description", personal.showContentDescription)

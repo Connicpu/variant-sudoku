@@ -22,6 +22,7 @@ class MainActivity : ComponentActivity() {
         }
         val host = AndroidHost(
             this,
+            catalogBaseUrl = BuildConfig.CATALOG_BASE_URL,
             solveLogToken = BuildConfig.SOLVE_LOG_TOKEN,
             solveLogUrl = BuildConfig.SOLVE_LOG_URL,
             appVersion = BuildConfig.VERSION_NAME,

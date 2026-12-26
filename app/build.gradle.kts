@@ -81,7 +81,6 @@ android {
         versionCode = 61
         versionName = "0.12.4"
         buildConfigField("String", "SOLVE_LOG_TOKEN", buildConfigString(solveLogToken))
-        buildConfigField("String", "SOLVE_LOG_URL", "\"https://sudoku.cczhome.net/api/solve-logs\"")
     }
 
     signingConfigs {
@@ -98,11 +97,15 @@ android {
         create("personal") {
             dimension = "edition"
             buildConfigField("Boolean", "DAILY_EDITION", "false")
+            buildConfigField("String", "CATALOG_BASE_URL", "\"https://sudoku.cczhome.net\"")
+            buildConfigField("String", "SOLVE_LOG_URL", "\"https://sudoku.cczhome.net/api/solve-logs\"")
         }
         create("daily") {
             dimension = "edition"
             applicationIdSuffix = ".daily"
             buildConfigField("Boolean", "DAILY_EDITION", "true")
+            buildConfigField("String", "CATALOG_BASE_URL", "\"https://sudoku.connieh.com\"")
+            buildConfigField("String", "SOLVE_LOG_URL", "\"https://sudoku.connieh.com/api/solve-logs\"")
         }
     }
 

@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.connie.sudoku.catalog.DEFAULT_CATALOG_BASE_URL
 import dev.connie.sudoku.model.Puzzle
 import dev.connie.sudoku.progress.ProgressFiles
 import dev.connie.sudoku.progress.ProgressNote
@@ -121,6 +122,7 @@ internal actual fun packRgb(red: Int, green: Int, blue: Int): Int =
 
 class AndroidHost(
     private val context: Context,
+    catalogBaseUrl: String = DEFAULT_CATALOG_BASE_URL,
     solveLogToken: String = "",
     solveLogUrl: String = "",
     override val appVersion: String = "",
@@ -131,6 +133,7 @@ class AndroidHost(
         files = CatalogFilesOnDisk(catalogRoot),
         prefs = SharedPrefStore(context.getSharedPreferences(PuzzleLibrary.PREFS, Context.MODE_PRIVATE)),
         http = AndroidHttp,
+        catalogBaseUrl = catalogBaseUrl,
     )
     override val solveLogs: SolveLogSink = AndroidSolveLogs(
         root = context.filesDir,

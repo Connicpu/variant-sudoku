@@ -140,8 +140,8 @@ internal fun DailyHomeScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Daily Variant Sudoku",
-                            fontSize = 22.sp,
+                            text = "Daily Sudoku",
+                            fontSize = 21.sp,
                             fontWeight = FontWeight.Bold,
                             color = GridInk,
                             maxLines = 1,
@@ -520,7 +520,7 @@ private fun DailyPuzzleCard(
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = GridInk,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 FlowRow(

@@ -4,6 +4,7 @@
 # Usage:
 #   /workspace/sudoku-catalog/tools/add-designed.sh N [--no-publish] [--recipe A,B] [--seed S]
 #       [--date YYYYMMDD] [--site DIR] [--ref REF | --dir PATH] [--attempts A] [--cpus N]
+#       [--tag TAG ...]
 #
 # Builds N designed puzzles on the job runner (the build is too slow for the box), rotating
 # through the designed recipes (default: all; see --designed in the generator help), then on
@@ -38,6 +39,7 @@ REF=main
 DIR=""
 ATTEMPTS=15
 CPUS=""
+EXTRA_TAGS=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --no-publish) PUBLISH=0; shift ;;
@@ -49,6 +51,10 @@ while [[ $# -gt 0 ]]; do
     --dir) DIR="$2"; shift 2 ;;
     --attempts) ATTEMPTS="$2"; shift 2 ;;
     --cpus) CPUS="$2"; shift 2 ;;
+    --tag)
+      if [[ -n $EXTRA_TAGS ]]; then EXTRA_TAGS="$EXTRA_TAGS,$2"; else EXTRA_TAGS="$2"; fi
+      shift 2
+      ;;
     -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
     *)
       if [[ -z $N && $1 =~ ^[0-9]+$ && $1 -gt 0 ]]; then N="$1"; shift
@@ -58,7 +64,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 if [[ -z $N ]]; then
-  echo "usage: $0 N [--no-publish] [--recipe A,B] [--seed S] [--date YYYYMMDD] [--site DIR] [--ref REF | --dir PATH]" >&2
+  echo "usage: $0 N [--no-publish] [--recipe A,B] [--seed S] [--date YYYYMMDD] [--site DIR] [--ref REF | --dir PATH] [--tag TAG ...]" >&2
   exit 2
 fi
 SITE="$(realpath -m "$SITE")"
@@ -108,11 +114,12 @@ fi
 cp "$BUILT/summary.md" "$STAGING/summary.md" 2>/dev/null || true
 
 set +e
-python3 - "$BUILT" "$SITE" "$N" "$STAGING/keep.txt" <<'PY'
+python3 - "$BUILT" "$SITE" "$N" "$STAGING/keep.txt" "$EXTRA_TAGS" <<'PY'
 import json, re, sys
 from pathlib import Path
 
 built, site, need, keep_path = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3]), Path(sys.argv[4])
+extra_tags = [t.strip() for t in (sys.argv[5] if len(sys.argv) > 5 else "").split(",") if t.strip()]
 site_index = json.loads((site / "index.json").read_text())
 ids = {r["id"] for r in site_index["puzzles"]}
 titles = {r["title"].lower() for r in site_index["puzzles"]}
@@ -146,9 +153,12 @@ for row in staged["puzzles"]:
     if reasons:
         print(f"skip {pid} {row['title']}: {'; '.join(reasons)}")
         continue
-    if "designed" not in (row.get("tags") or []):
-        row["tags"] = list(row.get("tags") or []) + ["designed"]
-        tagged = True
+    row_tags = list(row.get("tags") or [])
+    for tag in ["designed"] + extra_tags:
+        if tag not in row_tags:
+            row_tags.append(tag)
+            tagged = True
+    row["tags"] = row_tags
     if len(kept) < need:
         kept.append(pid)
         ids.add(pid); titles.add(row["title"].lower())

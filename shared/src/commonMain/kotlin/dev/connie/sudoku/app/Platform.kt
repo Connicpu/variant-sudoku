@@ -75,6 +75,9 @@ internal expect fun epochMillis(): Long
 
 internal expect fun uptimeMillis(): Long
 
+/** Current civil date in the device's local timezone. */
+internal expect fun currentLocalDate(): ReleaseDay
+
 @Composable
 internal expect fun ObserveForeground(key: Any?, onStop: () -> Unit, onStart: () -> Unit)
 

@@ -513,7 +513,12 @@ private fun SudokuScaffold(
     }
 
     fun publishDailyCatalog(manifest: DailyManifest?, days: Map<String, DailyDayIndex>) {
-        val allPuzzles = days.values.flatMap { it.puzzles }
+        val today = currentLocalDate()
+        val visibleDays = days.filterKeys { iso ->
+            val parsed = ReleaseDay.parse("", iso)
+            parsed != null && parsed <= today
+        }
+        val allPuzzles = visibleDays.values.flatMap { it.puzzles }
         if (allPuzzles.isNotEmpty() || manifest != null) {
             shell.catalog = CatalogIndex(
                 updatedAt = manifest?.updatedAt.orEmpty(),
@@ -523,6 +528,8 @@ private fun SudokuScaffold(
     }
 
     fun selectDailyDay(date: String, force: Boolean = false) {
+        val parsedDate = ReleaseDay.parse("", date)
+        if (parsedDate != null && parsedDate > currentLocalDate()) return
         val expected = shell.dailyManifest?.days?.firstOrNull { it.date == date }?.updatedAt
         val existing = shell.dailyDays[date]
         if (!force && existing != null && (expected.isNullOrBlank() || existing.updatedAt == expected)) {
@@ -566,13 +573,15 @@ private fun SudokuScaffold(
                     return@launch
                 }
                 shell.dailyManifest = manifest
+                val localToday = currentLocalDate()
+                val visibleManifest = manifest.releasedThrough(localToday)
                 val cachedMap = withContext(IoDispatcher) {
-                    dailyClient.cachedDays(manifest.days.map { it.date })
+                    dailyClient.cachedDays(visibleManifest.days.map { it.date })
                 }
                 var merged = shell.dailyDays + cachedMap
                 shell.dailyDays = merged
 
-                val targetEntry = manifest.days.firstOrNull { it.date == selectedDate } ?: manifest.days.firstOrNull()
+                val targetEntry = visibleManifest.days.firstOrNull { it.date == selectedDate } ?: visibleManifest.days.firstOrNull()
                 if (targetEntry != null) {
                     val loaded = runCatching {
                         withContext(IoDispatcher) {
@@ -587,7 +596,7 @@ private fun SudokuScaffold(
 
                 val progressDays = runCatching {
                     withContext(IoDispatcher) {
-                        dailyClient.syncDaysForProgress(manifest, shell.progressNotes.keys)
+                        dailyClient.syncDaysForProgress(visibleManifest, shell.progressNotes.keys, maxDate = localToday)
                     }
                 }.getOrDefault(emptyMap())
                 if (progressDays.isNotEmpty()) {
@@ -623,8 +632,9 @@ private fun SudokuScaffold(
             val cachedManifest = withContext(IoDispatcher) { dailyClient.cachedManifest() }
             if (cachedManifest != null) {
                 shell.dailyManifest = cachedManifest
+                val visibleCached = cachedManifest.releasedThrough(currentLocalDate())
                 val cachedDays = withContext(IoDispatcher) {
-                    dailyClient.cachedDays(cachedManifest.days.map { it.date })
+                    dailyClient.cachedDays(visibleCached.days.map { it.date })
                 }
                 shell.dailyDays = cachedDays
                 publishDailyCatalog(cachedManifest, cachedDays)

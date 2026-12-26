@@ -37,6 +37,11 @@ internal actual fun epochMillis(): Long = System.currentTimeMillis()
 
 internal actual fun uptimeMillis(): Long = SystemClock.uptimeMillis()
 
+internal actual fun currentLocalDate(): ReleaseDay {
+    val today = java.time.LocalDate.now()
+    return ReleaseDay(today.year, today.monthValue, today.dayOfMonth)
+}
+
 @Composable
 internal actual fun ObserveForeground(key: Any?, onStop: () -> Unit, onStart: () -> Unit) {
     val lifecycleOwner = LocalLifecycleOwner.current

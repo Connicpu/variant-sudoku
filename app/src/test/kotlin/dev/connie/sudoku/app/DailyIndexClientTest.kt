@@ -191,4 +191,100 @@ class DailyIndexClientTest {
         assertEquals(1, solved)
         assertEquals(1, flushed)
     }
+
+    @Test
+    fun localDateFilterHidesPreStagedFutureDaysAcrossStripArchiveStreaksAndSync() {
+        val futureManifestJson = """
+            {
+                "version": 1,
+                "updatedAt": "2026-12-26T10:52:00Z",
+                "days": [
+                    { "date": "2027-01-01", "count": 3, "updatedAt": "2026-12-26T10:52:00Z" },
+                    { "date": "2026-12-28", "count": 3, "updatedAt": "2026-12-26T10:52:00Z" },
+                    { "date": "2026-12-27", "count": 3, "updatedAt": "2026-12-26T10:52:00Z" },
+                    { "date": "2026-12-26", "count": 3, "updatedAt": "2026-12-26T10:52:00Z" },
+                    { "date": "2026-12-25", "count": 3, "updatedAt": "2026-12-25T10:30:00Z" }
+                ]
+            }
+        """.trimIndent()
+
+        val files = MemoryFiles()
+        val http = FakeHttp(
+            mutableMapOf(
+                "$base/daily/manifest.json" to futureManifestJson,
+                "$base/daily/2026-12-25.json" to dayJson("2026-12-25", "2026-12-25T10:30:00Z"),
+                "$base/daily/2026-12-26.json" to dayJson("2026-12-26", "2026-12-26T10:52:00Z"),
+                "$base/daily/2026-12-27.json" to dayJson("2026-12-27", "2026-12-26T10:52:00Z"),
+                "$base/daily/2026-12-28.json" to dayJson("2026-12-28", "2026-12-26T10:52:00Z"),
+            ),
+        )
+        val client = DailyIndexClient(files, http, base)
+        val rawManifest = client.refreshManifest()
+        val localToday = ReleaseDay(2026, 12, 26)
+
+        // Manifest filtering hides today+1, today+2, and next-month pre-staged dates
+        val visibleManifest = rawManifest.releasedThrough(localToday)
+        assertEquals(listOf("2026-12-26", "2026-12-25"), visibleManifest.days.map { it.date })
+
+        // syncDaysForProgress never fetches future day JSONs even if referenced
+        val synced = client.syncDaysForProgress(
+            manifest = rawManifest,
+            progressIds = setOf(
+                "dsn-20261225-thermo-1",
+                "dsn-20261227-thermo-1",
+                "dsn-20261228-thermo-1",
+            ),
+            maxDate = localToday,
+        )
+        assertEquals(setOf("2026-12-25"), synced.keys)
+        assertFalse(http.requested.any { it.contains("2026-12-27") || it.contains("2026-12-28") })
+
+        // Even if future days were already in loadedDays with solved notes, maxDate excludes them
+        val day25 = client.loadDay("2026-12-25", expectedUpdatedAt = "2026-12-25T10:30:00Z")
+        val day26 = client.loadDay("2026-12-26", expectedUpdatedAt = "2026-12-26T10:52:00Z")
+        val day27 = client.loadDay("2026-12-27", expectedUpdatedAt = "2026-12-26T10:52:00Z")
+        val notes = mapOf(
+            "dsn-20261225-thermo-1" to ProgressNote("dsn-20261225-thermo-1", "", ProgressStatus.Completed, 10_000L),
+            "dsn-20261227-knight-long-thermo-1" to ProgressNote("dsn-20261227-knight-long-thermo-1", "", ProgressStatus.Completed, 10_000L),
+            "dsn-20261227-knight-arrow-1" to ProgressNote("dsn-20261227-knight-arrow-1", "", ProgressStatus.Completed, 10_000L),
+            "dsn-20261227-thermo-1" to ProgressNote("dsn-20261227-thermo-1", "", ProgressStatus.Completed, 10_000L),
+        )
+        val summary = buildDailyCatalogSummaryFromManifest(
+            manifest = rawManifest,
+            loadedDays = mapOf("2026-12-25" to day25, "2026-12-26" to day26, "2026-12-27" to day27),
+            progressNotes = notes,
+            maxDate = localToday,
+        )
+
+        // Date strip & default selected day: newest <= today (Dec 26), no future days
+        assertEquals(listOf("2026-12-26", "2026-12-25"), summary.days.map { it.day.iso() })
+        assertEquals(localToday, summary.days.first().day)
+
+        // Streaks & medals ignore solved puzzles on future pre-staged dates
+        assertEquals(1, summary.streaks.totalSolved)
+        assertEquals(0, summary.streaks.medalDays)
+        assertEquals(1, summary.streaks.currentStreak)
+        assertEquals(localToday, summary.streaks.latestDay)
+
+        // Archive calendar clamps latest month to Dec 2026 (not Jan 2027) and marks Dec 27/28 unavailable
+        val bounds = calendarMonthBounds(summary.days)
+        assertEquals(CalendarMonth(2026, 12), bounds?.latest)
+        val decCells = buildMonthCalendarCells(
+            CalendarMonth(2026, 12),
+            summary.days.associateBy { it.day },
+        )
+        assertTrue(decCells.first { it.day == ReleaseDay(2026, 12, 26) }.isAvailable)
+        assertFalse(decCells.first { it.day == ReleaseDay(2026, 12, 27) }.isAvailable)
+        assertFalse(decCells.first { it.day == ReleaseDay(2026, 12, 28) }.isAvailable)
+
+        // When today isn't in the manifest yet, falls back to latest available <= today
+        val beforeDec26 = buildDailyCatalogSummaryFromManifest(
+            manifest = rawManifest,
+            loadedDays = mapOf("2026-12-25" to day25),
+            progressNotes = notes,
+            maxDate = ReleaseDay(2026, 12, 25),
+        )
+        assertEquals(listOf("2026-12-25"), beforeDec26.days.map { it.day.iso() })
+        assertEquals(ReleaseDay(2026, 12, 25), beforeDec26.days.first().day)
+    }
 }

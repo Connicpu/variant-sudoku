@@ -279,6 +279,7 @@ fun buildDailyCatalogSummary(
     cachedIds: Set<String> = emptySet(),
     bodyHashes: Map<String, String> = emptyMap(),
     cachedBodies: Map<String, Puzzle> = emptyMap(),
+    maxDate: ReleaseDay? = null,
 ): DailyCatalogSummary {
     val designed = filterDesignedCatalog(entries)
     val itemsByDay = LinkedHashMap<ReleaseDay, MutableList<DailyPuzzleItem>>()
@@ -286,6 +287,7 @@ fun buildDailyCatalogSummary(
 
     for (entry in designed) {
         val day = ReleaseDay.parse(entry.id, entry.updatedAt) ?: continue
+        if (maxDate != null && day > maxDate) continue
         val recipe = designedRecipeKey(entry)
         val glance = shownProgress(progressNotes[entry.id], bodyHashes[entry.id])
         val item = DailyPuzzleItem(
@@ -502,6 +504,7 @@ fun buildDailyCatalogSummaryFromManifest(
     cachedIds: Set<String> = emptySet(),
     bodyHashes: Map<String, String> = emptyMap(),
     cachedBodies: Map<String, Puzzle> = emptyMap(),
+    maxDate: ReleaseDay? = null,
 ): DailyCatalogSummary {
     if (manifest == null && loadedDays.isEmpty()) {
         return buildDailyCatalogSummary(emptyList(), progressNotes, cachedIds, bodyHashes, cachedBodies)
@@ -517,6 +520,7 @@ fun buildDailyCatalogSummaryFromManifest(
 
     val groups = dateCounts.entries.mapNotNull { (iso, manifestCount) ->
         val releaseDay = ReleaseDay.parse("", iso) ?: return@mapNotNull null
+        if (maxDate != null && releaseDay > maxDate) return@mapNotNull null
         val dayIndex = loadedDays[iso]
         if (dayIndex == null) {
             DailyReleaseGroup(

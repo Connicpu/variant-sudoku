@@ -122,7 +122,14 @@ internal fun DailyHomeScreen(
 ) {
     LaunchedEffect(Unit) { onShown() }
 
-    val summary = remember(manifest, loadedDays, progressNotes, cachedIds, bodyHashes) {
+    var localToday by remember { mutableStateOf(currentLocalDate()) }
+    ObserveForeground(
+        key = Unit,
+        onStop = {},
+        onStart = { localToday = currentLocalDate() },
+    )
+
+    val summary = remember(manifest, loadedDays, progressNotes, cachedIds, bodyHashes, localToday) {
         val allEntries = loadedDays.values.flatMap { it.puzzles }
         val cachedBodies = allEntries.mapNotNull { e -> library.peekPuzzle(e.id)?.let { e.id to it } }.toMap()
         buildDailyCatalogSummaryFromManifest(
@@ -132,6 +139,7 @@ internal fun DailyHomeScreen(
             cachedIds = cachedIds,
             bodyHashes = bodyHashes,
             cachedBodies = cachedBodies,
+            maxDate = localToday,
         )
     }
 

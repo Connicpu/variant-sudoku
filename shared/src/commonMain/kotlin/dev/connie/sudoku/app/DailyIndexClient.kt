@@ -17,7 +17,18 @@ data class DailyManifest(
     val version: Int = 1,
     val updatedAt: String = "",
     val days: List<DailyManifestEntry> = emptyList(),
-)
+) {
+    /**
+     * Returns a copy of this manifest retaining only release days on or before [maxDate]
+     * (the device's local civil date), hiding any pre-staged future releases.
+     */
+    fun releasedThrough(maxDate: ReleaseDay): DailyManifest = copy(
+        days = days.filter { entry ->
+            val day = ReleaseDay.parse("", entry.date)
+            day != null && day <= maxDate
+        },
+    )
+}
 
 @Serializable
 data class DailyDayIndex(
@@ -99,8 +110,10 @@ class DailyIndexClient(
     fun syncDaysForProgress(
         manifest: DailyManifest,
         progressIds: Set<String>,
+        maxDate: ReleaseDay? = null,
     ): Map<String, DailyDayIndex> {
-        val byDate = manifest.days.associateBy { it.date }
+        val visibleManifest = maxDate?.let { manifest.releasedThrough(it) } ?: manifest
+        val byDate = visibleManifest.days.associateBy { it.date }
         val neededDates = progressIds.mapNotNull { id ->
             ReleaseDay.parse(id, "")?.iso()?.takeIf { it in byDate }
         }.toSet()

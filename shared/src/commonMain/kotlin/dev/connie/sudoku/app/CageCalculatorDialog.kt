@@ -38,7 +38,7 @@ internal fun CageCalculatorDialog(
     val palette = LocalAppPalette.current
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            color = palette.cardSurface,
+            color = if (palette.theme == AppTheme.SOLARIZED_LIGHT) palette.paper else palette.cardSurface,
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {

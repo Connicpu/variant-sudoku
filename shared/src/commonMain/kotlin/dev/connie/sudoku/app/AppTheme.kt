@@ -86,8 +86,8 @@ data class AppPalette(
     val conflictMarkInk: Color?,
     val isMonochromeBoard: Boolean,
 ) {
-    fun materialColorScheme(): ColorScheme = if (theme.isDark) {
-        darkColorScheme(
+    fun materialColorScheme(): ColorScheme = when {
+        theme.isDark -> darkColorScheme(
             primary = ink,
             onPrimary = onInk,
             secondary = ink,
@@ -100,8 +100,11 @@ data class AppPalette(
             onSurfaceVariant = mutedInk,
             outline = cardBorder,
         )
-    } else {
-        lightColorScheme(
+        theme == AppTheme.SOLARIZED_LIGHT -> lightColorScheme(
+            primary = ink,
+            secondary = ink,
+        )
+        else -> lightColorScheme(
             primary = ink,
             onPrimary = onInk,
             secondary = ink,
@@ -114,6 +117,23 @@ data class AppPalette(
             onSurfaceVariant = mutedInk,
             outline = cardBorder,
         )
+    }
+
+    /** True when [materialColorScheme] matches the exact original `lightColorScheme(primary = ink, secondary = ink)`. */
+    fun matchesOriginalLightColorScheme(): Boolean {
+        val actual = materialColorScheme()
+        val expected = lightColorScheme(primary = ink, secondary = ink)
+        return actual.primary == expected.primary &&
+            actual.onPrimary == expected.onPrimary &&
+            actual.secondary == expected.secondary &&
+            actual.onSecondary == expected.onSecondary &&
+            actual.background == expected.background &&
+            actual.onBackground == expected.onBackground &&
+            actual.surface == expected.surface &&
+            actual.onSurface == expected.onSurface &&
+            actual.surfaceVariant == expected.surfaceVariant &&
+            actual.onSurfaceVariant == expected.onSurfaceVariant &&
+            actual.outline == expected.outline
     }
 
     /** Adapts a board feature color (thermo, line, arrow, highlight) for the active theme. */
@@ -191,10 +211,10 @@ fun paletteFor(theme: AppTheme, systemDark: Boolean = false): AppPalette {
         gold = ThemeMedalColors(Color(0xFFFFF3CC), Color(0xFFC98F14), Color(0xFF8A5D00)),
         silver = ThemeMedalColors(Color(0xFFEAF0F5), Color(0xFF7B8E9F), Color(0xFF425260)),
         bronze = ThemeMedalColors(Color(0xFFF6E7DA), Color(0xFFB36B3B), Color(0xFF7D4826)),
-        breezy = ThemeTierColors(Color(0xFF1B5A40), Color(0xFFE4F2EA), Color(0xFF1B5A40)),
-        moderate = ThemeTierColors(Color(0xFF1A4C5C), Color(0xFFE2F0F4), Color(0xFF1A4C5C)),
-        tricky = ThemeTierColors(Color(0xFF6A4E10), Color(0xFFF8F0D8), Color(0xFF6A4E10)),
-        chewy = ThemeTierColors(Color(0xFF7A3018), Color(0xFFF8E6DE), Color(0xFF7A3018)),
+        breezy = ThemeTierColors(Color(0xFF1F6B4A), Color(0xFFE3F2EA), Color(0xFF1B5A40)),
+        moderate = ThemeTierColors(Color(0xFF1A586B), Color(0xFFE1EFF4), Color(0xFF164A5B)),
+        tricky = ThemeTierColors(Color(0xFF9A6610), Color(0xFFF9EED3), Color(0xFF734A08)),
+        chewy = ThemeTierColors(Color(0xFF943A1F), Color(0xFFF8E5DC), Color(0xFF7A2D16)),
         boardGround = Srgb(0xF6, 0xF1, 0xE7),
         selectTint = Readable.select.toComposeColor(Readable.selectAlpha),
         peerTint = Readable.peer.toComposeColor(Readable.peerAlpha),
@@ -211,7 +231,7 @@ fun paletteFor(theme: AppTheme, systemDark: Boolean = false): AppPalette {
         centerMarksRingOnFog = Readable.centerMarksRingOnDark.toComposeColor(),
         peerRingOnFog = Readable.peerRingOnDark.toComposeColor(),
         fogShade = Color(0xFF4A5C70),
-        gridThin = Color(0xFF24312C).copy(alpha = 0.28f),
+        gridThin = Color(0xFF24312C),
         gridThick = Color(0xFF24312C),
         givenInk = null,
         enteredInk = null,

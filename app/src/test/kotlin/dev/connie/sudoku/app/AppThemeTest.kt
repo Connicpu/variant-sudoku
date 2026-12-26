@@ -1,6 +1,7 @@
 package dev.connie.sudoku.app
 
 import androidx.compose.ui.graphics.Color
+import dev.connie.sudoku.draw.Readable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -79,5 +80,35 @@ class AppThemeTest {
         assertTrue(newspaper.conflictRing.red > newspaper.conflictRing.green + 0.3f)
         assertTrue(newspaper.conflictTint.red > newspaper.conflictTint.green + 0.3f)
         assertTrue(newspaper.errorText.red > newspaper.errorText.green + 0.3f)
+    }
+
+    @Test
+    fun solarizedLightMatchesOriginalAppPixelForPixel() {
+        val solarized = paletteFor(AppTheme.SOLARIZED_LIGHT)
+        assertEquals(Color(0xFFF6F1E7), solarized.paper)
+        assertEquals(Color(0xFF1F6B4A), solarized.ink)
+        assertEquals(Color(0xFF24312C), solarized.gridInk)
+        assertEquals(Color(0xFF24312C), solarized.gridThin)
+        assertEquals(Color(0xFF24312C), solarized.gridThick)
+        assertEquals(Readable.paper, solarized.boardGround)
+        assertFalse(solarized.isMonochromeBoard)
+
+        // Material color scheme matches original lightColorScheme(primary = Ink, secondary = Ink)
+        assertTrue(solarized.matchesOriginalLightColorScheme())
+        assertTrue(paletteFor(AppTheme.SYSTEM, systemDark = false).matchesOriginalLightColorScheme())
+        assertFalse(paletteFor(AppTheme.DARK).matchesOriginalLightColorScheme())
+        assertFalse(paletteFor(AppTheme.PAPER_WHITE).matchesOriginalLightColorScheme())
+        assertFalse(paletteFor(AppTheme.NEWSPAPER).matchesOriginalLightColorScheme())
+
+        // Exact pre-theme-picker DailyDifficulty tier colors
+        assertEquals(ThemeTierColors(Color(0xFF1F6B4A), Color(0xFFE3F2EA), Color(0xFF1B5A40)), solarized.breezy)
+        assertEquals(ThemeTierColors(Color(0xFF1A586B), Color(0xFFE1EFF4), Color(0xFF164A5B)), solarized.moderate)
+        assertEquals(ThemeTierColors(Color(0xFF9A6610), Color(0xFFF9EED3), Color(0xFF734A08)), solarized.tricky)
+        assertEquals(ThemeTierColors(Color(0xFF943A1F), Color(0xFFF8E5DC), Color(0xFF7A2D16)), solarized.chewy)
+
+        // Board feature colors pass through unchanged
+        val sample = Color(0xFF336699)
+        assertEquals(sample, solarized.adaptBoardColor(sample, forLineOrArrow = false))
+        assertEquals(sample, solarized.adaptBoardColor(sample, forLineOrArrow = true))
     }
 }

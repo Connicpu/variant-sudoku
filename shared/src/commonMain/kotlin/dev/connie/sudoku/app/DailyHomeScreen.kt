@@ -572,7 +572,7 @@ private fun DayProgressCard(group: DailyReleaseGroup) {
                     if (group.medalEarned) {
                         SmallPill(
                             text = "${group.medal.emoji} ${group.medal.label} · ${group.solvedCount} solved",
-                            bg = CardSurface.copy(alpha = 0.85f),
+                            bg = if (LocalAppPalette.current.theme == AppTheme.SOLARIZED_LIGHT) Color.White.copy(alpha = 0.8f) else CardSurface.copy(alpha = 0.85f),
                             fg = mp.ink,
                         )
                     } else {

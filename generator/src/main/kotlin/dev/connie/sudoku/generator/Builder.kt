@@ -29,6 +29,7 @@ internal class Builder(
     private val profile: DifficultyProfile = Difficulty.DesignedEasy,
     private val symmetryPin: Symmetry? = null,
     private val windowPin: StartWindow? = null,
+    private val maxClues: Int? = null,
 ) {
     /** Why the last [build] returned null. */
     var failure: String = ""
@@ -70,6 +71,7 @@ internal class Builder(
         }
         prune()
         if (givens.size > recipe.maxGivens) return fail("too many givens (" + givens.size + ")")
+        if (maxClues != null && clues.size > maxClues) return fail("too many clues (" + clues.size + ")")
         val puzzle = puzzle(id, title, solve())
         val loaded = puzzle.load()
         val report = Scorer.score(loaded, profile)
@@ -137,7 +139,7 @@ internal class Builder(
                 evaluate(current, shape, null, grid)?.let { moves += it }
             }
         }
-        if (moves.none { it.added >= 2 }) {
+        if (moves.none { it.added >= 2 } && givens.size < recipe.maxGivens) {
             for (cell in givenCells(current, tie)) {
                 val m = evaluate(current, null, cell to witness[cell], witness) ?: continue
                 moves += Move(null, m.given, m.grid, m.trial, m.score - givenCost(current), m.added)
@@ -175,7 +177,7 @@ internal class Builder(
                 consider(shape, null, grid)
             }
         }
-        if (moves.isEmpty()) for (c in late.shuffled(tie).take(GIVEN_CAP)) consider(null, c to witness[c], witness)
+        if (moves.isEmpty() && givens.size < recipe.maxGivens) for (c in late.shuffled(tie).take(GIVEN_CAP)) consider(null, c to witness[c], witness)
         if (moves.isEmpty()) return null
         val fewest = moves.minOf { it.second }
         val rounds = moves.filter { it.second == fewest }.minOf { it.first.trial.log.rounds }

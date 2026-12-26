@@ -67,7 +67,13 @@ class BuilderTest {
     fun designedRecipesAndCatalogRows() {
         assertEquals(listOf("designed-thermo", "designed-knight-long-thermo", "designed-knight-arrow", "designed-fog-thermo"), DesignedRecipes.all.map { it.name })
         assertTrue(DesignedRecipes.all.all { it.profile == Difficulty.DesignedEasy })
-        assertEquals("knight-long-thermo", DesignedRecipes.byName("designed-knight-long-thermo").base.name)
+        val thermo = DesignedRecipes.byName("designed-thermo")
+        assertEquals(4..7, thermo.base.thermoCells)
+        assertTrue(thermo.base.preferLongThermos)
+        assertEquals(11, thermo.maxClues)
+        val klt = DesignedRecipes.byName("designed-knight-long-thermo")
+        assertEquals("knight-long-thermo", klt.base.name)
+        assertEquals(0, klt.base.maxGivens)
         val puzzle = dev.connie.sudoku.model.Puzzle(id = "dsn-20261213-thermo-1", title = "Designed Warm Thermos", rows = 9, cols = 9, digits = (1..9).toList(), boxRows = 3, boxCols = 3,
             constraints = listOf(dev.connie.sudoku.model.RowsSpec(), dev.connie.sudoku.model.ColumnsSpec(), dev.connie.sudoku.model.BoxesSpec(), dev.connie.sudoku.model.AntiKnightSpec()))
         val row = GeneratorCli.designedEntry(puzzle, "2026-12-13T00:00:00Z")

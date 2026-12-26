@@ -51,7 +51,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.connie.sudoku.catalog.CatalogIndex
 import dev.connie.sudoku.progress.ProgressNote
 import dev.connie.sudoku.progress.ProgressStatus
 import dev.connie.sudoku.progress.formatElapsed
@@ -91,12 +90,15 @@ private fun medalPalette(medal: DailyMedal): MedalPalette = when (medal) {
 @Composable
 internal fun DailyHomeScreen(
     library: PuzzleLibrary,
-    catalog: CatalogIndex?,
+    manifest: DailyManifest?,
+    loadedDays: Map<String, DailyDayIndex>,
+    loadingDate: String?,
     refreshing: Boolean,
     progressNotes: Map<String, ProgressNote>,
     cachedIds: Set<String>,
     bodyHashes: Map<String, String>,
-    onRefresh: () -> Unit,
+    onSelectDay: (String) -> Unit,
+    onRefresh: (selectedDate: String?) -> Unit,
     newHint: String?,
     onShown: () -> Unit,
     onSettings: () -> Unit,
@@ -104,11 +106,12 @@ internal fun DailyHomeScreen(
 ) {
     LaunchedEffect(Unit) { onShown() }
 
-    val summary = remember(catalog, progressNotes, cachedIds, bodyHashes) {
-        val entries = catalog?.puzzles.orEmpty()
-        val cachedBodies = entries.mapNotNull { e -> library.peekPuzzle(e.id)?.let { e.id to it } }.toMap()
-        buildDailyCatalogSummary(
-            entries = entries,
+    val summary = remember(manifest, loadedDays, progressNotes, cachedIds, bodyHashes) {
+        val allEntries = loadedDays.values.flatMap { it.puzzles }
+        val cachedBodies = allEntries.mapNotNull { e -> library.peekPuzzle(e.id)?.let { e.id to it } }.toMap()
+        buildDailyCatalogSummaryFromManifest(
+            manifest = manifest,
+            loadedDays = loadedDays,
             progressNotes = progressNotes,
             cachedIds = cachedIds,
             bodyHashes = bodyHashes,
@@ -122,7 +125,10 @@ internal fun DailyHomeScreen(
     }
     LaunchedEffect(selectedDay?.day?.iso()) {
         val iso = selectedDay?.day?.iso().orEmpty()
-        if (iso.isNotEmpty() && selectedIso.isEmpty()) selectedIso = iso
+        if (iso.isNotEmpty()) {
+            if (selectedIso.isEmpty()) selectedIso = iso
+            onSelectDay(iso)
+        }
     }
 
     var showTrophies by remember { mutableStateOf(false) }
@@ -134,7 +140,7 @@ internal fun DailyHomeScreen(
 
     PullToRefreshBox(
         isRefreshing = refreshing,
-        onRefresh = onRefresh,
+        onRefresh = { onRefresh(selectedDay?.day?.iso()) },
         modifier = Modifier
             .fillMaxSize()
             .background(Paper)
@@ -238,7 +244,10 @@ internal fun DailyHomeScreen(
                     DateSelectorRow(
                         days = summary.days,
                         selectedIso = selectedDay?.day?.iso().orEmpty(),
-                        onSelect = { selectedIso = it.iso() },
+                        onSelect = {
+                            selectedIso = it.iso()
+                            onSelectDay(it.iso())
+                        },
                     )
                 }
 
@@ -247,14 +256,37 @@ internal fun DailyHomeScreen(
                         DayProgressCard(group = selectedDay)
                     }
 
-                    items(
-                        items = selectedDay.puzzles,
-                        key = { it.entry.id },
-                    ) { item ->
-                        DailyPuzzleCard(
-                            item = item,
-                            onClick = { onOpen(item.entry.id, true) },
-                        )
+                    if (!selectedDay.loaded) {
+                        item(key = "loading-${selectedDay.day.iso()}") {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = CardSurface,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, CardBorder, RoundedCornerShape(14.dp)),
+                            ) {
+                                Text(
+                                    text = if (loadingDate == selectedDay.day.iso() || refreshing) {
+                                        "Loading puzzles for ${selectedDay.day.formatShort()}..."
+                                    } else {
+                                        "Offline — pull down to load ${selectedDay.day.formatShort()}."
+                                    },
+                                    color = MutedInk,
+                                    fontSize = 14.sp,
+                                    modifier = Modifier.padding(16.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        items(
+                            items = selectedDay.puzzles,
+                            key = { it.entry.id },
+                        ) { item ->
+                            DailyPuzzleCard(
+                                item = item,
+                                onClick = { onOpen(item.entry.id, true) },
+                            )
+                        }
                     }
                 }
             }
@@ -319,10 +351,16 @@ private fun StreakSummaryCard(
                     "${DailyMedal.SILVER.emoji} Silver earned for ${latest.formatShort()} · Solve a Tricky+ puzzle for Gold."
                 streaks.latestDayMedal == DailyMedal.BRONZE ->
                     "${DailyMedal.BRONZE.emoji} Bronze earned for ${latest.formatShort()} · Solve a Moderate+ puzzle for Silver."
+                streaks.latestDaySolved == 0 -> {
+                    if (streaks.currentStreak > 0) {
+                        "Solve 1 puzzle from ${latest.formatShort()} to extend your ${streaks.currentStreak}-day streak (3 for Bronze)."
+                    } else {
+                        "Solve 1 puzzle from ${latest.formatShort()} to start a streak (3 for Bronze)."
+                    }
+                }
                 else -> {
                     val remaining = (DAILY_MEDAL_TARGET - streaks.latestDaySolved).coerceAtLeast(1)
-                    val suffix = if (streaks.currentStreak > 0) " for Bronze & to extend your ${streaks.currentStreak}-day streak." else " for Bronze."
-                    "Solve $remaining more from ${latest.formatShort()}$suffix"
+                    "Streak active · Solve $remaining more from ${latest.formatShort()} for Bronze."
                 }
             }
             val promptColor = when (streaks.latestDayMedal) {

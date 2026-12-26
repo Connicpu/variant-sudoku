@@ -92,6 +92,11 @@ internal class SolveLogFiles(private val root: File) {
         file.delete()
     }
 
+    fun clearAll() {
+        activeDir.deleteRecursively()
+        queueDir.deleteRecursively()
+    }
+
     private fun trimQueue() {
         val files = queued()
         val extra = files.size - SOLVE_LOG_MAX_QUEUE
@@ -268,6 +273,14 @@ class AndroidSolveLogs(
 
     fun flushBlocking() {
         uploader.flush()
+    }
+
+    override fun discardPending() {
+        synchronized(lock) {
+            current = null
+            recording = false
+            files.clearAll()
+        }
     }
 
     private fun recoverSolvedLocked(puzzle: Puzzle, nowEpochMillis: Long) {

@@ -212,6 +212,7 @@ data class DailyReleaseGroup(
     val totalCount: Int,
     val medal: DailyMedal,
     val fullClear: Boolean,
+    val loaded: Boolean = true,
 ) {
     val medalEarned: Boolean get() = medal.earned
     val goldEarned: Boolean get() = medal == DailyMedal.GOLD
@@ -329,45 +330,51 @@ private fun clueDensityRank(puzzle: Puzzle?): Int {
 }
 
 /**
- * Computes daily streaks using consecutive Gregorian calendar days with at least [DailyMedal.BRONZE].
- * If the latest release day has not yet earned a medal, an active streak ending on the
- * immediately preceding calendar day stays alive so completing today's 3 extends it.
+ * Computes Flow Free–style forgiving streaks from active days (>= 1 puzzle solved):
+ * - From the earliest active day through yesterday (`latestEpoch - 1`):
+ *     - Active day (>= 1 solve): `streak += 1`, `bestStreak = max(bestStreak, streak)`
+ *     - Missed calendar day (0 solves): `streak = max(0, streak - 1)`
+ * - On today (`latestEpoch`):
+ *     - If active today (>= 1 solve): `streak += 1`, `bestStreak = max(bestStreak, streak)`
+ *     - If not yet active today: leave `streak` unchanged (do not decrement for an in-progress day).
  */
 fun computeStreaks(daysDescending: List<DailyReleaseGroup>): DailyStreakSummary {
-    val medalEpochDays = daysDescending.filter { it.medalEarned }.map { it.day.toEpochDay() }.distinct().sorted()
-    val medalSet = medalEpochDays.toHashSet()
-
-    var bestStreak = 0
-    var run = 0
-    var prev: Long? = null
-    for (epoch in medalEpochDays) {
-        run = if (prev != null && epoch == prev + 1L) run + 1 else 1
-        if (run > bestStreak) bestStreak = run
-        prev = epoch
-    }
+    val activeEpochDays = daysDescending
+        .filter { it.solvedCount >= 1 }
+        .map { it.day.toEpochDay() }
+        .distinct()
+        .sorted()
+    val activeSet = activeEpochDays.toHashSet()
 
     val latest = daysDescending.firstOrNull()
     var currentStreak = 0
-    if (latest != null) {
-        val latestEpoch = latest.day.toEpochDay()
-        val anchor = when {
-            latestEpoch in medalSet -> latestEpoch
-            (latestEpoch - 1L) in medalSet -> latestEpoch - 1L
-            else -> null
-        }
-        if (anchor != null) {
-            var cursor = anchor
-            while (cursor in medalSet) {
-                currentStreak++
-                cursor -= 1L
+    var bestStreak = 0
+
+    if (activeEpochDays.isNotEmpty()) {
+        val earliestEpoch = activeEpochDays.first()
+        val latestEpoch = maxOf(latest?.day?.toEpochDay() ?: activeEpochDays.last(), activeEpochDays.last())
+
+        var day = earliestEpoch
+        while (day < latestEpoch) {
+            if (day in activeSet) {
+                currentStreak += 1
+                if (currentStreak > bestStreak) bestStreak = currentStreak
+            } else {
+                currentStreak = (currentStreak - 1).coerceAtLeast(0)
             }
+            day += 1L
+        }
+        if (latestEpoch in activeSet) {
+            currentStreak += 1
+            if (currentStreak > bestStreak) bestStreak = currentStreak
         }
     }
 
+    val medalDays = daysDescending.count { it.medalEarned }
     return DailyStreakSummary(
         currentStreak = currentStreak,
         bestStreak = bestStreak,
-        medalDays = medalSet.size,
+        medalDays = medalDays,
         bronzeDays = daysDescending.count { it.medal == DailyMedal.BRONZE },
         silverDays = daysDescending.count { it.medal == DailyMedal.SILVER },
         goldDays = daysDescending.count { it.medal == DailyMedal.GOLD },
@@ -397,28 +404,28 @@ private fun buildTrophies(streaks: DailyStreakSummary, solvedRecipes: Set<String
     Trophy(
         id = "streak-3",
         title = "3-Day Streak",
-        description = "Earn at least Bronze on 3 consecutive days.",
+        description = "Reach a 3-day streak (solve 1+ puzzle/day; missed days decay by 1).",
         current = streaks.bestStreak.coerceAtMost(3),
         target = 3,
     ),
     Trophy(
         id = "streak-7",
         title = "7-Day Streak",
-        description = "Earn at least Bronze on 7 consecutive days.",
+        description = "Reach a 7-day streak (solve 1+ puzzle/day; missed days decay by 1).",
         current = streaks.bestStreak.coerceAtMost(7),
         target = 7,
     ),
     Trophy(
         id = "streak-14",
         title = "14-Day Streak",
-        description = "Earn at least Bronze on 14 consecutive days.",
+        description = "Reach a 14-day streak (solve 1+ puzzle/day; missed days decay by 1).",
         current = streaks.bestStreak.coerceAtMost(14),
         target = 14,
     ),
     Trophy(
         id = "streak-30",
         title = "30-Day Streak",
-        description = "Earn at least Bronze on 30 consecutive days.",
+        description = "Reach a 30-day streak (solve 1+ puzzle/day; missed days decay by 1).",
         current = streaks.bestStreak.coerceAtMost(30),
         target = 30,
     ),
@@ -479,3 +486,86 @@ fun playInfoDisplay(dailyEdition: Boolean, hasActiveRules: Boolean): PlayInfoDis
             showRulesSubheading = true,
         )
     }
+
+/**
+ * Builds the Daily summary from the day-partitioned [manifest] and locally loaded [loadedDays].
+ * Every date in [manifest] appears in the date strip (newest first); days whose JSON has been
+ * loaded carry their sorted puzzle list, medals, and streaks, while unloaded days retain their
+ * manifest puzzle count until selected.
+ */
+fun buildDailyCatalogSummaryFromManifest(
+    manifest: DailyManifest?,
+    loadedDays: Map<String, DailyDayIndex>,
+    progressNotes: Map<String, ProgressNote>,
+    cachedIds: Set<String> = emptySet(),
+    bodyHashes: Map<String, String> = emptyMap(),
+    cachedBodies: Map<String, Puzzle> = emptyMap(),
+): DailyCatalogSummary {
+    if (manifest == null && loadedDays.isEmpty()) {
+        return buildDailyCatalogSummary(emptyList(), progressNotes, cachedIds, bodyHashes, cachedBodies)
+    }
+    val solvedRecipes = mutableSetOf<String>()
+    val dateCounts = LinkedHashMap<String, Int>()
+    if (manifest != null) {
+        for (entry in manifest.days) dateCounts[entry.date] = entry.count
+    }
+    for ((date, dayIndex) in loadedDays) {
+        if (date !in dateCounts) dateCounts[date] = dayIndex.puzzles.size
+    }
+
+    val groups = dateCounts.entries.mapNotNull { (iso, manifestCount) ->
+        val releaseDay = ReleaseDay.parse("", iso) ?: return@mapNotNull null
+        val dayIndex = loadedDays[iso]
+        if (dayIndex == null) {
+            DailyReleaseGroup(
+                day = releaseDay,
+                puzzles = emptyList(),
+                solvedCount = 0,
+                totalCount = manifestCount,
+                medal = DailyMedal.NONE,
+                fullClear = false,
+                loaded = false,
+            )
+        } else {
+            val designed = filterDesignedCatalog(dayIndex.puzzles)
+            val items = designed.map { entry ->
+                val recipe = designedRecipeKey(entry)
+                val glance = shownProgress(progressNotes[entry.id], bodyHashes[entry.id])
+                val item = DailyPuzzleItem(
+                    entry = entry,
+                    releaseDay = releaseDay,
+                    difficulty = actualDifficulty(entry),
+                    ruleChips = designedRuleChips(entry),
+                    recipeKey = recipe,
+                    progress = glance,
+                    cached = entry.id in cachedIds,
+                )
+                if (item.solved && recipe in VARIETY_RECIPES) solvedRecipes += recipe
+                item
+            }.sortedWith(
+                compareBy<DailyPuzzleItem>(
+                    { it.difficulty.tier },
+                    { clueDensityRank(cachedBodies[it.entry.id]) },
+                    { it.entry.title.lowercase() },
+                    { it.entry.id },
+                ),
+            )
+            val solvedItems = items.filter { it.solved }
+            val solved = solvedItems.size
+            val medal = dailyMedalFor(solvedItems.map { it.difficulty })
+            DailyReleaseGroup(
+                day = releaseDay,
+                puzzles = items,
+                solvedCount = solved,
+                totalCount = items.size,
+                medal = medal,
+                fullClear = items.isNotEmpty() && solved >= items.size,
+                loaded = true,
+            )
+        }
+    }.sortedByDescending { it.day }
+
+    val streaks = computeStreaks(groups)
+    val trophies = buildTrophies(streaks, solvedRecipes)
+    return DailyCatalogSummary(days = groups, streaks = streaks, trophies = trophies)
+}

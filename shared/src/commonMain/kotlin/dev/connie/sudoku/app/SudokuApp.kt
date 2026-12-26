@@ -338,6 +338,10 @@ private class ShellState(catalog: CatalogIndex?) {
     var downloadIndex by mutableIntStateOf(0)
     var downloadTotal by mutableIntStateOf(0)
     var autoUpdate by mutableStateOf(true)
+    var shareSolveTraces by mutableStateOf(true)
+    var dailyManifest by mutableStateOf<DailyManifest?>(null)
+    var dailyDays by mutableStateOf<Map<String, DailyDayIndex>>(emptyMap())
+    var dailyLoadingDate by mutableStateOf<String?>(null)
 }
 
 @Composable
@@ -363,8 +367,15 @@ private fun SudokuScaffold(host: SudokuHost, dailyEdition: Boolean) {
     fun back() {
         if (!browserHistoryBack()) nav.popBackStack()
     }
+    val dailyClient = remember(library) { library.dailyIndexClient() }
     val shell = remember {
-        ShellState(library.cachedIndex()).also { it.autoUpdate = library.autoUpdateEnabled() }
+        ShellState(if (dailyEdition) null else library.cachedIndex()).also {
+            it.autoUpdate = library.autoUpdateEnabled()
+            it.shareSolveTraces = library.shareSolveTracesEnabled()
+        }
+    }
+    val solveLogs = remember(host.solveLogs, shell) {
+        ToggleableSolveLogSink(host.solveLogs) { shell.shareSolveTraces }
     }
 
     fun adoptBodies() {
@@ -463,8 +474,100 @@ private fun SudokuScaffold(host: SudokuHost, dailyEdition: Boolean) {
         }
     }
 
+    fun publishDailyCatalog(manifest: DailyManifest?, days: Map<String, DailyDayIndex>) {
+        val allPuzzles = days.values.flatMap { it.puzzles }
+        if (allPuzzles.isNotEmpty() || manifest != null) {
+            shell.catalog = CatalogIndex(
+                updatedAt = manifest?.updatedAt.orEmpty(),
+                puzzles = allPuzzles,
+            )
+        }
+    }
+
+    fun selectDailyDay(date: String, force: Boolean = false) {
+        val expected = shell.dailyManifest?.days?.firstOrNull { it.date == date }?.updatedAt
+        val existing = shell.dailyDays[date]
+        if (!force && existing != null && (expected.isNullOrBlank() || existing.updatedAt == expected)) {
+            return
+        }
+        scope.launch {
+            shell.dailyLoadingDate = date
+            try {
+                val loaded = withContext(IoDispatcher) {
+                    dailyClient.loadDay(date, expectedUpdatedAt = expected, force = force)
+                }
+                val updated = shell.dailyDays + (date to loaded)
+                shell.dailyDays = updated
+                publishDailyCatalog(shell.dailyManifest, updated)
+                shell.catalog?.let { reloadPlan(it) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // Keep any previously cached day or show offline message in UI.
+            } finally {
+                if (shell.dailyLoadingDate == date) shell.dailyLoadingDate = null
+            }
+        }
+    }
+
+    fun refreshDaily(selectedDate: String?, forceDay: Boolean) {
+        scope.launch {
+            shell.refreshing = true
+            try {
+                val manifest = try {
+                    withContext(IoDispatcher) { dailyClient.refreshManifest() }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    val saved = shell.dailyManifest
+                    if (saved != null) {
+                        shell.status = "Offline. Showing cached daily puzzles."
+                    } else {
+                        shell.status = error.message ?: "Could not refresh daily puzzles."
+                    }
+                    return@launch
+                }
+                shell.dailyManifest = manifest
+                val cachedMap = withContext(IoDispatcher) {
+                    dailyClient.cachedDays(manifest.days.map { it.date })
+                }
+                var merged = shell.dailyDays + cachedMap
+                shell.dailyDays = merged
+
+                val targetEntry = manifest.days.firstOrNull { it.date == selectedDate } ?: manifest.days.firstOrNull()
+                if (targetEntry != null) {
+                    val loaded = runCatching {
+                        withContext(IoDispatcher) {
+                            dailyClient.loadDay(targetEntry.date, expectedUpdatedAt = targetEntry.updatedAt, force = forceDay)
+                        }
+                    }.getOrNull()
+                    if (loaded != null) {
+                        merged = merged + (targetEntry.date to loaded)
+                        shell.dailyDays = merged
+                    }
+                }
+
+                val progressDays = runCatching {
+                    withContext(IoDispatcher) {
+                        dailyClient.syncDaysForProgress(manifest, shell.progressNotes.keys)
+                    }
+                }.getOrDefault(emptyMap())
+                if (progressDays.isNotEmpty()) {
+                    merged = merged + progressDays
+                    shell.dailyDays = merged
+                }
+
+                publishDailyCatalog(manifest, merged)
+                shell.catalog?.let { reloadPlan(it) }
+                shell.status = null
+            } finally {
+                shell.refreshing = false
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
-        host.solveLogs.flush()
+        solveLogs.flush()
         val notes = withContext(IoDispatcher) {
             SamplePuzzles.all.forEach { library.rememberPuzzle(it) }
             library.loadCachedIds()
@@ -478,9 +581,23 @@ private fun SudokuScaffold(host: SudokuHost, dailyEdition: Boolean) {
         }
         shell.progressNotes = notes
         adoptBodies()
-        val cached = shell.catalog
-        if (cached != null) reloadPlan(cached)
-        refreshCatalog(quietAfter = true)
+        if (dailyEdition) {
+            val cachedManifest = withContext(IoDispatcher) { dailyClient.cachedManifest() }
+            if (cachedManifest != null) {
+                shell.dailyManifest = cachedManifest
+                val cachedDays = withContext(IoDispatcher) {
+                    dailyClient.cachedDays(cachedManifest.days.map { it.date })
+                }
+                shell.dailyDays = cachedDays
+                publishDailyCatalog(cachedManifest, cachedDays)
+                shell.catalog?.let { reloadPlan(it) }
+            }
+            refreshDaily(selectedDate = null, forceDay = false)
+        } else {
+            val cached = shell.catalog
+            if (cached != null) reloadPlan(cached)
+            refreshCatalog(quietAfter = true)
+        }
     }
 
     // Built once. A new graph on a later composition clears the back stack.
@@ -490,14 +607,17 @@ private fun SudokuScaffold(host: SudokuHost, dailyEdition: Boolean) {
                 if (dailyEdition) {
                     DailyHomeScreen(
                         library = library,
-                        catalog = shell.catalog,
+                        manifest = shell.dailyManifest,
+                        loadedDays = shell.dailyDays,
+                        loadingDate = shell.dailyLoadingDate,
                         refreshing = shell.refreshing,
                         progressNotes = shell.progressNotes,
                         cachedIds = shell.cachedIds,
                         bodyHashes = shell.bodyHashes,
-                        onRefresh = { refreshCatalog(quietAfter = false) },
+                        onSelectDay = { date -> selectDailyDay(date) },
+                        onRefresh = { selectedDate -> refreshDaily(selectedDate = selectedDate, forceDay = true) },
                         newHint = shell.offlinePlan?.newLabel(),
-                        onShown = { host.solveLogs.flush() },
+                        onShown = { solveLogs.flush() },
                         onSettings = {
                             nav.navigate(SettingsRoute) { launchSingleTop = true }
                         },
@@ -517,7 +637,7 @@ private fun SudokuScaffold(host: SudokuHost, dailyEdition: Boolean) {
                         bodyHashes = shell.bodyHashes,
                         onRefresh = { refreshCatalog(quietAfter = false) },
                         newHint = shell.offlinePlan?.newLabel(),
-                        onShown = { host.solveLogs.flush() },
+                        onShown = { solveLogs.flush() },
                         onSettings = {
                             nav.navigate(SettingsRoute) { launchSingleTop = true }
                         },
@@ -540,6 +660,15 @@ private fun SudokuScaffold(host: SudokuHost, dailyEdition: Boolean) {
                     onAutoUpdate = { enabled ->
                         shell.autoUpdate = enabled
                         library.setAutoUpdateEnabled(enabled)
+                    },
+                    shareSolveTraces = shell.shareSolveTraces,
+                    onShareSolveTraces = { enabled ->
+                        shell.shareSolveTraces = enabled
+                        library.setShareSolveTracesEnabled(enabled)
+                        if (!enabled) solveLogs.discardPending()
+                    },
+                    onPrivacyPolicy = {
+                        host.openUrl("${library.baseUrl().trimEnd('/')}/privacy.html")
                     },
                     onDownload = { startDownload() },
                     onCancelDownload = {
@@ -572,7 +701,7 @@ private fun SudokuScaffold(host: SudokuHost, dailyEdition: Boolean) {
                     onServer = entry.arguments?.read { getIntOrNull("onServer") } == 1,
                     library = library,
                     progress = progress,
-                    solveLogs = host.solveLogs,
+                    solveLogs = solveLogs,
                     openUrl = host::openUrl,
                     videoUrl = listed?.videoUrl,
                     sourceUrl = listed?.sourceUrl,
@@ -829,6 +958,9 @@ private fun SettingsScreen(
     downloadTotal: Int,
     autoUpdate: Boolean,
     onAutoUpdate: (Boolean) -> Unit,
+    shareSolveTraces: Boolean,
+    onShareSolveTraces: (Boolean) -> Unit,
+    onPrivacyPolicy: () -> Unit,
     onDownload: () -> Unit,
     onCancelDownload: () -> Unit,
     onRemoveOffline: () -> Unit,
@@ -856,6 +988,33 @@ private fun SettingsScreen(
                 onRemove = { confirmRemove = true },
             )
             status?.let { Text(it, color = Color(0xFF9C3B2E), fontSize = 13.sp) }
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Privacy", color = GridInk, fontWeight = FontWeight.Medium)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Share anonymous solve traces", color = GridInk, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            "Anonymous move timings used only to improve puzzles, never sold.",
+                            color = GridInk.copy(alpha = 0.7f),
+                            fontSize = 12.sp,
+                        )
+                    }
+                    Switch(checked = shareSolveTraces, onCheckedChange = onShareSolveTraces)
+                }
+                TextButton(
+                    onClick = onPrivacyPolicy,
+                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+                ) {
+                    Text("Privacy Policy", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                }
+            }
         }
     }
     if (confirmRemove) {

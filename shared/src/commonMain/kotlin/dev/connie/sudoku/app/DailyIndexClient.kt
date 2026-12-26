@@ -1,0 +1,127 @@
+package dev.connie.sudoku.app
+
+import dev.connie.sudoku.catalog.CatalogEntry
+import dev.connie.sudoku.catalog.DEFAULT_CATALOG_BASE_URL
+import dev.connie.sudoku.io.PuzzleJson
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class DailyManifestEntry(
+    val date: String,
+    val count: Int,
+    val updatedAt: String = "",
+)
+
+@Serializable
+data class DailyManifest(
+    val version: Int = 1,
+    val updatedAt: String = "",
+    val days: List<DailyManifestEntry> = emptyList(),
+)
+
+@Serializable
+data class DailyDayIndex(
+    val version: Int = 1,
+    val date: String,
+    val updatedAt: String = "",
+    val puzzles: List<CatalogEntry> = emptyList(),
+)
+
+fun dailyManifestUrl(baseUrl: String): String =
+    "${baseUrl.trimEnd('/')}/daily/manifest.json"
+
+fun dailyDayUrl(baseUrl: String, date: String): String =
+    "${baseUrl.trimEnd('/')}/daily/$date.json"
+
+/**
+ * Client for the day-partitioned static index (`daily/manifest.json` + `daily/YYYY-MM-DD.json`)
+ * used by the Daily edition. Past days whose `updatedAt` matches the manifest are served from
+ * local disk cache with zero network requests.
+ */
+class DailyIndexClient(
+    private val files: TextFiles,
+    private val http: HttpGet,
+    private val baseUrl: String = DEFAULT_CATALOG_BASE_URL,
+) {
+    fun cachedManifest(): DailyManifest? {
+        val body = files.read(MANIFEST_PATH) ?: return null
+        return runCatching { PuzzleJson.json.decodeFromString(DailyManifest.serializer(), body) }.getOrNull()
+    }
+
+    fun cachedDay(date: String): DailyDayIndex? {
+        val body = files.read(dayPath(date)) ?: return null
+        return runCatching { PuzzleJson.json.decodeFromString(DailyDayIndex.serializer(), body) }.getOrNull()
+    }
+
+    fun cachedDays(dates: Collection<String>): Map<String, DailyDayIndex> {
+        val out = LinkedHashMap<String, DailyDayIndex>()
+        for (date in dates) {
+            cachedDay(date)?.let { out[date] = it }
+        }
+        return out
+    }
+
+    fun refreshManifest(): DailyManifest {
+        val body = http.get(dailyManifestUrl(baseUrl))
+        val manifest = PuzzleJson.json.decodeFromString(DailyManifest.serializer(), body)
+        files.write(MANIFEST_PATH, body)
+        return manifest
+    }
+
+    /**
+     * Loads a single day's puzzle index. Returns the local cached copy immediately when its
+     * `updatedAt` matches [expectedUpdatedAt] (unless [force] is true). Falls back to a cached
+     * copy if the network is unreachable.
+     */
+    fun loadDay(
+        date: String,
+        expectedUpdatedAt: String? = null,
+        force: Boolean = false,
+    ): DailyDayIndex {
+        val cached = cachedDay(date)
+        if (!force && cached != null && isCacheFresh(cached.updatedAt, expectedUpdatedAt)) {
+            return cached
+        }
+        return try {
+            val body = http.get(dailyDayUrl(baseUrl, date))
+            val fresh = PuzzleJson.json.decodeFromString(DailyDayIndex.serializer(), body)
+            files.write(dayPath(date), body)
+            fresh
+        } catch (error: Exception) {
+            cached ?: throw error
+        }
+    }
+
+    /**
+     * Ensures every release day referenced by [progressIds] (that exists in [manifest]) is cached
+     * locally so streaks, Bronze/Silver/Gold medals, and Trophy Shelf progress stay accurate.
+     */
+    fun syncDaysForProgress(
+        manifest: DailyManifest,
+        progressIds: Set<String>,
+    ): Map<String, DailyDayIndex> {
+        val byDate = manifest.days.associateBy { it.date }
+        val neededDates = progressIds.mapNotNull { id ->
+            ReleaseDay.parse(id, "")?.iso()?.takeIf { it in byDate }
+        }.toSet()
+
+        val loaded = LinkedHashMap<String, DailyDayIndex>()
+        for (date in neededDates) {
+            val entry = byDate[date] ?: continue
+            runCatching { loadDay(date, expectedUpdatedAt = entry.updatedAt) }
+                .getOrNull()
+                ?.let { loaded[date] = it }
+        }
+        return loaded
+    }
+
+    private fun isCacheFresh(cachedUpdatedAt: String, expectedUpdatedAt: String?): Boolean {
+        if (expectedUpdatedAt.isNullOrBlank()) return true
+        return cachedUpdatedAt == expectedUpdatedAt
+    }
+
+    companion object {
+        private const val MANIFEST_PATH = "daily/manifest.json"
+        private fun dayPath(date: String): String = "daily/$date.json"
+    }
+}

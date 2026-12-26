@@ -59,6 +59,13 @@ class PuzzleLibrary(
         prefs.putBoolean(KEY_AUTO_UPDATE, enabled)
     }
 
+    /** Anonymous solve trace sharing to improve puzzle difficulty. Missing means on. */
+    fun shareSolveTracesEnabled(): Boolean = prefs.getBoolean(KEY_SHARE_SOLVE_TRACES, true)
+
+    fun setShareSolveTracesEnabled(enabled: Boolean) {
+        prefs.putBoolean(KEY_SHARE_SOLVE_TRACES, enabled)
+    }
+
     /** A filter section on the puzzle list. Missing means collapsed. */
     fun filterSectionExpanded(name: String): Boolean = prefs.getBoolean(filterKey(name), false)
 
@@ -67,6 +74,8 @@ class PuzzleLibrary(
     }
 
     fun baseUrl(): String = catalogBaseUrl
+
+    fun dailyIndexClient(): DailyIndexClient = DailyIndexClient(files, http, catalogBaseUrl)
 
     fun cachedIndex(): CatalogIndex? {
         val body = files.read("index.json") ?: return null
@@ -309,6 +318,7 @@ class PuzzleLibrary(
         private const val KEY_BASE = "base_url"
         private const val KEY_DESCRIPTION = "description_expanded"
         private const val KEY_AUTO_UPDATE = "offline_auto_update"
+        private const val KEY_SHARE_SOLVE_TRACES = "share_solve_traces"
 
         private fun filterKey(name: String) = "filter_open_$name"
     }

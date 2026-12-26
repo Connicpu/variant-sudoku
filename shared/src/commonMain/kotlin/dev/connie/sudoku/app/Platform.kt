@@ -63,8 +63,10 @@ interface SudokuHost {
     val library: PuzzleLibrary
     val progress: ProgressStore
     val solveLogs: SolveLogSink get() = SilentSolveLogs
+    val appVersion: String get() = ""
     fun unmeteredNetwork(): Boolean
     fun openUrl(url: String)
+    suspend fun registerOwnerDevice(url: String = OWNER_REGISTER_URL): String? = null
 }
 
 internal expect val IoDispatcher: CoroutineDispatcher

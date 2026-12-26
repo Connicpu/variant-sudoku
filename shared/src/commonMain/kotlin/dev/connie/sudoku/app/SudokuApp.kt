@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -347,6 +348,7 @@ private class ShellState(catalog: CatalogIndex?) {
     var downloadTotal by mutableIntStateOf(0)
     var autoUpdate by mutableStateOf(true)
     var shareSolveTraces by mutableStateOf(true)
+    var ownerRegistered by mutableStateOf(false)
     var dailyManifest by mutableStateOf<DailyManifest?>(null)
     var dailyDays by mutableStateOf<Map<String, DailyDayIndex>>(emptyMap())
     var dailyLoadingDate by mutableStateOf<String?>(null)
@@ -407,6 +409,7 @@ private fun SudokuScaffold(
         ShellState(if (dailyEdition) null else library.cachedIndex()).also {
             it.autoUpdate = library.autoUpdateEnabled()
             it.shareSolveTraces = library.shareSolveTracesEnabled()
+            it.ownerRegistered = library.ownerTraceKey() != null
         }
     }
     val solveLogs = remember(host.solveLogs, shell) {
@@ -707,6 +710,22 @@ private fun SudokuScaffold(
                     onPrivacyPolicy = {
                         host.openUrl("${library.baseUrl().trimEnd('/')}/privacy.html")
                     },
+                    appVersion = host.appVersion,
+                    ownerRegistered = shell.ownerRegistered,
+                    onRegisterOwner = {
+                        val key = host.registerOwnerDevice()
+                        if (key != null) {
+                            library.setOwnerTraceKey(key)
+                            shell.ownerRegistered = true
+                            true
+                        } else {
+                            false
+                        }
+                    },
+                    onClearOwner = {
+                        library.setOwnerTraceKey(null)
+                        shell.ownerRegistered = false
+                    },
                     onDownload = { startDownload() },
                     onCancelDownload = {
                         quietSuppressed = true
@@ -1000,12 +1019,18 @@ private fun SettingsScreen(
     shareSolveTraces: Boolean,
     onShareSolveTraces: (Boolean) -> Unit,
     onPrivacyPolicy: () -> Unit,
+    appVersion: String,
+    ownerRegistered: Boolean,
+    onRegisterOwner: suspend () -> Boolean,
+    onClearOwner: () -> Unit,
     onDownload: () -> Unit,
     onCancelDownload: () -> Unit,
     onRemoveOffline: () -> Unit,
     onBack: () -> Unit,
 ) {
     var confirmRemove by remember { mutableStateOf(false) }
+    var showOwnerDialog by remember { mutableStateOf(false) }
+    val tapUnlock = remember { RapidTapUnlock() }
     Column(modifier = Modifier.fillMaxSize().systemSafePadding()) {
         PuzzleTopBar(title = "Settings", onBack = onBack)
         Column(
@@ -1058,6 +1083,22 @@ private fun SettingsScreen(
                     Text("Privacy Policy", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 }
             }
+            val versionText = if (appVersion.isNotBlank()) "Version $appVersion" else "Variant Sudoku"
+            Text(
+                text = versionText,
+                color = LocalAppPalette.current.mutedInk.copy(alpha = 0.7f),
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .padding(top = 20.dp, bottom = 8.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        if (tapUnlock.recordTap(uptimeMillis())) {
+                            showOwnerDialog = true
+                        }
+                    },
+            )
         }
     }
     if (confirmRemove) {
@@ -1076,6 +1117,119 @@ private fun SettingsScreen(
             },
         )
     }
+    if (showOwnerDialog) {
+        OwnerRegistrationDialog(
+            registered = ownerRegistered,
+            onRegister = onRegisterOwner,
+            onClear = onClearOwner,
+            onDismiss = { showOwnerDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun OwnerRegistrationDialog(
+    registered: Boolean,
+    onRegister: suspend () -> Boolean,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val palette = LocalAppPalette.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var justRegistered by remember { mutableStateOf(false) }
+
+    fun triggerRegister() {
+        if (busy) return
+        busy = true
+        errorMessage = null
+        justRegistered = false
+        scope.launch {
+            val ok = onRegister()
+            busy = false
+            if (ok) {
+                justRegistered = true
+            } else {
+                errorMessage = "Could not reach Tailscale registration server. Connect to Tailscale and try again."
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        containerColor = palette.cardSurface,
+        title = {
+            Text(
+                text = "Owner device",
+                color = palette.gridInk,
+                fontWeight = FontWeight.SemiBold,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = if (registered) {
+                        "Owner device registered. Solve traces from this device are tagged as owner traces."
+                    } else {
+                        "Register this device over Tailscale so solve traces are tagged as owner traces, even when off Tailscale."
+                    },
+                    color = palette.gridInk,
+                    fontSize = 14.sp,
+                )
+                if (busy) {
+                    Text(
+                        text = "Registering over Tailscale...",
+                        color = palette.mutedInk,
+                        fontSize = 13.sp,
+                    )
+                }
+                if (justRegistered) {
+                    Text(
+                        text = "Registration saved.",
+                        color = palette.ink,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                errorMessage?.let { msg ->
+                    Text(
+                        text = msg,
+                        color = palette.errorText,
+                        fontSize = 13.sp,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (registered) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        onClick = {
+                            onClear()
+                            justRegistered = false
+                            errorMessage = null
+                        },
+                        enabled = !busy,
+                    ) {
+                        Text("Clear registration", color = palette.errorText)
+                    }
+                    TextButton(onClick = { triggerRegister() }, enabled = !busy) {
+                        Text("Re-register", color = palette.ink)
+                    }
+                }
+            } else {
+                TextButton(onClick = { triggerRegister() }, enabled = !busy) {
+                    Text("Register this device", color = palette.ink, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) {
+                Text("Close", color = palette.mutedInk)
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)

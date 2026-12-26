@@ -73,6 +73,18 @@ class PuzzleLibrary(
         prefs.putString(KEY_APP_THEME, theme.key)
     }
 
+    /** Minted owner trace key (blank/null for standard anonymous traces). */
+    fun ownerTraceKey(): String? = prefs.getString(KEY_OWNER_TRACE_KEY)?.trim()?.takeIf { it.isNotEmpty() }
+
+    fun setOwnerTraceKey(key: String?) {
+        val trimmed = key?.trim().orEmpty()
+        if (trimmed.isEmpty()) {
+            prefs.remove(KEY_OWNER_TRACE_KEY)
+        } else {
+            prefs.putString(KEY_OWNER_TRACE_KEY, trimmed)
+        }
+    }
+
     /** A filter section on the puzzle list. Missing means collapsed. */
     fun filterSectionExpanded(name: String): Boolean = prefs.getBoolean(filterKey(name), false)
 
@@ -327,6 +339,7 @@ class PuzzleLibrary(
         private const val KEY_AUTO_UPDATE = "offline_auto_update"
         private const val KEY_SHARE_SOLVE_TRACES = "share_solve_traces"
         private const val KEY_APP_THEME = "app_theme"
+        private const val KEY_OWNER_TRACE_KEY = "owner_trace_key"
 
         private fun filterKey(name: String) = "filter_open_$name"
     }

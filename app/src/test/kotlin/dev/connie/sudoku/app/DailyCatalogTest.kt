@@ -222,4 +222,86 @@ class DailyCatalogTest {
         assertTrue(personal.showProseRules)
         assertTrue(personal.showRulesSubheading)
     }
+
+    @Test
+    fun calendarMonthGridAlignsWeekdaysAndHandlesLeapYears() {
+        // Dec 2026 starts on Tuesday (index 2 in Sun..Sat) and has 31 days -> 2 leading + 31 + 2 trailing = 35
+        val dec2026 = CalendarMonth(2026, 12)
+        assertEquals("December 2026", dec2026.formatLabel())
+        assertEquals(2, dec2026.firstWeekdaySundayZero())
+        val dec26 = ReleaseDay(2026, 12, 26)
+        assertEquals(6, dec26.dayOfWeekSundayZero()) // Saturday
+        val group = DailyReleaseGroup(
+            day = dec26,
+            puzzles = emptyList(),
+            solvedCount = 3,
+            totalCount = 10,
+            medal = DailyMedal.GOLD,
+            fullClear = false,
+            loaded = true,
+        )
+        val decCells = buildMonthCalendarCells(dec2026, mapOf(dec26 to group))
+        assertEquals(35, decCells.size)
+        assertEquals(0, decCells.size % 7)
+        assertEquals(null, decCells[0].day)
+        assertEquals(null, decCells[1].day)
+        assertEquals(ReleaseDay(2026, 12, 1), decCells[2].day)
+        assertEquals(group, decCells[2 + 25].group)
+        assertEquals(null, decCells[33].day)
+        assertEquals(null, decCells[34].day)
+
+        // Leap year Feb 2024 has 29 days, starts on Thursday (4) -> 4 + 29 + 2 = 35
+        val feb2024 = CalendarMonth(2024, 2)
+        assertEquals(29, feb2024.daysInMonth())
+        assertEquals(4, feb2024.firstWeekdaySundayZero())
+        val feb24Cells = buildMonthCalendarCells(feb2024, emptyMap())
+        assertEquals(35, feb24Cells.size)
+        assertEquals(ReleaseDay(2024, 2, 29), feb24Cells[4 + 28].day)
+
+        // Non-leap year Feb 2026 has 28 days, starts on Sunday (0) -> exact 28 cells (4 rows)
+        val feb2026 = CalendarMonth(2026, 2)
+        assertEquals(28, feb2026.daysInMonth())
+        assertEquals(0, feb2026.firstWeekdaySundayZero())
+        val feb26Cells = buildMonthCalendarCells(feb2026, emptyMap())
+        assertEquals(28, feb26Cells.size)
+    }
+
+    @Test
+    fun calendarMonthNavigationAndBoundsClampCleanly() {
+        val jan2027 = CalendarMonth(2027, 1)
+        assertEquals(CalendarMonth(2026, 12), jan2027.previous())
+        assertEquals(CalendarMonth(2027, 1), CalendarMonth(2026, 12).next())
+
+        val days = listOf(
+            DailyReleaseGroup(ReleaseDay(2026, 12, 26), emptyList(), 0, 5, DailyMedal.NONE, false),
+            DailyReleaseGroup(ReleaseDay(2026, 11, 15), emptyList(), 0, 5, DailyMedal.NONE, false),
+        )
+        val bounds = calendarMonthBounds(days)!!
+        assertEquals(CalendarMonth(2026, 11), bounds.earliest)
+        assertEquals(CalendarMonth(2026, 12), bounds.latest)
+        assertEquals(false, bounds.canGoPrevious(CalendarMonth(2026, 11)))
+        assertEquals(true, bounds.canGoNext(CalendarMonth(2026, 11)))
+        assertEquals(true, bounds.canGoPrevious(CalendarMonth(2026, 12)))
+        assertEquals(false, bounds.canGoNext(CalendarMonth(2026, 12)))
+        assertEquals(CalendarMonth(2026, 11), bounds.clamp(CalendarMonth(2026, 9)))
+        assertEquals(CalendarMonth(2026, 12), bounds.clamp(CalendarMonth(2027, 3)))
+    }
+
+    @Test
+    fun dailyStripSlicesSevenRecentDaysAndPinsOlderSelection() {
+        val groups = (26 downTo 15).map { d ->
+            DailyReleaseGroup(ReleaseDay(2026, 12, d), emptyList(), 0, 5, DailyMedal.NONE, false)
+        }
+        // Recent selection (within top 7): no pinned older pill
+        val recentStrip = buildDailyStripState(groups, "2026-12-22")
+        assertEquals(7, recentStrip.recentDays.size)
+        assertEquals(ReleaseDay(2026, 12, 26), recentStrip.recentDays.first().day)
+        assertEquals(ReleaseDay(2026, 12, 20), recentStrip.recentDays.last().day)
+        assertEquals(null, recentStrip.pinnedOlderDay)
+
+        // Older selection (outside top 7): pinnedOlderDay carries that older day
+        val olderStrip = buildDailyStripState(groups, "2026-12-16")
+        assertEquals(7, olderStrip.recentDays.size)
+        assertEquals(ReleaseDay(2026, 12, 16), olderStrip.pinnedOlderDay?.day)
+    }
 }

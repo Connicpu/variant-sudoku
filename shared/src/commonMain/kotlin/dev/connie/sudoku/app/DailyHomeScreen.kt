@@ -22,11 +22,13 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -48,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -132,6 +135,7 @@ internal fun DailyHomeScreen(
     }
 
     var showTrophies by remember { mutableStateOf(false) }
+    var showArchive by remember { mutableStateOf(false) }
 
     val safeInsets = WindowInsets.statusBars
         .union(WindowInsets.navigationBars)
@@ -248,6 +252,7 @@ internal fun DailyHomeScreen(
                             selectedIso = it.iso()
                             onSelectDay(it.iso())
                         },
+                        onOpenArchive = { showArchive = true },
                     )
                 }
 
@@ -298,6 +303,19 @@ internal fun DailyHomeScreen(
             trophies = summary.trophies,
             streaks = summary.streaks,
             onDismiss = { showTrophies = false },
+        )
+    }
+
+    if (showArchive && summary.days.isNotEmpty()) {
+        DailyArchiveCalendarDialog(
+            days = summary.days,
+            selectedDay = selectedDay?.day,
+            onSelect = { day ->
+                selectedIso = day.iso()
+                onSelectDay(day.iso())
+                showArchive = false
+            },
+            onDismiss = { showArchive = false },
         )
     }
 }
@@ -414,48 +432,102 @@ private fun DateSelectorRow(
     days: List<DailyReleaseGroup>,
     selectedIso: String,
     onSelect: (ReleaseDay) -> Unit,
+    onOpenArchive: () -> Unit,
 ) {
+    val strip = remember(days, selectedIso) { buildDailyStripState(days, selectedIso) }
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        for (group in days) {
-            val selected = group.day.iso() == selectedIso
-            val mp = medalPalette(group.medal)
-            val bg = if (selected) Ink else mp.wash
-            val border = if (selected) Ink else if (group.medalEarned) mp.accent.copy(alpha = 0.65f) else CardBorder
-            val titleColor = if (selected) Color.White else if (group.medalEarned) mp.ink else GridInk
-            val subColor = if (selected) Color.White.copy(alpha = 0.88f) else if (group.medalEarned) mp.ink else MutedInk
-            Column(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(bg)
-                    .border(1.dp, border, RoundedCornerShape(12.dp))
-                    .clickable { onSelect(group.day) }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = group.day.formatShort(),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = titleColor,
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            strip.pinnedOlderDay?.let { older ->
+                DateStripPill(
+                    group = older,
+                    selected = true,
+                    onClick = { onSelect(older.day) },
                 )
-                val badge = when {
-                    group.fullClear && group.medalEarned -> "${group.medal.emoji} All"
-                    group.medalEarned -> "${group.medal.emoji} ${group.solvedCount}"
-                    else -> "${group.solvedCount}/$DAILY_MEDAL_TARGET"
-                }
-                Text(
-                    text = badge,
-                    fontSize = 11.sp,
-                    fontWeight = if (group.medalEarned) FontWeight.SemiBold else FontWeight.Normal,
-                    color = subColor,
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(28.dp)
+                        .background(CardBorder),
+                )
+            }
+            for (group in strip.recentDays) {
+                DateStripPill(
+                    group = group,
+                    selected = group.day.iso() == selectedIso,
+                    onClick = { onSelect(group.day) },
                 )
             }
         }
+        Column(
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(CardSurface)
+                .border(1.dp, Ink.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                .clickable { onOpenArchive() }
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "\uD83D\uDCC5",
+                fontSize = 13.sp,
+            )
+            Text(
+                text = "Archive",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Ink,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DateStripPill(
+    group: DailyReleaseGroup,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val mp = medalPalette(group.medal)
+    val bg = if (selected) Ink else mp.wash
+    val border = if (selected) Ink else if (group.medalEarned) mp.accent.copy(alpha = 0.65f) else CardBorder
+    val titleColor = if (selected) Color.White else if (group.medalEarned) mp.ink else GridInk
+    val subColor = if (selected) Color.White.copy(alpha = 0.88f) else if (group.medalEarned) mp.ink else MutedInk
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(bg)
+            .border(1.dp, border, RoundedCornerShape(12.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = group.day.formatShort(),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = titleColor,
+        )
+        val badge = when {
+            group.fullClear && group.medalEarned -> "${group.medal.emoji} All"
+            group.medalEarned -> "${group.medal.emoji} ${group.solvedCount}"
+            else -> "${group.solvedCount}/$DAILY_MEDAL_TARGET"
+        }
+        Text(
+            text = badge,
+            fontSize = 11.sp,
+            fontWeight = if (group.medalEarned) FontWeight.SemiBold else FontWeight.Normal,
+            color = subColor,
+        )
     }
 }
 
@@ -746,4 +818,215 @@ private fun TrophyShelfDialog(
             }
         },
     )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DailyArchiveCalendarDialog(
+    days: List<DailyReleaseGroup>,
+    selectedDay: ReleaseDay?,
+    onSelect: (ReleaseDay) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val bounds = remember(days) { calendarMonthBounds(days) } ?: return
+    val daysByDate = remember(days) { days.associateBy { it.day } }
+    var displayedMonth by remember(selectedDay, bounds) {
+        val initial = (selectedDay ?: days.first().day).toCalendarMonth()
+        mutableStateOf(bounds.clamp(initial))
+    }
+    val cells = remember(displayedMonth, daysByDate) {
+        buildMonthCalendarCells(displayedMonth, daysByDate)
+    }
+    val weeks = remember(cells) { cells.chunked(7) }
+    val canPrev = bounds.canGoPrevious(displayedMonth)
+    val canNext = bounds.canGoNext(displayedMonth)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CardSurface,
+        shape = RoundedCornerShape(18.dp),
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                TextButton(
+                    onClick = { if (canPrev) displayedMonth = displayedMonth.previous() },
+                    enabled = canPrev,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = "\u2039",
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (canPrev) Ink else MutedInk.copy(alpha = 0.35f),
+                    )
+                }
+                Text(
+                    text = displayedMonth.formatLabel(),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = GridInk,
+                )
+                TextButton(
+                    onClick = { if (canNext) displayedMonth = displayedMonth.next() },
+                    enabled = canNext,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = "\u203A",
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (canNext) Ink else MutedInk.copy(alpha = 0.35f),
+                    )
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    for (label in listOf("S", "M", "T", "W", "T", "F", "S")) {
+                        Text(
+                            text = label,
+                            modifier = Modifier.weight(1f),
+                            textAlign = TextAlign.Center,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MutedInk,
+                        )
+                    }
+                }
+                for (week in weeks) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        for (cell in week) {
+                            val date = cell.day
+                            val group = cell.group
+                            if (date == null) {
+                                Box(modifier = Modifier.weight(1f).height(44.dp))
+                            } else if (group == null) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(44.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "${date.day}",
+                                        fontSize = 12.sp,
+                                        color = MutedInk.copy(alpha = 0.35f),
+                                    )
+                                }
+                            } else {
+                                val isSelected = date == selectedDay
+                                val mp = medalPalette(group.medal)
+                                val hasPartial = !group.medalEarned && group.solvedCount > 0
+                                val bg = when {
+                                    group.medalEarned -> mp.wash
+                                    hasPartial -> Color(0xFFF3EDE1)
+                                    else -> CardSurface
+                                }
+                                val borderColor = when {
+                                    isSelected -> Ink
+                                    group.medalEarned -> mp.accent.copy(alpha = 0.7f)
+                                    hasPartial -> Ink.copy(alpha = 0.35f)
+                                    else -> CardBorder
+                                }
+                                val borderWidth = if (isSelected) 2.dp else 1.dp
+                                val dayColor = when {
+                                    group.medalEarned -> mp.ink
+                                    else -> GridInk
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(44.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(bg)
+                                        .border(borderWidth, borderColor, RoundedCornerShape(10.dp))
+                                        .clickable { onSelect(date) }
+                                        .padding(vertical = 3.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    Text(
+                                        text = "${date.day}",
+                                        fontSize = 12.sp,
+                                        fontWeight = if (isSelected || group.medalEarned) FontWeight.Bold else FontWeight.Medium,
+                                        color = dayColor,
+                                        lineHeight = 14.sp,
+                                    )
+                                    when {
+                                        group.medalEarned -> {
+                                            Text(
+                                                text = group.medal.emoji,
+                                                fontSize = 10.sp,
+                                                lineHeight = 12.sp,
+                                            )
+                                        }
+                                        hasPartial -> {
+                                            Text(
+                                                text = "${group.solvedCount}/$DAILY_MEDAL_TARGET",
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Ink,
+                                                lineHeight = 11.sp,
+                                            )
+                                        }
+                                        else -> {
+                                            Box(modifier = Modifier.height(11.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    CalendarLegendItem(dotColor = GoldAccent, label = "Gold")
+                    CalendarLegendItem(dotColor = SilverAccent, label = "Silver")
+                    CalendarLegendItem(dotColor = BronzeAccent, label = "Bronze")
+                    CalendarLegendItem(dotColor = Ink, label = "In progress")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close", color = Ink, fontWeight = FontWeight.SemiBold)
+            }
+        },
+    )
+}
+
+@Composable
+private fun CalendarLegendItem(dotColor: Color, label: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(dotColor),
+        )
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            color = MutedInk,
+        )
+    }
 }

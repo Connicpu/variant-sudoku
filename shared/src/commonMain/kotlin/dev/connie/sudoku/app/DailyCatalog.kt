@@ -10,6 +10,9 @@ import dev.connie.sudoku.progress.shownProgress
 /** Number of solved puzzles from a single release day required to earn a daily medal. */
 const val DAILY_MEDAL_TARGET = 3
 
+/** Maximum number of most recent release days shown in the home quick-pick strip. */
+const val DAILY_STRIP_MAX_DAYS = 7
+
 /**
  * Pure multiplatform civil date (Gregorian calendar) for grouping daily puzzle releases
  * without JVM-only date APIs.
@@ -38,6 +41,11 @@ data class ReleaseDay(val year: Int, val month: Int, val day: Int) : Comparable<
 
     fun formatLong(): String = "${MONTH_NAMES[month - 1]} $day, $year"
 
+    /** Day of week with Sunday = 0 .. Saturday = 6 (1970-01-01 was Thursday = 4). */
+    fun dayOfWeekSundayZero(): Int = ((toEpochDay() + 4L).mod(7L)).toInt()
+
+    fun toCalendarMonth(): CalendarMonth = CalendarMonth(year, month)
+
     companion object {
         private val MONTH_NAMES = listOf(
             "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -64,7 +72,7 @@ data class ReleaseDay(val year: Int, val month: Int, val day: Int) : Comparable<
             return ReleaseDay(year, month, day)
         }
 
-        private fun daysInMonth(year: Int, month: Int): Int = when (month) {
+        internal fun daysInMonth(year: Int, month: Int): Int = when (month) {
             1, 3, 5, 7, 8, 10, 12 -> 31
             4, 6, 9, 11 -> 30
             2 -> if ((year % 4 == 0 && year % 100 != 0) || year % 400 == 0) 29 else 28
@@ -568,4 +576,97 @@ fun buildDailyCatalogSummaryFromManifest(
     val streaks = computeStreaks(groups)
     val trophies = buildTrophies(streaks, solvedRecipes)
     return DailyCatalogSummary(days = groups, streaks = streaks, trophies = trophies)
+}
+
+/** Pure year-month value for the archive calendar modal. */
+data class CalendarMonth(val year: Int, val month: Int) : Comparable<CalendarMonth> {
+    override fun compareTo(other: CalendarMonth): Int {
+        if (year != other.year) return year.compareTo(other.year)
+        return month.compareTo(other.month)
+    }
+
+    fun formatLabel(): String = "${FULL_MONTH_NAMES[month - 1]} $year"
+
+    fun previous(): CalendarMonth = if (month == 1) CalendarMonth(year - 1, 12) else CalendarMonth(year, month - 1)
+
+    fun next(): CalendarMonth = if (month == 12) CalendarMonth(year + 1, 1) else CalendarMonth(year, month + 1)
+
+    fun daysInMonth(): Int = ReleaseDay.daysInMonth(year, month)
+
+    fun firstWeekdaySundayZero(): Int = ReleaseDay(year, month, 1).dayOfWeekSundayZero()
+
+    companion object {
+        private val FULL_MONTH_NAMES = listOf(
+            "January", "February", "March", "April", "May", "June",
+            "July", "August", "September", "October", "November", "December",
+        )
+    }
+}
+
+/** Bounds for navigating the archive calendar between earliest and latest catalog months. */
+data class CalendarMonthBounds(
+    val earliest: CalendarMonth,
+    val latest: CalendarMonth,
+) {
+    fun canGoPrevious(current: CalendarMonth): Boolean = current > earliest
+    fun canGoNext(current: CalendarMonth): Boolean = current < latest
+    fun clamp(month: CalendarMonth): CalendarMonth = when {
+        month < earliest -> earliest
+        month > latest -> latest
+        else -> month
+    }
+}
+
+/** Single cell in a 7-column Sun..Sat month calendar grid. */
+data class CalendarCell(
+    val day: ReleaseDay?,
+    val group: DailyReleaseGroup?,
+) {
+    val isAvailable: Boolean get() = group != null
+}
+
+/** Slicing of the home screen date strip into the recent week plus an optional older selected date. */
+data class DailyStripState(
+    val recentDays: List<DailyReleaseGroup>,
+    val pinnedOlderDay: DailyReleaseGroup?,
+)
+
+fun buildDailyStripState(
+    days: List<DailyReleaseGroup>,
+    selectedIso: String,
+    maxRecent: Int = DAILY_STRIP_MAX_DAYS,
+): DailyStripState {
+    val recent = days.take(maxRecent.coerceAtLeast(0))
+    val pinned = days.drop(recent.size).firstOrNull { it.day.iso() == selectedIso }
+    return DailyStripState(recentDays = recent, pinnedOlderDay = pinned)
+}
+
+fun calendarMonthBounds(days: List<DailyReleaseGroup>): CalendarMonthBounds? {
+    if (days.isEmpty()) return null
+    val earliest = days.minOf { it.day }.toCalendarMonth()
+    val latest = days.maxOf { it.day }.toCalendarMonth()
+    return CalendarMonthBounds(earliest = earliest, latest = latest)
+}
+
+/**
+ * Builds a complete Sun..Sat calendar grid for [month] with leading and trailing blank cells
+ * so the returned list length is always a multiple of 7.
+ */
+fun buildMonthCalendarCells(
+    month: CalendarMonth,
+    daysByDate: Map<ReleaseDay, DailyReleaseGroup>,
+): List<CalendarCell> {
+    val leading = month.firstWeekdaySundayZero()
+    val totalDays = month.daysInMonth()
+    val cells = ArrayList<CalendarCell>(leading + totalDays + 6)
+    repeat(leading) { cells += CalendarCell(day = null, group = null) }
+    for (d in 1..totalDays) {
+        val date = ReleaseDay(month.year, month.month, d)
+        cells += CalendarCell(day = date, group = daysByDate[date])
+    }
+    val remainder = cells.size % 7
+    if (remainder != 0) {
+        repeat(7 - remainder) { cells += CalendarCell(day = null, group = null) }
+    }
+    return cells
 }

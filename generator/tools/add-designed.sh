@@ -9,7 +9,7 @@
 # Builds N designed puzzles on the job runner (the build is too slow for the box), rotating
 # through the designed recipes (default: all; see --designed in the generator help), then on
 # the box:
-#   - checks each staged puzzle is source "generated", has a dsn- id and a "Designed" title,
+#   - checks each staged puzzle is source "generated", has a dsn- id and a non-empty matching title,
 #     passed its design report, carries a build trace, and clashes with no id or title in the site
 #   - gives each kept row the tag "designed", beside its rule and easy tags, if it lacks it
 #   - audits the givens: every given equals the solution digit in its cell, and the givens are
@@ -133,8 +133,8 @@ for row in staged["puzzles"]:
     reasons = []
     if row.get("source") != "generated" or body.get("source") != "generated":
         reasons.append("not generated")
-    if not pid.startswith("dsn-") or not row["title"].startswith("Designed ") or body.get("title") != row["title"]:
-        reasons.append("id or title not marked designed")
+    if not pid.startswith("dsn-") or not (row.get("title") or "").strip() or body.get("title") != row["title"]:
+        reasons.append("id not marked designed or invalid/mismatched title")
     if pid in ids or row["title"].lower() in titles:
         reasons.append("id or title clash")
     if not report.get("passed"):

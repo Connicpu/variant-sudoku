@@ -74,8 +74,9 @@ class AppThemeTest {
         assertTrue(newspaper.isMonochromeBoard)
         // Board features (thermos, arrows, highlights) are converted to neutral grayscale
         val adapted = newspaper.adaptBoardColor(Color(0xFF1F6B4A), forLineOrArrow = true)
-        assertEquals(adapted.red, adapted.green, 0.001f)
-        assertEquals(adapted.green, adapted.blue, 0.001f)
+        // Neutral newsprint gray: channels within a few steps of each other (slightly warm).
+        assertEquals(adapted.red, adapted.green, 0.05f)
+        assertEquals(adapted.green, adapted.blue, 0.05f)
         // Conflict/error marks stay distinctly red
         assertTrue(newspaper.conflictRing.red > newspaper.conflictRing.green + 0.3f)
         assertTrue(newspaper.conflictTint.red > newspaper.conflictTint.green + 0.3f)
@@ -110,5 +111,68 @@ class AppThemeTest {
         val sample = Color(0xFF336699)
         assertEquals(sample, solarized.adaptBoardColor(sample, forLineOrArrow = false))
         assertEquals(sample, solarized.adaptBoardColor(sample, forLineOrArrow = true))
+    }
+
+    private fun hex(c: Color): String {
+        fun ch(v: Float) = "%02X".format(Math.round(v * 255f))
+        return "#" + ch(c.red) + ch(c.green) + ch(c.blue)
+    }
+
+    private fun luminance(c: Color) = 0.299f * c.red + 0.587f * c.green + 0.114f * c.blue
+
+    @Test
+    fun newspaperCluesAreSoftNewsprintGraysBehindTheDigits() {
+        val newspaper = paletteFor(AppTheme.NEWSPAPER)
+        val thermo = Color(0xFFCFCFCF)
+        // Old Newspaper mapping clamped lines/arrows to #8F8F8F; now broad fills use the light clue token.
+        assertEquals("#D4D2CA", hex(newspaper.adaptBoardClue(thermo, BoardClueRole.Fill)))
+        assertEquals("#A6A49C", hex(newspaper.adaptBoardClue(thermo, BoardClueRole.Stroke)))
+        // Colored clues become neutral newsprint grays too.
+        val colored = newspaper.adaptBoardClue(Color(0xFFD23BE7), BoardClueRole.Fill)
+        assertEquals(colored.red, colored.green, 0.05f)
+        assertEquals(colored.green, colored.blue, 0.05f)
+        // Clues stay clearly lighter than the old mid-gray and darker than the newsprint ground.
+        val fill = newspaper.adaptBoardClue(thermo, BoardClueRole.Fill)
+        assertTrue(luminance(fill) > 0.75f)
+        assertTrue(luminance(fill) < 0xED / 255f)
+        // Transparent shape fills stay transparent.
+        assertEquals(0f, newspaper.adaptBoardClue(Color(0x00000000), BoardClueRole.Fill).alpha, 0.001f)
+    }
+
+    @Test
+    fun darkCluesAreMutedSoLightDigitsStayReadable() {
+        val dark = paletteFor(AppTheme.DARK)
+        val thermo = Color(0xFFCFCFCF)
+        // Old Dark mapping lifted #CFCFCF to #DCDCDC.
+        assertEquals("#404643", hex(dark.adaptBoardClue(thermo, BoardClueRole.Fill)))
+        assertEquals("#78827C", hex(dark.adaptBoardClue(thermo, BoardClueRole.Stroke)))
+        assertEquals("#404643", hex(dark.adaptBoardClue(Color.White, BoardClueRole.Fill)))
+        // Light clue fills and bright regions are darkened well below the entered-digit mint.
+        assertTrue(luminance(dark.adaptBoardClue(thermo, BoardClueRole.Fill)) < 0.35f)
+        assertTrue(luminance(dark.adaptBoardClue(Color(0xFFF7D038), BoardClueRole.Region)) < 0.40f)
+        // Strokes stay visible against the charcoal board.
+        assertTrue(luminance(dark.adaptBoardClue(thermo, BoardClueRole.Stroke)) > luminance(dark.adaptBoardClue(thermo, BoardClueRole.Fill)))
+        // Colored clues keep their hue (renban purple stays purple-ish).
+        val renban = dark.adaptBoardClue(Color(0xFFD23BE7), BoardClueRole.Fill)
+        assertTrue(renban.blue > renban.green && renban.red > renban.green)
+        assertTrue(luminance(renban) < 0.40f)
+        assertEquals(Color(0xFF1D352B), dark.solvedCard)
+    }
+
+    @Test
+    fun solarizedAndPaperWhiteKeepAuthoredClueColors() {
+        val samples = listOf(Color(0xFFCFCFCF), Color(0xFFD23BE7), Color(0xFF34BBE6), Color.White)
+        for (theme in listOf(AppTheme.SOLARIZED_LIGHT, AppTheme.PAPER_WHITE, AppTheme.SYSTEM)) {
+            val palette = paletteFor(theme, systemDark = false)
+            for (sample in samples) {
+                for (role in BoardClueRole.entries) {
+                    assertEquals("$theme $role", sample, palette.adaptBoardClue(sample, role))
+                }
+            }
+        }
+        assertEquals(Color(0xFFF3FAF6), paletteFor(AppTheme.SOLARIZED_LIGHT).solvedCard)
+        assertEquals(Color(0xFFF3FAF6), paletteFor(AppTheme.SYSTEM, systemDark = false).solvedCard)
+        assertEquals(Color(0xFF1D352B), paletteFor(AppTheme.SYSTEM, systemDark = true).solvedCard)
+        assertEquals(BoardClueMode.DarkMuted, paletteFor(AppTheme.SYSTEM, systemDark = true).boardClueMode)
     }
 }

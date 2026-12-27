@@ -32,6 +32,26 @@ enum class AppTheme(
     }
 }
 
+/** How a theme repaints puzzle clue colors (thermometers, arrows, cages, shapes, marks). */
+enum class BoardClueMode {
+    /** Puzzle colors are drawn exactly as authored (Solarized Light, Paper White). */
+    Original,
+    /** Neutral newsprint grays taken from the theme's clue tokens (Newspaper). */
+    Newsprint,
+    /** Muted dark clue tones from the theme's clue tokens, keeping a hint of hue for colored clues (Dark). */
+    DarkMuted,
+}
+
+/** Which kind of clue a board color paints, so each theme can pick the right token. */
+enum class BoardClueRole {
+    /** Broad clue fills drawn behind digits: thermometer lines and bulbs, shape fills, filled marks. */
+    Fill,
+    /** Thin clue strokes, outlines, and clue text: arrows, cages, shape outlines, open circles, labels. */
+    Stroke,
+    /** Cell shading and highlights painted under everything else. */
+    Region,
+}
+
 data class ThemeMedalColors(val wash: Color, val accent: Color, val ink: Color)
 data class ThemeTierColors(val stripe: Color, val wash: Color, val ink: Color)
 
@@ -85,6 +105,13 @@ data class AppPalette(
     val markInk: Color?,
     val conflictMarkInk: Color?,
     val isMonochromeBoard: Boolean,
+    val boardClueMode: BoardClueMode,
+    /** Broad clue fills behind digits (thermometer lines and bulbs, shape fills, filled marks). */
+    val clueFill: Color,
+    /** Thin clue strokes, outlines, and clue text (arrows, cages, shape outlines, labels). */
+    val clueStroke: Color,
+    /** Background of a solved puzzle card on the Daily home screen. */
+    val solvedCard: Color,
 ) {
     fun materialColorScheme(): ColorScheme = when {
         theme.isDark -> darkColorScheme(
@@ -137,23 +164,62 @@ data class AppPalette(
     }
 
     /** Adapts a board feature color (thermo, line, arrow, highlight) for the active theme. */
-    fun adaptBoardColor(raw: Color, forLineOrArrow: Boolean = false): Color {
-        if (isMonochromeBoard) {
-            val lum = 0.299f * raw.red + 0.587f * raw.green + 0.114f * raw.blue
-            val gray = if (forLineOrArrow) lum.coerceIn(0.28f, 0.56f) else lum.coerceIn(0.35f, 0.78f)
-            return Color(gray, gray, gray, raw.alpha)
+    fun adaptBoardColor(raw: Color, forLineOrArrow: Boolean = false): Color =
+        adaptBoardClue(raw, if (forLineOrArrow) BoardClueRole.Stroke else BoardClueRole.Region)
+
+    /** Adapts a puzzle clue color for this theme, using the theme's clue tokens. */
+    fun adaptBoardClue(raw: Color, role: BoardClueRole): Color = when (boardClueMode) {
+        BoardClueMode.Original -> raw
+        BoardClueMode.Newsprint -> when (role) {
+            BoardClueRole.Fill -> clueFill.copy(alpha = raw.alpha)
+            BoardClueRole.Stroke -> clueStroke.copy(alpha = raw.alpha)
+            BoardClueRole.Region -> {
+                val lum = luminance(raw)
+                // Paper-white regions stay paper; other shades become soft newsprint grays.
+                if (raw.red >= 0.97f && raw.green >= 0.97f && raw.blue >= 0.97f) raw
+                else gray(lum.coerceIn(0.62f, 0.86f), raw.alpha)
+            }
         }
-        if (theme.isDark && forLineOrArrow) {
-            // Lift dark strokes so arrows, thermos, and lines stay legible on charcoal ground.
-            val lift = 0.28f
-            return Color(
-                red = (raw.red + (1f - raw.red) * lift).coerceIn(0f, 1f),
-                green = (raw.green + (1f - raw.green) * lift).coerceIn(0f, 1f),
-                blue = (raw.blue + (1f - raw.blue) * lift).coerceIn(0f, 1f),
-                alpha = raw.alpha,
-            )
+        BoardClueMode.DarkMuted -> when (role) {
+            BoardClueRole.Fill -> darkClue(raw, clueFill, keepHue = true)
+            BoardClueRole.Stroke -> darkClue(raw, clueStroke, keepHue = true)
+            BoardClueRole.Region -> {
+                val lum = luminance(raw)
+                if (lum <= 0.30f) raw else darkClue(raw, clueFill, keepHue = true)
+            }
         }
-        return raw
+    }
+
+    private fun luminance(c: Color): Float = 0.299f * c.red + 0.587f * c.green + 0.114f * c.blue
+
+    private fun gray(value: Float, alpha: Float): Color = Color(value, value, value, alpha)
+
+    /**
+     * Moves [raw] to the brightness of [token]. Neutral grays (like the usual `#CFCFCF` clue gray)
+     * become [token] exactly; colored clues keep their hue, scaled to the token's brightness and
+     * softened toward it so they stay muted on the dark board.
+     */
+    private fun darkClue(raw: Color, token: Color, keepHue: Boolean): Color {
+        val maxC = maxOf(raw.red, raw.green, raw.blue)
+        val minC = minOf(raw.red, raw.green, raw.blue)
+        val saturation = if (maxC <= 0f) 0f else (maxC - minC) / maxC
+        if (!keepHue || saturation < 0.18f || maxC <= 0.02f) return token.copy(alpha = raw.alpha)
+        val target = luminance(token)
+        val scale = target / luminance(raw).coerceAtLeast(0.001f)
+        var r = raw.red * scale
+        var g = raw.green * scale
+        var b = raw.blue * scale
+        val peak = maxOf(r, g, b)
+        if (peak > 1f) {
+            r /= peak; g /= peak; b /= peak
+        }
+        val soften = 0.35f
+        return Color(
+            red = (r + (token.red - r) * soften).coerceIn(0f, 1f),
+            green = (g + (token.green - g) * soften).coerceIn(0f, 1f),
+            blue = (b + (token.blue - b) * soften).coerceIn(0f, 1f),
+            alpha = raw.alpha,
+        )
     }
 
     fun givenArgb(background: Srgb, fogged: Boolean): Int {
@@ -238,6 +304,10 @@ fun paletteFor(theme: AppTheme, systemDark: Boolean = false): AppPalette {
         markInk = null,
         conflictMarkInk = null,
         isMonochromeBoard = false,
+        boardClueMode = BoardClueMode.Original,
+        clueFill = Color(0xFFCFCFCF),
+        clueStroke = Color(0xFF8D99AE),
+        solvedCard = Color(0xFFF3FAF6),
     )
 
     AppTheme.DARK -> AppPalette(
@@ -290,6 +360,10 @@ fun paletteFor(theme: AppTheme, systemDark: Boolean = false): AppPalette {
         markInk = Color(0xFFB4C4BC),
         conflictMarkInk = Color(0xFFFF7A7A),
         isMonochromeBoard = false,
+        boardClueMode = BoardClueMode.DarkMuted,
+        clueFill = Color(0xFF404643),
+        clueStroke = Color(0xFF78827C),
+        solvedCard = Color(0xFF1D352B),
     )
 
     AppTheme.PAPER_WHITE -> AppPalette(
@@ -342,6 +416,10 @@ fun paletteFor(theme: AppTheme, systemDark: Boolean = false): AppPalette {
         markInk = null,
         conflictMarkInk = null,
         isMonochromeBoard = false,
+        boardClueMode = BoardClueMode.Original,
+        clueFill = Color(0xFFCFCFCF),
+        clueStroke = Color(0xFF8D99AE),
+        solvedCard = Color(0xFFE1F3EA),
     )
 
     AppTheme.NEWSPAPER -> AppPalette(
@@ -394,6 +472,10 @@ fun paletteFor(theme: AppTheme, systemDark: Boolean = false): AppPalette {
         markInk = Color(0xFF4A4A46),
         conflictMarkInk = Color(0xFFC92A2A),
         isMonochromeBoard = true,
+        boardClueMode = BoardClueMode.Newsprint,
+        clueFill = Color(0xFFD4D2CA),
+        clueStroke = Color(0xFFA6A49C),
+        solvedCard = Color(0xFFDFE0DC),
     )
 }
 

@@ -9,6 +9,10 @@ import dev.connie.sudoku.io.PuzzleJson
 import dev.connie.sudoku.catalog.CatalogIndex
 import dev.connie.sudoku.model.Puzzle
 import dev.connie.sudoku.progress.contentHash
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -56,6 +60,7 @@ object GeneratorCli {
         if ("--designed" in args) return designed(args)
         if ("--design" in args) return design(args)
         if ("--backfill-traces" in args) return backfill(args)
+        if ("--classify" in args) return classify(args)
         if ("--list" in args) {
             Recipes.all.forEach { println("${it.name.padEnd(16)} ${it.description}") }
             return 0
@@ -242,7 +247,7 @@ object GeneratorCli {
         out.mkdirs()
         val titles = DesignedTitles.Pool(avoidTitles)
         val reports = File(out, "reports").apply { mkdirs() }
-        val summary = StringBuilder("# Designed catalog build\n\nFirst seed " + firstSeed + ", date " + date + ".\n\n| Recipe | Id | Title | Seed | Seconds | Givens | Clues | Rounds | Budget | Aha | Break-in |\n|---|---|---|---|---|---|---|---|---|---|---|\n")
+        val summary = StringBuilder("# Designed catalog build\n\nFirst seed " + firstSeed + ", date " + date + ".\n\n| Recipe | Id | Title | Seed | Seconds | Givens | Clues | Rounds | Budget | Aha | Break-in | Difficulty |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n")
         val stats = StringBuilder()
         val failures = StringBuffer()
         val threads = Runtime.getRuntime().availableProcessors()
@@ -281,11 +286,12 @@ object GeneratorCli {
                     made++
                     avoidIds += puzzle.id
                     avoidTitles += title.lowercase()
-                    CatalogFiles.writePuzzle(out, puzzle, designedEntry(puzzle))
+                    val classification = DesignedDifficultyClassifier.classify(puzzle, result.report.log)
+                    CatalogFiles.writePuzzle(out, puzzle, designedEntry(puzzle, classification = classification))
                     File(reports, puzzle.id + ".design.json").writeText(DesignReport.write(puzzle.id, puzzle.load().grid, result.report))
                     val breakIn = result.report.checks.single { it.number == 3 }.detail?.removePrefix("via ") ?: ""
-                    summary.append("| " + recipe.name + " | " + puzzle.id + " | " + puzzle.title + " | " + current + " | " + "%.1f".format(ms / 1000.0) + " | " + puzzle.givens.size + " | " + puzzle.features.size + " | " + result.report.log.rounds + " | " + "%.1f".format(result.report.budgetUsed) + " | " + result.report.log.aha.size + " | " + breakIn + " |\n")
-                    println(puzzle.id + "\t" + puzzle.title + "\t" + recipe.name + "\tseed=" + current + "\t" + ms + " ms")
+                    summary.append("| " + recipe.name + " | " + puzzle.id + " | " + puzzle.title + " | " + current + " | " + "%.1f".format(ms / 1000.0) + " | " + puzzle.givens.size + " | " + puzzle.features.size + " | " + result.report.log.rounds + " | " + "%.1f".format(result.report.budgetUsed) + " | " + result.report.log.aha.size + " | " + breakIn + " | " + classification.tier.label + " (" + "%.1f".format(classification.score) + "m) |\n")
+                    println(puzzle.id + "\t" + puzzle.title + "\t" + recipe.name + "\t" + classification.tier.label + "\tscore=" + "%.1f".format(classification.score) + "\tseed=" + current + "\t" + ms + " ms")
                 }
             }
             stats.append("- " + recipe.name + ": " + built + " of " + needed + " built from " + tries + " seeds, " + "%.1f".format(spent / 1000.0 / maxOf(1, tries)) + " s per seed\n")
@@ -299,15 +305,99 @@ object GeneratorCli {
 
     private fun designedUsage(): Int { System.err.println("Usage: --designed N --out DIR [--recipe A,B] [--seed S] [--date YYYYMMDD] [--avoid INDEX] [--attempts A]"); return 2 }
 
-    /** The catalog row of a designed puzzle: the generated conventions, rated easy, tagged "designed". */
-    fun designedEntry(puzzle: Puzzle, updatedAt: String = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString()): CatalogEntry {
+    /** The catalog row of a designed puzzle with its calibrated post-generation difficulty tier and tag. */
+    fun designedEntry(
+        puzzle: Puzzle,
+        updatedAt: String = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString(),
+        classification: DesignedDifficulty = DesignedDifficultyClassifier.classify(puzzle),
+    ): CatalogEntry {
         val tags = buildList {
             addAll(variantTags(puzzle))
             if ("anti-knight" in this) add("knight-move")
-            add("easy")
+            add(classification.tag)
             add("designed")
         }.map { catalogTag(it) }.distinct()
-        return CatalogEntry(id = puzzle.id, title = puzzle.title, author = puzzle.author, tags = tags, difficulty = 2, rating = "Generated: easy", updatedAt = updatedAt, source = "generated")
+        return CatalogEntry(
+            id = puzzle.id,
+            title = puzzle.title,
+            author = puzzle.author,
+            tags = tags,
+            difficulty = classification.difficulty,
+            rating = classification.rating,
+            updatedAt = updatedAt,
+            source = "generated",
+        )
+    }
+
+    /**
+     * --classify PATH [--json]: classifies a designed puzzle JSON file or every designed puzzle
+     * under a directory (or catalog folder containing puzzles/). Output is deterministic, sorted by id.
+     */
+    private fun classify(args: Array<String>): Int {
+        val target = args.getOrNull(args.indexOf("--classify") + 1)?.let { File(it) }
+        if (target == null || !target.exists()) {
+            System.err.println("Usage: --classify FILE_OR_DIR [--json]")
+            return 2
+        }
+        val asJson = "--json" in args
+        val singleFile = target.isFile
+        val files = if (singleFile) listOf(target) else buildList {
+            val puzzles = File(target, "puzzles")
+            if (puzzles.isDirectory) addAll(puzzles.listFiles { f -> f.extension == "json" }?.toList().orEmpty())
+            addAll(target.listFiles { f -> f.isFile && f.extension == "json" && f.name != "index.json" }?.toList().orEmpty())
+        }.distinct().sortedBy { it.name }
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors())
+        val rows = try {
+            files.map { file ->
+                pool.submit<Pair<String, DesignedDifficulty>?> {
+                    val puzzle = PuzzleJson.decode(file.readText())
+                    val isDesigned = singleFile || puzzle.generator?.grade?.startsWith("designed") == true || puzzle.id.startsWith("dsn-") || puzzle.id.startsWith("design-")
+                    if (!isDesigned) return@submit null
+                    puzzle.id to DesignedDifficultyClassifier.classify(puzzle)
+                }
+            }.mapNotNull { it.get() }.sortedBy { it.first }
+        } finally {
+            pool.shutdown()
+        }
+        if (asJson) {
+            val jsonRows = rows.map { (id, c) ->
+                JsonObject(mapOf(
+                    "id" to JsonPrimitive(id),
+                    "score" to JsonPrimitive("%.2f".format(java.util.Locale.US, c.score).toDouble()),
+                    "difficulty" to JsonPrimitive(c.difficulty),
+                    "tier" to JsonPrimitive(c.tier.label),
+                    "rating" to JsonPrimitive(c.rating),
+                    "tag" to JsonPrimitive(c.tag),
+                    "clueCells" to JsonPrimitive(c.clueCells),
+                    "oneStepContradictions" to JsonPrimitive(c.oneStepContradictions),
+                    "twoStepContradictions" to JsonPrimitive(c.twoStepContradictions),
+                    "contradictionBeats" to JsonPrimitive(c.contradictionBeats),
+                    "breakInContradiction" to JsonPrimitive(c.breakInContradiction),
+                    "breakInTechnique" to JsonPrimitive(c.breakInTechnique),
+                ))
+            }
+            println(Json { prettyPrint = true }.encodeToString(jsonRows))
+        } else {
+            println("id\tscore\tdifficulty\ttier\trating\ttag\tclueCells\toneStepContra\ttwoStepContra\tbreakInContra\tbreakInTech")
+            for ((id, c) in rows) {
+                println(
+                    listOf(
+                        id,
+                        "%.2f".format(java.util.Locale.US, c.score),
+                        c.difficulty.toString(),
+                        c.tier.label,
+                        c.rating,
+                        c.tag,
+                        c.clueCells.toString(),
+                        c.oneStepContradictions.toString(),
+                        c.twoStepContradictions.toString(),
+                        c.breakInContradiction.toString(),
+                        c.breakInTechnique,
+                    ).joinToString("\t")
+                )
+            }
+        }
+        return 0
     }
 
     private fun usage(): Int { System.err.println("Usage: --design RECIPE[,RECIPE] --out DIR [--count N] [--seed S] [--attempts A]"); return 2 }

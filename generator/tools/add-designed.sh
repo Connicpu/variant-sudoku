@@ -3,7 +3,7 @@
 #
 # Usage:
 #   /workspace/sudoku-catalog/tools/add-designed.sh N [--no-publish] [--recipe A,B] [--seed S]
-#       [--date YYYYMMDD] [--site DIR] [--ref REF | --dir PATH] [--attempts A] [--cpus N]
+#       [--date YYYYMMDD | --release-date YYYY-MM-DD] [--site DIR] [--ref REF | --dir PATH] [--attempts A] [--cpus N]
 #       [--tag TAG ...]
 #
 # Builds N designed puzzles on the job runner (the build is too slow for the box), rotating
@@ -11,7 +11,7 @@
 # the box:
 #   - checks each staged puzzle is source "generated", has a dsn- id and a non-empty matching title,
 #     passed its design report, carries a build trace, and clashes with no id or title in the site
-#   - gives each kept row the tag "designed", beside its rule and easy tags, if it lacks it
+#   - gives each kept row the tag "designed", beside its rule and difficulty tags, if it lacks it
 #   - audits the givens: every given equals the solution digit in its cell, and the givens are
 #     exactly the ones in the puzzle's design report
 #   - runs check-unique.sh on the staged files
@@ -34,6 +34,7 @@ PUBLISH=1
 RECIPES=""
 SEED=""
 DATE="$(date +%Y%m%d)"
+RELEASE_DATE=""
 SITE="$LIVE_SITE"
 REF=main
 DIR=""
@@ -45,7 +46,8 @@ while [[ $# -gt 0 ]]; do
     --no-publish) PUBLISH=0; shift ;;
     --recipe) RECIPES="$2"; shift 2 ;;
     --seed) SEED="$2"; shift 2 ;;
-    --date) DATE="$2"; shift 2 ;;
+    --date) DATE="${2//-/}"; shift 2 ;;
+    --release-date) RELEASE_DATE="$2"; DATE="${2//-/}"; shift 2 ;;
     --site) SITE="$2"; shift 2 ;;
     --ref) REF="$2"; shift 2 ;;
     --dir) DIR="$2"; shift 2 ;;
@@ -64,7 +66,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 if [[ -z $N ]]; then
-  echo "usage: $0 N [--no-publish] [--recipe A,B] [--seed S] [--date YYYYMMDD] [--site DIR] [--ref REF | --dir PATH] [--tag TAG ...]" >&2
+  echo "usage: $0 N [--no-publish] [--recipe A,B] [--seed S] [--date YYYYMMDD | --release-date YYYY-MM-DD] [--site DIR] [--ref REF | --dir PATH] [--tag TAG ...]" >&2
   exit 2
 fi
 SITE="$(realpath -m "$SITE")"
@@ -114,12 +116,13 @@ fi
 cp "$BUILT/summary.md" "$STAGING/summary.md" 2>/dev/null || true
 
 set +e
-python3 - "$BUILT" "$SITE" "$N" "$STAGING/keep.txt" "$EXTRA_TAGS" <<'PY'
+python3 - "$BUILT" "$SITE" "$N" "$STAGING/keep.txt" "$EXTRA_TAGS" "$RELEASE_DATE" <<'PY'
 import json, re, sys
 from pathlib import Path
 
 built, site, need, keep_path = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3]), Path(sys.argv[4])
 extra_tags = [t.strip() for t in (sys.argv[5] if len(sys.argv) > 5 else "").split(",") if t.strip()]
+release_date = (sys.argv[6] if len(sys.argv) > 6 else "").strip()
 site_index = json.loads((site / "index.json").read_text())
 ids = {r["id"] for r in site_index["puzzles"]}
 titles = {r["title"].lower() for r in site_index["puzzles"]}
@@ -133,6 +136,10 @@ for row in staged["puzzles"]:
     reasons = []
     if row.get("source") != "generated" or body.get("source") != "generated":
         reasons.append("not generated")
+    if row.get("difficulty") not in (2, 3, 4):
+        reasons.append(f"unexpected difficulty {row.get('difficulty')!r}")
+    if not any(t in ("easy", "moderate", "tricky") for t in (row.get("tags") or [])):
+        reasons.append("missing difficulty tag")
     if not pid.startswith("dsn-") or not (row.get("title") or "").strip() or body.get("title") != row["title"]:
         reasons.append("id not marked designed or invalid/mismatched title")
     if pid in ids or row["title"].lower() in titles:
@@ -159,6 +166,9 @@ for row in staged["puzzles"]:
             row_tags.append(tag)
             tagged = True
     row["tags"] = row_tags
+    if release_date:
+        row["releaseDate"] = release_date
+        tagged = True
     if len(kept) < need:
         kept.append(pid)
         ids.add(pid); titles.add(row["title"].lower())

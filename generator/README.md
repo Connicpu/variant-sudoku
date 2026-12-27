@@ -28,6 +28,7 @@ app shows these with a "Generated" badge and a Made by filter.
 | `--attempts N` | Seeds to try per puzzle before giving up (default 40). |
 | `--backfill-traces DIR` | Write a `buildTrace` into designed puzzle JSON under DIR. Grids and `contentHash()` stay the same. |
 | `--classify PATH [--json]` | Classify a designed puzzle JSON file or directory into Breezy (`2`), Moderate (`3`), Tricky (`4`), or Chewy (`5`) using the calibrated solve-trace curve. |
+| `--tier breezy\|moderate\|tricky\|chewy` | With `--designed`, keep only puzzles whose classified tier matches. Seeds in another tier are logged as failed seeds (`tier mismatch: got Tricky (18.9m), want Chewy`) and the search continues within `--attempts`. Without `--tier`, every tier is kept. |
 
 Each written puzzle prints one tab-separated line: id, title, recipe, givens, clues, solver
 rounds, difficulty, seed. The exit code is 0 when every requested puzzle was made, 4 when some
@@ -195,7 +196,7 @@ given a trace with `--backfill-traces`; republish those files and bump the catal
 The build takes minutes per puzzle, so the catalog script runs it on the job runner:
 
 ```
-/workspace/sudoku-catalog/tools/add-designed.sh N [--no-publish] [--recipe A,B] [--site DIR] [--ref REF | --dir PATH]
+/workspace/sudoku-catalog/tools/add-designed.sh N [--no-publish] [--recipe A,B] [--site DIR] [--ref REF | --dir PATH] [--tier breezy|moderate|tricky|chewy]
 ```
 
 The script builds on the job runner (`--ref`, default `main`, or `--dir` for a working tree),
@@ -205,6 +206,7 @@ audits the givens against the solution and the design report, runs `check-unique
 up `index.json` into `backups/`, promotes with `promote.py --only`, and publishes without
 `--delete` unless `--no-publish`. If fewer than N puzzles pass, it promotes nothing and exits 4.
 `--site DIR` promotes into a scratch copy of the catalog instead (only with `--no-publish`).
+`--tier` passes through to `--designed`, so the run keeps only puzzles in that tier.
 
 ## Tests
 

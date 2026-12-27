@@ -82,7 +82,7 @@ data class ReleaseDay(val year: Int, val month: Int, val day: Int) : Comparable<
 }
 
 /**
- * Trace-informed actual difficulty tiers for designed puzzles.
+ * Daily difficulty tiers for designed puzzles, from the catalog's classified difficulty.
  * Ordered from breeziest (tier 1) to chewiest (tier 4).
  */
 enum class DailyDifficulty(val tier: Int, val label: String) {
@@ -166,19 +166,38 @@ fun designedRecipeKey(entry: CatalogEntry): String {
 }
 
 /**
- * Trace-informed actual difficulty tier:
- * - `knight-long-thermo` -> Breezy (~6-10 min)
- * - `knight-arrow`       -> Moderate (~10-18 min)
- * - `fog-thermo`         -> Tricky (exploratory fog)
- * - `thermo`             -> Chewy (~15-34 min)
+ * Daily difficulty tier for a designed puzzle.
+ *
+ * Uses the catalog's classified [CatalogEntry.difficulty] when present:
+ * - 2 or lower -> Breezy
+ * - 3          -> Moderate
+ * - 4          -> Tricky
+ * - 5 or higher -> Chewy
+ *
+ * When the catalog row has no classified difficulty, falls back to the recipe family:
+ * - `knight-long-thermo` -> Breezy
+ * - `knight-arrow`       -> Moderate
+ * - `fog-thermo`         -> Tricky
+ * - `thermo`             -> Chewy
  * - fallback             -> Moderate
  */
-fun actualDifficulty(entry: CatalogEntry): DailyDifficulty = when (designedRecipeKey(entry)) {
+fun actualDifficulty(entry: CatalogEntry): DailyDifficulty {
+    val classified = entry.difficulty
+    if (classified != null) {
+        return when {
+            classified <= 2 -> DailyDifficulty.Breezy
+            classified == 3 -> DailyDifficulty.Moderate
+            classified == 4 -> DailyDifficulty.Tricky
+            else -> DailyDifficulty.Chewy
+        }
+    }
+    return when (designedRecipeKey(entry)) {
     RECIPE_KNIGHT_LONG_THERMO -> DailyDifficulty.Breezy
     RECIPE_KNIGHT_ARROW -> DailyDifficulty.Moderate
     RECIPE_FOG_THERMO -> DailyDifficulty.Tricky
     RECIPE_THERMO -> DailyDifficulty.Chewy
     else -> DailyDifficulty.Moderate
+    }
 }
 
 /** Compact rule chips for a designed puzzle row. */

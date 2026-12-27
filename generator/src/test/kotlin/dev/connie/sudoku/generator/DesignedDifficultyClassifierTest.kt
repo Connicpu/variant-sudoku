@@ -26,19 +26,25 @@ class DesignedDifficultyClassifierTest {
 
     @Test
     fun tierCutoffsMapOntoCatalogDifficultyIntegers() {
-        assertEquals(DesignedTier.Easy, DesignedDifficultyClassifier.tierFor(10.99))
+        assertEquals(DesignedTier.Breezy, DesignedDifficultyClassifier.tierFor(10.99))
         assertEquals(2, DesignedDifficultyClassifier.tierFor(10.99).difficulty)
         assertEquals(DesignedTier.Moderate, DesignedDifficultyClassifier.tierFor(11.0))
         assertEquals(3, DesignedDifficultyClassifier.tierFor(11.0).difficulty)
-        assertEquals(DesignedTier.Moderate, DesignedDifficultyClassifier.tierFor(17.99))
-        assertEquals(DesignedTier.Tricky, DesignedDifficultyClassifier.tierFor(18.0))
-        assertEquals(4, DesignedDifficultyClassifier.tierFor(18.0).difficulty)
+        assertEquals(DesignedTier.Moderate, DesignedDifficultyClassifier.tierFor(15.99))
+        assertEquals(DesignedTier.Tricky, DesignedDifficultyClassifier.tierFor(16.0))
+        assertEquals(4, DesignedDifficultyClassifier.tierFor(16.0).difficulty)
+        assertEquals(DesignedTier.Tricky, DesignedDifficultyClassifier.tierFor(22.99))
+        assertEquals(DesignedTier.Chewy, DesignedDifficultyClassifier.tierFor(23.0))
+        assertEquals(5, DesignedDifficultyClassifier.tierFor(23.0).difficulty)
+        assertEquals("chewy", DesignedDifficultyClassifier.tierFor(23.0).tag)
+        assertEquals("Chewy", DesignedDifficultyClassifier.tierFor(23.0).label)
+        assertEquals("Breezy", DesignedDifficultyClassifier.tierFor(10.99).label)
     }
 
     @Test
     fun calibrationAnchorsMatchTraceRegimes() {
         val quickScore = DesignedDifficultyClassifier.scoreFromFeatures(34, 0, 0, 0, false)
-        assertEquals(DesignedTier.Easy, DesignedDifficultyClassifier.tierFor(quickScore))
+        assertEquals(DesignedTier.Breezy, DesignedDifficultyClassifier.tierFor(quickScore))
         assertTrue(quickScore in 6.0..9.5, "expected ~7.7m, got $quickScore")
 
         val midScore = DesignedDifficultyClassifier.scoreFromFeatures(44, 0, 0, 0, false)
@@ -50,7 +56,7 @@ class DesignedDifficultyClassifierTest {
         assertTrue(snowyScore >= 18.0, "expected >= 18.0m, got $snowyScore")
 
         val chaletScore = DesignedDifficultyClassifier.scoreFromFeatures(49, 0, 2, 1, false)
-        assertEquals(DesignedTier.Tricky, DesignedDifficultyClassifier.tierFor(chaletScore))
+        assertEquals(DesignedTier.Chewy, DesignedDifficultyClassifier.tierFor(chaletScore))
         assertTrue(chaletScore >= 25.0, "expected >= 25.0m, got $chaletScore")
     }
 

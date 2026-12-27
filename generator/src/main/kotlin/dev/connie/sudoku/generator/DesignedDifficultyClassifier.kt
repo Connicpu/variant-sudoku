@@ -7,7 +7,8 @@ import kotlin.math.exp
 
 /**
  * Post-generation difficulty tiers for designed puzzles, mapped onto the catalog's 1..5
- * difficulty scale and tag conventions.
+ * difficulty scale and the Daily app's Breezy / Moderate / Tricky / Chewy scale.
+ * Breezy keeps the catalog tag "easy" and rating "Generated: easy".
  */
 enum class DesignedTier(
     val difficulty: Int,
@@ -15,16 +16,17 @@ enum class DesignedTier(
     val tag: String,
     val rating: String,
 ) {
-    Easy(2, "Easy", "easy", "Generated: easy"),
+    Breezy(2, "Breezy", "easy", "Generated: easy"),
     Moderate(3, "Moderate", "moderate", "Generated: moderate"),
     Tricky(4, "Tricky", "tricky", "Generated: tricky"),
+    Chewy(5, "Chewy", "chewy", "Generated: chewy"),
 }
 
 /**
  * Classification result for a designed puzzle.
  *
  * [score] is the continuous predicted active solve time in minutes calibrated against real
- * solve traces; [tier] maps [score] onto Easy (2), Moderate (3), or Tricky (4).
+ * solve traces; [tier] maps [score] onto Breezy (2), Moderate (3), Tricky (4), or Chewy (5).
  */
 data class DesignedDifficulty(
     val score: Double,
@@ -52,9 +54,10 @@ data class DesignedDifficulty(
  *  - extraContradictions: additional contradiction beats or 2-step depth (capped at 3)
  *
  * The continuous curve score = exp(logMinutes) predicts active solve minutes and maps to:
- *  - Easy (difficulty = 2): score < 11.0
- *  - Moderate (difficulty = 3): 11.0 <= score < 18.0
- *  - Tricky (difficulty = 4): score >= 18.0
+ *  - Breezy (difficulty = 2): score < 11.0
+ *  - Moderate (difficulty = 3): 11.0 <= score < 16.0
+ *  - Tricky (difficulty = 4): 16.0 <= score < 23.0
+ *  - Chewy (difficulty = 5): score >= 23.0
  */
 object DesignedDifficultyClassifier {
     const val INTERCEPT = 0.34
@@ -65,7 +68,8 @@ object DesignedDifficultyClassifier {
     const val MAX_EXTRA_CONTRADICTIONS = 3
 
     const val MODERATE_CUTOFF = 11.0
-    const val TRICKY_CUTOFF = 18.0
+    const val TRICKY_CUTOFF = 16.0
+    const val CHEWY_CUTOFF = 23.0
 
     val DIFFICULTY_TAGS: Set<String> = DesignedTier.entries.map { it.tag }.toSet()
 
@@ -90,9 +94,10 @@ object DesignedDifficultyClassifier {
     }
 
     fun tierFor(score: Double): DesignedTier = when {
-        score < MODERATE_CUTOFF -> DesignedTier.Easy
+        score < MODERATE_CUTOFF -> DesignedTier.Breezy
         score < TRICKY_CUTOFF -> DesignedTier.Moderate
-        else -> DesignedTier.Tricky
+        score < CHEWY_CUTOFF -> DesignedTier.Tricky
+        else -> DesignedTier.Chewy
     }
 
     /**

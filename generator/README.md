@@ -27,7 +27,7 @@ app shows these with a "Generated" badge and a Made by filter.
 | `--avoid FILE` | An `index.json` whose titles and ids must not be reused. Repeatable. |
 | `--attempts N` | Seeds to try per puzzle before giving up (default 40). |
 | `--backfill-traces DIR` | Write a `buildTrace` into designed puzzle JSON under DIR. Grids and `contentHash()` stay the same. |
-| `--classify PATH [--json]` | Classify a designed puzzle JSON file or directory into Easy (`2`), Moderate (`3`), or Tricky (`4`) using the calibrated solve-trace curve. |
+| `--classify PATH [--json]` | Classify a designed puzzle JSON file or directory into Breezy (`2`), Moderate (`3`), Tricky (`4`), or Chewy (`5`) using the calibrated solve-trace curve. |
 
 Each written puzzle prints one tab-separated line: id, title, recipe, givens, clues, solver
 rounds, difficulty, seed. The exit code is 0 when every requested puzzle was made, 4 when some

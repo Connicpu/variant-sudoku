@@ -136,9 +136,9 @@ for row in staged["puzzles"]:
     reasons = []
     if row.get("source") != "generated" or body.get("source") != "generated":
         reasons.append("not generated")
-    if row.get("difficulty") not in (2, 3, 4):
+    if row.get("difficulty") not in (2, 3, 4, 5):
         reasons.append(f"unexpected difficulty {row.get('difficulty')!r}")
-    if not any(t in ("easy", "moderate", "tricky") for t in (row.get("tags") or [])):
+    if not any(t in ("easy", "moderate", "tricky", "chewy") for t in (row.get("tags") or [])):
         reasons.append("missing difficulty tag")
     if not pid.startswith("dsn-") or not (row.get("title") or "").strip() or body.get("title") != row["title"]:
         reasons.append("id not marked designed or invalid/mismatched title")

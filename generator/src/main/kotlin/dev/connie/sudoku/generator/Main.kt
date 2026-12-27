@@ -41,7 +41,7 @@ object GeneratorCli {
           --attempts N       seeds to try per puzzle before giving up (default 40)
           --list             print the recipes and exit
           --calibrate INDEX --report DIR [--puzzle-seconds N] [--fog-only]
-          --designed N --out DIR [--recipe A,B] [--seed S] [--date D] [--avoid INDEX] [--attempts A]
+          --designed N --out DIR [--recipe A,B] [--seed S] [--date D] [--avoid INDEX] [--attempts A] [--tier T]
                              build N designed catalog puzzles (designed-thermo, designed-knight-long-thermo,
                              designed-knight-arrow, designed-fog-thermo)
           --design RECIPE[,RECIPE] --out DIR [--count N] [--seed S] [--attempts A] [--no-fog-reach]   (dev only)
@@ -225,10 +225,13 @@ object GeneratorCli {
     }
 
     /**
-     * --designed N --out DIR [--recipe A,B] [--seed S] [--date YYYYMMDD] [--avoid INDEX] [--attempts A]:
+     * --designed N --out DIR [--recipe A,B] [--seed S] [--date YYYYMMDD] [--avoid INDEX] [--attempts A]
+     * [--tier breezy|moderate|tricky|chewy]:
      * builds N designed catalog puzzles, rotating through the designed recipes, into a staging
      * catalog folder (index.json, puzzles/<id>.json) plus reports/<id>.design.json and summary.md.
      * Ids are dsn-DATE-RECIPE-SEED and titles are drawn from [DesignedTitles]. Exits 4 when it builds fewer than N.
+     * With --tier, only puzzles whose classified tier matches are kept; other seeds are logged as
+     * failed seeds and the search continues within the --attempts budget.
      */
     private fun designed(args: Array<String>): Int {
         fun value(flag: String): String? = args.indexOf(flag).takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
@@ -239,6 +242,13 @@ object GeneratorCli {
         val firstSeed = value("--seed")?.toLongOrNull() ?: Random.nextLong(1, 1L shl 40)
         val date = value("--date")?.also { require(Regex("""\d{8}""").matches(it)) { "--date must be YYYYMMDD." } } ?: LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)
         val attempts = value("--attempts")?.toIntOrNull()?.takeIf { it > 0 } ?: 15
+        val tier = if ("--tier" in args) {
+            val raw = value("--tier")
+            parseDesignedTier(raw) ?: run {
+                System.err.println("--tier must be one of breezy, moderate, tricky, chewy (got ${raw ?: "nothing"}).")
+                return designedUsage()
+            }
+        } else null
         val avoidTitles = mutableSetOf<String>()
         val avoidIds = mutableSetOf<String>()
         for (i in args.indices) if (args[i] == "--avoid") args.getOrNull(i + 1)?.let { File(it) }?.takeIf { it.isFile }?.let { f ->
@@ -280,13 +290,19 @@ object GeneratorCli {
                         continue
                     }
                     if (built >= needed || result.puzzle.id in avoidIds) continue
+                    val classification = DesignedDifficultyClassifier.classify(result.puzzle, result.report.log)
+                    val mismatch = designedTierMismatch(tier, classification)
+                    if (mismatch != null) {
+                        failures.append("- " + recipe.name + " seed " + current + ": " + mismatch + " (" + ms / 1000 + " s)\n")
+                        System.err.println(recipe.name + " seed " + current + " rejected in " + ms + " ms: " + mismatch)
+                        continue
+                    }
                     val title = titles.next(current)
                     val puzzle = result.puzzle.copy(title = title)
                     built++
                     made++
                     avoidIds += puzzle.id
                     avoidTitles += title.lowercase()
-                    val classification = DesignedDifficultyClassifier.classify(puzzle, result.report.log)
                     CatalogFiles.writePuzzle(out, puzzle, designedEntry(puzzle, classification = classification))
                     File(reports, puzzle.id + ".design.json").writeText(DesignReport.write(puzzle.id, puzzle.load().grid, result.report))
                     val breakIn = result.report.checks.single { it.number == 3 }.detail?.removePrefix("via ") ?: ""
@@ -303,7 +319,7 @@ object GeneratorCli {
         return if (made == count) 0 else 4
     }
 
-    private fun designedUsage(): Int { System.err.println("Usage: --designed N --out DIR [--recipe A,B] [--seed S] [--date YYYYMMDD] [--avoid INDEX] [--attempts A]"); return 2 }
+    private fun designedUsage(): Int { System.err.println("Usage: --designed N --out DIR [--recipe A,B] [--seed S] [--date YYYYMMDD] [--avoid INDEX] [--attempts A] [--tier breezy|moderate|tricky|chewy]"); return 2 }
 
     /** The catalog row of a designed puzzle with its calibrated post-generation difficulty tier and tag. */
     fun designedEntry(
@@ -479,6 +495,23 @@ object GeneratorCli {
         }
         return Options(out ?: throw IllegalArgumentException("Pass --out."), count, recipes, seed, date, avoid, attempts)
     }
+}
+
+
+/**
+ * Parses a `--tier` value (breezy, moderate, tricky, or chewy, case-insensitive) into its
+ * [DesignedTier], or null when [raw] is missing or names no tier.
+ */
+internal fun parseDesignedTier(raw: String?): DesignedTier? =
+    raw?.trim()?.lowercase()?.let { name -> DesignedTier.entries.firstOrNull { it.name.lowercase() == name } }
+
+/**
+ * The failed-seed reason when [tier] is requested and [classification] landed in another tier,
+ * such as "tier mismatch: got Tricky (18.9m), want Chewy"; null when no tier is requested or it matches.
+ */
+internal fun designedTierMismatch(tier: DesignedTier?, classification: DesignedDifficulty): String? {
+    if (tier == null || classification.tier == tier) return null
+    return "tier mismatch: got ${classification.tier.label} (${"%.1f".format(classification.score)}m), want ${tier.label}"
 }
 
 /** The live catalog's staging tree, which designed output must never touch. */

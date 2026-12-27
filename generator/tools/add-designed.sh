@@ -4,7 +4,7 @@
 # Usage:
 #   /workspace/sudoku-catalog/tools/add-designed.sh N [--no-publish] [--recipe A,B] [--seed S]
 #       [--date YYYYMMDD | --release-date YYYY-MM-DD] [--site DIR] [--ref REF | --dir PATH] [--attempts A] [--cpus N]
-#       [--tag TAG ...]
+#       [--tag TAG ...] [--tier breezy|moderate|tricky|chewy]
 #
 # Builds N designed puzzles on the job runner (the build is too slow for the box), rotating
 # through the designed recipes (default: all; see --designed in the generator help), then on
@@ -24,6 +24,10 @@
 # allowed for the live site. --ref picks the commit the job runner builds (default main); --dir
 # sends a working tree instead.
 #
+# --tier keeps only puzzles whose classified difficulty tier matches (breezy, moderate, tricky,
+# or chewy); seeds in other tiers are logged as failed seeds and the search continues within
+# --attempts. Without --tier every classified tier is kept.
+#
 # Each run writes a fresh staging folder:
 #   /workspace/sudoku-puzzles/designed/YYYYMMDD-HHMMSS
 set -euo pipefail
@@ -41,6 +45,7 @@ DIR=""
 ATTEMPTS=15
 CPUS=""
 EXTRA_TAGS=""
+TIER=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --no-publish) PUBLISH=0; shift ;;
@@ -53,11 +58,19 @@ while [[ $# -gt 0 ]]; do
     --dir) DIR="$2"; shift 2 ;;
     --attempts) ATTEMPTS="$2"; shift 2 ;;
     --cpus) CPUS="$2"; shift 2 ;;
+    --tier)
+      TIER="$(printf '%s' "${2:-}" | tr '[:upper:]' '[:lower:]')"
+      case "$TIER" in
+        breezy|moderate|tricky|chewy) ;;
+        *) echo "--tier must be one of breezy, moderate, tricky, chewy (got '${2:-}')" >&2; exit 2 ;;
+      esac
+      shift 2
+      ;;
     --tag)
       if [[ -n $EXTRA_TAGS ]]; then EXTRA_TAGS="$EXTRA_TAGS,$2"; else EXTRA_TAGS="$2"; fi
       shift 2
       ;;
-    -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
     *)
       if [[ -z $N && $1 =~ ^[0-9]+$ && $1 -gt 0 ]]; then N="$1"; shift
       else echo "unknown argument: $1" >&2; exit 2
@@ -66,7 +79,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 if [[ -z $N ]]; then
-  echo "usage: $0 N [--no-publish] [--recipe A,B] [--seed S] [--date YYYYMMDD | --release-date YYYY-MM-DD] [--site DIR] [--ref REF | --dir PATH] [--tag TAG ...]" >&2
+  echo "usage: $0 N [--no-publish] [--recipe A,B] [--seed S] [--date YYYYMMDD | --release-date YYYY-MM-DD] [--site DIR] [--ref REF | --dir PATH] [--tag TAG ...] [--tier breezy|moderate|tricky|chewy]" >&2
   exit 2
 fi
 SITE="$(realpath -m "$SITE")"
@@ -84,6 +97,7 @@ mkdir -p "$STAGING"
 args=(--designed "$N" --out /out/staging --date "$DATE" --attempts "$ATTEMPTS" --avoid /catalog/index.json)
 [[ -n $RECIPES ]] && args+=(--recipe "$RECIPES")
 [[ -n $SEED ]] && args+=(--seed "$SEED")
+[[ -n $TIER ]] && args+=(--tier "$TIER")
 if [[ -n $DIR ]]; then source_args=(--dir "$DIR"); else source_args=("$REF"); fi
 [[ -n $CPUS ]] && source_args+=(--cpus "$CPUS")
 

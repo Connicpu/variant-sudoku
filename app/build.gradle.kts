@@ -77,9 +77,9 @@ android {
     defaultConfig {
         applicationId = "dev.connie.sudoku"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 62
-        versionName = "0.12.5"
+        targetSdk = 36
+        versionCode = 63
+        versionName = "0.12.6"
         buildConfigField("String", "SOLVE_LOG_TOKEN", buildConfigString(solveLogToken))
     }
 
@@ -113,6 +113,10 @@ android {
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("release")
+            // Lets Play Console symbolicate native crashes (warning on upload).
+            ndk {
+                debugSymbolLevel = "SYMBOL_TABLE"
+            }
         }
     }
 

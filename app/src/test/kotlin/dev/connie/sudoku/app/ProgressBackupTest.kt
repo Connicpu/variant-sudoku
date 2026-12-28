@@ -4,7 +4,10 @@ import dev.connie.sudoku.engine.load
 import dev.connie.sudoku.model.EMPTY
 import dev.connie.sudoku.model.Puzzle
 import dev.connie.sudoku.progress.ProgressFiles
+import dev.connie.sudoku.io.PuzzleJson
 import dev.connie.sudoku.progress.ProgressStatus
+import dev.connie.sudoku.progress.SavedProgress
+import dev.connie.sudoku.progress.contentHash
 import dev.connie.sudoku.progress.frozenForStorage
 import dev.connie.sudoku.samples.SamplePuzzles
 import dev.connie.sudoku.state.PlayState
@@ -51,8 +54,8 @@ class ProgressBackupTest {
             exportedAt = "2026-12-28T15:00:00Z",
         )
         assertEquals(2, exported.fileCount)
-        assertTrue(exported.json.contains("\"version\": 1"))
-        assertTrue(exported.json.contains("\"theme\": \"newspaper\""))
+        assertTrue(exported.json.contains("\"version\":2"))
+        assertTrue(exported.json.contains("\"theme\":\"newspaper\""))
         assertFalse(exported.json.contains("owner_trace_key"))
         assertFalse(exported.json.contains("SOLVE_LOG_TOKEN"))
 
@@ -171,5 +174,173 @@ class ProgressBackupTest {
             threw = true
         }
         assertTrue(threw)
+    }
+
+    /** A state with [moves] undo steps, optionally solved, plus one redo step. */
+    private fun historyState(puzzle: Puzzle, moves: Int, solved: Boolean): PlayState {
+        val loaded = puzzle.load()
+        var state = PlayState.start(puzzle, nowEpochMillis = 1_000L)
+        val open = state.values.indices.filter { state.values[it] == EMPTY }
+        for (i in 0 until moves) {
+            val cell = open[i % open.size]
+            state = state.enterDigit(loaded, cell, (i % 9) + 1)
+        }
+        state = state.enterDigit(loaded, open[0], 2).undo()
+        if (solved) {
+            state = state.copy(values = puzzle.solution!!.toList())
+        }
+        return state.frozenForStorage(5_000L)
+    }
+
+    private fun legacyV1Backup(store: FileProgressStore, theme: String?): String {
+        val files = store.snapshotFiles().entries.joinToString(",") { (name, raw) ->
+            val escaped = raw.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
+            "\"$name\":\"$escaped\""
+        }
+        val themePart = if (theme != null) "," + "\"theme\":\"" + theme + "\"" else ""
+        return """{"version":1,"exportedAt":"2026-12-28T15:00:00Z","files":{$files}$themePart}"""
+    }
+
+    @Test
+    fun completedPuzzlesAreSavedWithoutUndoHistory() {
+        val dir = tempDir()
+        val store = FileProgressStore(dir)
+        val p1 = SamplePuzzles.all[0]
+        val p2 = SamplePuzzles.all[1]
+        val solved = historyState(p1, moves = 30, solved = true)
+        assertTrue(solved.undo.isNotEmpty())
+        assertTrue(solved.redo.isNotEmpty())
+        store.write(p1, solved, solvedNow = true)
+        val savedSolved = store.read(p1)!!
+        assertTrue(savedSolved.completed)
+        assertTrue(savedSolved.state.undo.isEmpty())
+        assertTrue(savedSolved.state.redo.isEmpty())
+        assertEquals(solved.values, savedSolved.state.values)
+
+        // A later save of an already completed puzzle also stays without history.
+        store.write(p1, solved, solvedNow = false)
+        assertTrue(store.read(p1)!!.state.undo.isEmpty())
+
+        // In-progress puzzles keep their undo history.
+        val partial = historyState(p2, moves = 10, solved = false)
+        store.write(p2, partial, solvedNow = false)
+        assertEquals(partial.undo.size, store.read(p2)!!.state.undo.size)
+        assertTrue(store.read(p2)!!.state.undo.isNotEmpty())
+    }
+
+    @Test
+    fun v2ExportStripsHistoryAndStaysCompact() {
+        val srcDir = tempDir()
+        val srcStore = FileProgressStore(srcDir)
+        val puzzles = SamplePuzzles.all.take(6)
+        // Simulate 0.12.5 files on disk: completed sessions that still carry undo/redo.
+        for ((i, puzzle) in puzzles.withIndex()) {
+            val state = historyState(puzzle, moves = 60, solved = i % 2 == 0)
+            val legacy = SavedProgress(
+                puzzleId = puzzle.id,
+                contentHash = puzzle.contentHash(),
+                completed = i % 2 == 0,
+                inProgress = i % 2 != 0,
+                state = state.copy(puzzleId = puzzle.id),
+            )
+            val before = srcStore.snapshotFiles().keys
+            srcStore.write(puzzle, state.copy(undo = emptyList(), redo = emptyList()), solvedNow = i % 2 == 0)
+            val name = srcStore.snapshotFiles().keys.first { it !in before }
+            ProgressFiles.writeRawFile(srcDir, name, PuzzleJson.json.encodeToString(SavedProgress.serializer(), legacy))
+        }
+        val legacyBytes = srcStore.snapshotFiles().values.sumOf { it.length }
+        assertTrue(srcStore.snapshotFiles().values.all { it.contains("\"undo\"") })
+
+        val exported = ProgressBackup.export(srcStore, theme = AppTheme.NEWSPAPER, exportedAt = "2026-12-28T15:00:00Z")
+        assertEquals(puzzles.size, exported.fileCount)
+        assertTrue(exported.json.contains("\"version\":2"))
+        assertTrue(exported.json.contains("\"entries\""))
+        assertFalse(exported.json.contains("\"undo\""))
+        assertFalse(exported.json.contains("\"redo\""))
+        assertFalse(exported.json.contains("\\n"))
+        assertFalse(exported.json.contains("\n "))
+        // Legacy escaped-string encoding of the same data is many times larger.
+        val legacyBackup = legacyV1Backup(srcStore, "newspaper")
+        assertTrue(
+            "v2 ${exported.json.length} vs v1 ${legacyBackup.length} (disk $legacyBytes)",
+            exported.json.length * 5 < legacyBackup.length,
+        )
+    }
+
+    @Test
+    fun v2RoundTripRestoresBoardsAndTheme() {
+        val srcStore = FileProgressStore(tempDir())
+        val dstStore = FileProgressStore(tempDir())
+        val p1 = SamplePuzzles.all[0]
+        val p2 = SamplePuzzles.all[1]
+        val solved = historyState(p1, moves = 20, solved = true)
+        val partial = historyState(p2, moves = 12, solved = false)
+        srcStore.write(p1, solved, solvedNow = true)
+        srcStore.write(p2, partial, solvedNow = false)
+
+        val exported = ProgressBackup.export(srcStore, theme = AppTheme.NEWSPAPER, exportedAt = "2026-12-28T15:00:00Z")
+        val result = ProgressBackup.import(exported.json, dstStore)
+        assertTrue(result is ProgressImportResult.Success)
+        val summary = (result as ProgressImportResult.Success).summary
+        assertEquals(2, summary.importedCount)
+        assertEquals(1, summary.solvedCount)
+        assertEquals(1, summary.inProgressCount)
+        assertEquals(AppTheme.NEWSPAPER, summary.restoredTheme)
+
+        val restoredSolved = dstStore.read(p1)!!
+        assertTrue(restoredSolved.completed)
+        assertEquals(solved.values, restoredSolved.state.values)
+        assertEquals(solved.elapsedMillis, restoredSolved.state.elapsedMillis)
+        val restoredPartial = dstStore.read(p2)!!
+        assertFalse(restoredPartial.completed)
+        assertTrue(restoredPartial.inProgress)
+        assertEquals(partial.values, restoredPartial.state.values)
+        assertEquals(partial.cornerMarks, restoredPartial.state.cornerMarks)
+        // Export drops history, so restored in-progress boards simply have nothing to undo.
+        assertTrue(restoredPartial.state.undo.isEmpty())
+    }
+
+    @Test
+    fun importsLegacyV1BackupAndStripsHistoryOfCompletedEntries() {
+        val srcDir = tempDir()
+        val srcStore = FileProgressStore(srcDir)
+        val dstStore = FileProgressStore(tempDir())
+        val p1 = SamplePuzzles.all[0]
+        val p2 = SamplePuzzles.all[1]
+        val solved = historyState(p1, moves = 40, solved = true)
+        val partial = historyState(p2, moves = 15, solved = false)
+        // Write 0.12.5-style files directly, with full undo/redo history.
+        srcStore.write(p1, solved.copy(undo = emptyList(), redo = emptyList()), solvedNow = true)
+        srcStore.write(p2, partial, solvedNow = false)
+        val names = srcStore.snapshotFiles().keys.toList()
+        for (name in names) {
+            val current = PuzzleJson.json.decodeFromString(SavedProgress.serializer(), srcStore.snapshotFiles()[name]!!)
+            val state = if (current.puzzleId == p1.id) solved else partial
+            val legacy = current.copy(state = state.copy(puzzleId = current.puzzleId))
+            ProgressFiles.writeRawFile(srcDir, name, PuzzleJson.json.encodeToString(SavedProgress.serializer(), legacy))
+        }
+        val backup = legacyV1Backup(srcStore, "newspaper")
+        assertTrue(backup.contains("\"version\":1"))
+        assertTrue(backup.contains("undo"))
+
+        val result = ProgressBackup.import(backup, dstStore)
+        assertTrue(result is ProgressImportResult.Success)
+        val summary = (result as ProgressImportResult.Success).summary
+        assertEquals(2, summary.importedCount)
+        assertEquals(1, summary.solvedCount)
+        assertEquals(1, summary.inProgressCount)
+        assertEquals(AppTheme.NEWSPAPER, summary.restoredTheme)
+
+        val restoredSolved = dstStore.read(p1)!!
+        assertTrue(restoredSolved.completed)
+        assertEquals(solved.values, restoredSolved.state.values)
+        assertTrue(restoredSolved.state.undo.isEmpty())
+        assertTrue(restoredSolved.state.redo.isEmpty())
+
+        val restoredPartial = dstStore.read(p2)!!
+        assertEquals(partial.values, restoredPartial.state.values)
+        assertEquals(partial.undo.size, restoredPartial.state.undo.size)
+        assertEquals(partial.redo.size, restoredPartial.state.redo.size)
+        assertTrue(restoredPartial.state.undo.isNotEmpty())
     }
 }

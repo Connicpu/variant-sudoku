@@ -351,7 +351,17 @@ private class ShellState(catalog: CatalogIndex?) {
     }
 
     fun noteProgress(id: String, note: ProgressNote?) {
-        progressNotes = progressNotes.withProgress(id, note)
+        val existing = progressNotes[id]
+        val normalized = if (
+            note != null &&
+            note.status == ProgressStatus.Completed &&
+            existing?.status == ProgressStatus.Completed
+        ) {
+            note.copy(solvedDate = existing.solvedDate)
+        } else {
+            note
+        }
+        progressNotes = progressNotes.withProgress(id, normalized)
     }
     var downloading by mutableStateOf(false)
     var downloadIndex by mutableIntStateOf(0)
@@ -1901,7 +1911,10 @@ private fun PuzzleScreen(
         val current = session.playValue.current()
         val stored = current.storedSession(at, resumeWhenForeground = resumeLater)
         onSession(puzzle, stored)
-        onProgressNote(puzzle.id, progressNote(puzzle, stored, current.isSolved(loaded), alreadyCompleted(), at))
+        val solvedNow = current.isSolved(loaded)
+        val wasCompleted = alreadyCompleted()
+        val solvedDate = if (solvedNow && !wasCompleted) currentLocalDate().iso() else null
+        onProgressNote(puzzle.id, progressNote(puzzle, stored, solvedNow, wasCompleted, at, solvedDate))
         saveScope.launch {
             progressWrites.withLock {
                 session.save(progress, puzzle, at, resumeLater)

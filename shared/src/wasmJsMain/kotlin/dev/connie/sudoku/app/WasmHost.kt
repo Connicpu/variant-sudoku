@@ -506,10 +506,16 @@ private class BrowserProgress : ProgressStore {
         state: PlayState,
         solvedNow: Boolean,
         cageStrikes: Map<String, List<String>>?,
+        solvedDate: String?,
     ) {
         val name = fileName(puzzle)
         val previous = read(puzzle)
         val completed = solvedNow || previous?.completed == true
+        val recordedSolvedDate = when {
+            previous?.completed == true -> previous.solvedDate
+            solvedNow -> solvedDate
+            else -> null
+        }
         val inProgress = !completed && state.hasWork(puzzle)
         val labeled = state.hasLetterEntry()
         val strikes = (cageStrikes ?: previous?.cageStrikes ?: emptyMap())
@@ -533,6 +539,7 @@ private class BrowserProgress : ProgressStore {
                 state.copy(puzzleId = puzzle.id)
             },
             cageStrikes = strikes,
+            solvedDate = recordedSolvedDate,
         )
         val text = PuzzleJson.json.encodeToString(SavedProgress.serializer(), saved) + "\n"
         storageSet(PROGRESS_PREFIX + name, text)

@@ -241,6 +241,13 @@ data class DailyPuzzleItem(
     val cached: Boolean,
 ) {
     val solved: Boolean get() = progress.status == ProgressStatus.Completed
+
+    /**
+     * Counts toward the daily streak only when solved on its release day in the player's
+     * local date, or for legacy solves recorded without a date.
+     */
+    val countsForStreak: Boolean
+        get() = solved && (progress.solvedDate == null || progress.solvedDate == releaseDay.iso())
 }
 
 data class DailyReleaseGroup(
@@ -251,6 +258,7 @@ data class DailyReleaseGroup(
     val medal: DailyMedal,
     val fullClear: Boolean,
     val loaded: Boolean = true,
+    val onTimeSolvedCount: Int = solvedCount,
 ) {
     val medalEarned: Boolean get() = medal.earned
     val goldEarned: Boolean get() = medal == DailyMedal.GOLD
@@ -368,6 +376,7 @@ fun buildDailyCatalogSummary(
                 totalCount = sortedItems.size,
                 medal = medal,
                 fullClear = sortedItems.isNotEmpty() && solved >= sortedItems.size,
+                onTimeSolvedCount = sortedItems.count { it.countsForStreak },
             )
         }
 
@@ -377,17 +386,19 @@ fun buildDailyCatalogSummary(
 }
 
 /**
- * Computes Flow Free–style forgiving streaks from active days (>= 1 puzzle solved):
+ * Computes Flow Free–style forgiving streaks from active days (>= 1 on-time solve, where
+ * on-time means solved on the puzzle's release day in local time, or a legacy solve with
+ * no recorded date). Catch-up solves on past days still count toward medals and totals.
  * - From the earliest active day through yesterday (`latestEpoch - 1`):
- *     - Active day (>= 1 solve): `streak += 1`, `bestStreak = max(bestStreak, streak)`
- *     - Missed calendar day (0 solves): `streak = max(0, streak - 1)`
+ *     - Active day (>= 1 on-time solve): `streak += 1`, `bestStreak = max(bestStreak, streak)`
+ *     - Missed calendar day (0 on-time solves): `streak = max(0, streak - 1)`
  * - On today (`latestEpoch`):
- *     - If active today (>= 1 solve): `streak += 1`, `bestStreak = max(bestStreak, streak)`
+ *     - If active today (>= 1 on-time solve): `streak += 1`, `bestStreak = max(bestStreak, streak)`
  *     - If not yet active today: leave `streak` unchanged (do not decrement for an in-progress day).
  */
 fun computeStreaks(daysDescending: List<DailyReleaseGroup>): DailyStreakSummary {
     val activeEpochDays = daysDescending
-        .filter { it.solvedCount >= 1 }
+        .filter { it.onTimeSolvedCount >= 1 }
         .map { it.day.toEpochDay() }
         .distinct()
         .sorted()
@@ -575,6 +586,7 @@ fun buildDailyCatalogSummaryFromManifest(
                 medal = DailyMedal.NONE,
                 fullClear = false,
                 loaded = false,
+                onTimeSolvedCount = 0,
             )
         } else {
             val designed = filterDesignedCatalog(dayIndex.puzzles)
@@ -610,6 +622,7 @@ fun buildDailyCatalogSummaryFromManifest(
                 medal = medal,
                 fullClear = items.isNotEmpty() && solved >= items.size,
                 loaded = true,
+                onTimeSolvedCount = items.count { it.countsForStreak },
             )
         }
     }.sortedByDescending { it.day }

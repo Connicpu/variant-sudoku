@@ -45,6 +45,13 @@ class PuzzleSession(initialPlay: PlayState, loaded: Boolean) {
         val state = playValue.current()
         val strikes = strikesValue.current().mapValues { (_, combos) -> combos.sorted() }
         val stored = state.storedSession(at, resumeWhenForeground = resumeLater)
-        progress.write(puzzle, stored, state.isSolved(puzzle.load()), strikes)
+        val solvedNow = state.isSolved(puzzle.load())
+        progress.write(
+            puzzle,
+            stored,
+            solvedNow,
+            strikes,
+            solvedDate = if (solvedNow) currentLocalDate().iso() else null,
+        )
     }
 }

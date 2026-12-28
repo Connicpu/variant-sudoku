@@ -23,6 +23,8 @@ data class SavedProgress(
     val state: PlayState,
     /** Struck killer-cage combinations, keyed by the cage's sorted cells. Not progress. */
     val cageStrikes: Map<String, List<String>> = emptyMap(),
+    /** Local civil date (YYYY-MM-DD) when the puzzle was first completed, or null for legacy/unsolved. */
+    val solvedDate: String? = null,
 )
 
 enum class ProgressStatus {
@@ -49,6 +51,7 @@ fun formatElapsed(millis: Long): String {
 data class ProgressGlance(
     val status: ProgressStatus,
     val elapsedMillis: Long = 0,
+    val solvedDate: String? = null,
 )
 
 /**
@@ -60,8 +63,9 @@ data class ProgressNote(
     val contentHash: String,
     val status: ProgressStatus,
     val elapsedMillis: Long,
+    val solvedDate: String? = null,
 ) {
-    val glance: ProgressGlance get() = ProgressGlance(status, elapsedMillis)
+    val glance: ProgressGlance get() = ProgressGlance(status, elapsedMillis, solvedDate)
 }
 
 /**
@@ -75,12 +79,19 @@ fun progressNote(
     solvedNow: Boolean,
     alreadyCompleted: Boolean,
     nowEpochMillis: Long,
+    solvedDate: String? = null,
 ): ProgressNote? {
     val completed = solvedNow || alreadyCompleted
     val inProgress = !completed && state.hasWork(puzzle)
     if (!completed && !inProgress) return null
     val status = if (completed) ProgressStatus.Completed else ProgressStatus.InProgress
-    return ProgressNote(puzzle.id, puzzle.contentHash(), status, state.displayedElapsed(nowEpochMillis))
+    return ProgressNote(
+        puzzle.id,
+        puzzle.contentHash(),
+        status,
+        state.displayedElapsed(nowEpochMillis),
+        if (completed) solvedDate else null,
+    )
 }
 
 /** Replace or drop one puzzle in a list index. Other puzzles stay as they were. */
@@ -184,7 +195,13 @@ fun SavedProgress.listNote(nowEpochMillis: Long): ProgressNote? {
         state.hasLetterEntry() || inProgress -> ProgressStatus.InProgress
         else -> return null
     }
-    return ProgressNote(puzzleId, contentHash, status, state.displayedElapsed(nowEpochMillis))
+    return ProgressNote(
+        puzzleId,
+        contentHash,
+        status,
+        state.displayedElapsed(nowEpochMillis),
+        if (completed) solvedDate else null,
+    )
 }
 
 /**

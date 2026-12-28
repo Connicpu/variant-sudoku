@@ -343,4 +343,38 @@ class ProgressBackupTest {
         assertEquals(partial.redo.size, restoredPartial.state.redo.size)
         assertTrue(restoredPartial.state.undo.isNotEmpty())
     }
+
+    @Test
+    fun backupRoundTripPreservesSolvedDateAndHandlesLegacyEntries() {
+        val srcDir = tempDir()
+        val dstDir = tempDir()
+        val srcStore = FileProgressStore(srcDir)
+        val dstStore = FileProgressStore(dstDir)
+        val p1 = SamplePuzzles.all[0]
+        val p2 = SamplePuzzles.all[1]
+
+        // p1 has a recorded solvedDate; p2 is a legacy solve with no solvedDate.
+        srcStore.write(p1, solvedState(p1), solvedNow = true, solvedDate = "2026-12-28")
+        srcStore.write(p2, solvedState(p2), solvedNow = true, solvedDate = null)
+
+        val exported = ProgressBackup.export(srcStore, theme = null, exportedAt = "2026-12-28T20:00:00Z")
+        assertTrue(exported.json.contains("\"solvedDate\":\"2026-12-28\""))
+
+        val imported = ProgressBackup.import(exported.json, dstStore)
+        assertTrue(imported is ProgressImportResult.Success)
+        assertEquals("2026-12-28", dstStore.read(p1)?.solvedDate)
+        assertEquals(null, dstStore.read(p2)?.solvedDate)
+
+        // Legacy v1 backup without solvedDate restores cleanly with solvedDate = null.
+        val legacySrcStore = FileProgressStore(tempDir())
+        legacySrcStore.write(p1, solvedState(p1), solvedNow = true, solvedDate = null)
+        legacySrcStore.write(p2, solvedState(p2), solvedNow = true, solvedDate = null)
+        val legacyJson = legacyV1Backup(legacySrcStore, theme = null)
+        assertFalse(legacyJson.contains("solvedDate"))
+        val v1Store = FileProgressStore(tempDir())
+        val v1Result = ProgressBackup.import(legacyJson, v1Store)
+        assertTrue(v1Result is ProgressImportResult.Success)
+        assertEquals(null, v1Store.read(p1)?.solvedDate)
+        assertEquals(null, v1Store.read(p2)?.solvedDate)
+    }
 }

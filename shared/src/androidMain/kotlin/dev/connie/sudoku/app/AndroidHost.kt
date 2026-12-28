@@ -205,8 +205,9 @@ class FileProgressStore(private val directory: File) : ProgressStore {
         state: PlayState,
         solvedNow: Boolean,
         cageStrikes: Map<String, List<String>>?,
+        solvedDate: String?,
     ) {
-        ProgressFiles.write(directory, puzzle, state, solvedNow, cageStrikes)
+        ProgressFiles.write(directory, puzzle, state, solvedNow, cageStrikes, solvedDate)
     }
 
     override fun readIndex(nowEpochMillis: Long): Map<String, ProgressNote> =

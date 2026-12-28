@@ -142,6 +142,9 @@ internal fun Color.packedArgb(): Int {
  */
 internal const val LocationSettings = "~settings"
 
+/** Hash for the Daily Offline Downloads page, which sits above Settings. */
+internal const val LocationOfflineDownloads = "~settings/offline"
+
 /** True on the browser target, where the address bar is the shareable link. */
 internal expect fun tracksBrowserLocation(): Boolean
 

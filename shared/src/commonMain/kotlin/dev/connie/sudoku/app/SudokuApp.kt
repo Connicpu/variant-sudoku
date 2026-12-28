@@ -229,6 +229,7 @@ private val PlayerColors = Readable.playerColors
 
 private const val CatalogRoute = "catalog"
 private const val SettingsRoute = "settings"
+private const val OfflineDownloadsRoute = "offline-downloads"
 private const val PuzzleRoute = "puzzle/{puzzleId}/{onServer}"
 
 private class BrowserLocationSync {
@@ -241,16 +242,24 @@ private fun locationToken(entry: NavBackStackEntry?): String {
     return when (route) {
         CatalogRoute -> ""
         SettingsRoute -> LocationSettings
+        OfflineDownloadsRoute -> LocationOfflineDownloads
         else -> entry.arguments?.read { getStringOrNull("puzzleId") }.orEmpty()
     }
 }
 
-private fun applyBrowserToken(nav: NavHostController, token: String) {
+private fun applyBrowserToken(nav: NavHostController, token: String, dailyEdition: Boolean) {
     when {
         token.isEmpty() -> nav.popBackStack(CatalogRoute, inclusive = false)
         token == LocationSettings -> nav.navigate(SettingsRoute) {
             popUpTo(CatalogRoute) { inclusive = false }
             launchSingleTop = true
+        }
+        token == LocationOfflineDownloads && dailyEdition -> {
+            nav.navigate(SettingsRoute) {
+                popUpTo(CatalogRoute) { inclusive = false }
+                launchSingleTop = true
+            }
+            nav.navigate(OfflineDownloadsRoute) { launchSingleTop = true }
         }
         isCatalogId(token) -> nav.navigate("puzzle/$token/1") {
             popUpTo(CatalogRoute) { inclusive = false }
@@ -264,7 +273,7 @@ private fun applyBrowserToken(nav: NavHostController, token: String) {
 }
 
 @Composable
-private fun TrackBrowserLocation(nav: NavHostController, onReady: () -> Unit) {
+private fun TrackBrowserLocation(nav: NavHostController, dailyEdition: Boolean, onReady: () -> Unit) {
     if (!tracksBrowserLocation()) return
     val sync = remember { BrowserLocationSync() }
     DisposableEffect(nav) {
@@ -289,7 +298,7 @@ private fun TrackBrowserLocation(nav: NavHostController, onReady: () -> Unit) {
     ObserveBrowserBack { token ->
         sync.suppress = true
         try {
-            applyBrowserToken(nav, token)
+            applyBrowserToken(nav, token, dailyEdition)
         } finally {
             sync.suppress = false
         }
@@ -299,7 +308,7 @@ private fun TrackBrowserLocation(nav: NavHostController, onReady: () -> Unit) {
         if (!token.isNullOrEmpty()) {
             sync.suppress = true
             try {
-                applyBrowserToken(nav, token)
+                applyBrowserToken(nav, token, dailyEdition)
             } finally {
                 sync.suppress = false
             }
@@ -357,7 +366,6 @@ private class ShellState(catalog: CatalogIndex?) {
     var offlineMonthProgress by mutableStateOf<OfflineMonthDownloadProgress?>(null)
     var offlineMessage by mutableStateOf<String?>(null)
     var offlineMessageIsError by mutableStateOf(false)
-    var showOfflineDownloads by mutableStateOf(false)
 }
 
 @Composable
@@ -406,7 +414,7 @@ private fun SudokuScaffold(
     var routeReady by remember {
         mutableStateOf(!tracksBrowserLocation() || readLocationToken().isNullOrEmpty())
     }
-    TrackBrowserLocation(nav) { routeReady = true }
+    TrackBrowserLocation(nav, dailyEdition) { routeReady = true }
     fun back() {
         if (!browserHistoryBack()) nav.popBackStack()
     }
@@ -854,18 +862,11 @@ private fun SudokuScaffold(
                         downloadJob?.cancel()
                     },
                     offlineOverview = shell.offlineOverview,
-                    offlineMonthProgress = shell.offlineMonthProgress,
-                    offlineMessage = shell.offlineMessage,
-                    offlineMessageIsError = shell.offlineMessageIsError,
-                    showOfflineDownloads = shell.showOfflineDownloads,
-                    onShowOfflineDownloads = { show ->
-                        shell.showOfflineDownloads = show
-                        if (show) shell.offlineMessage = null
+                    onOpenOfflineDownloads = {
+                        shell.offlineMessage = null
+                        nav.navigate(OfflineDownloadsRoute) { launchSingleTop = true }
                     },
                     onRefreshOfflineOverview = { scope.launch { reloadOfflineOverview() } },
-                    onDownloadOfflineMonth = { month -> downloadOfflineMonth(month) },
-                    onClearOfflineMonth = { month -> clearOfflineMonth(month) },
-                    onClearOldOfflineMonths = { clearOfflineMonth(null) },
                     onRemoveOffline = {
                         scope.launch {
                             withContext(IoDispatcher) { library.clearOfflinePuzzles() }
@@ -875,6 +876,22 @@ private fun SudokuScaffold(
                             shell.status = null
                         }
                     },
+                    onBack = { back() },
+                )
+            }
+            composable(OfflineDownloadsRoute) {
+                if (!dailyEdition) {
+                    // Personal edition has no Offline Downloads page; never show it.
+                    LaunchedEffect(Unit) { nav.popBackStack(CatalogRoute, inclusive = false) }
+                } else OfflineDownloadsScreen(
+                    overview = shell.offlineOverview,
+                    progress = shell.offlineMonthProgress,
+                    message = shell.offlineMessage,
+                    messageIsError = shell.offlineMessageIsError,
+                    onRefresh = { scope.launch { reloadOfflineOverview() } },
+                    onDownloadMonth = { month -> downloadOfflineMonth(month) },
+                    onClearMonth = { month -> clearOfflineMonth(month) },
+                    onClearOldMonths = { clearOfflineMonth(null) },
                     onBack = { back() },
                 )
             }
@@ -1166,15 +1183,8 @@ private fun SettingsScreen(
     onRemoveOffline: () -> Unit,
     onBack: () -> Unit,
     offlineOverview: OfflineDownloadsOverview? = null,
-    offlineMonthProgress: OfflineMonthDownloadProgress? = null,
-    offlineMessage: String? = null,
-    offlineMessageIsError: Boolean = false,
-    showOfflineDownloads: Boolean = false,
-    onShowOfflineDownloads: (Boolean) -> Unit = {},
+    onOpenOfflineDownloads: () -> Unit = {},
     onRefreshOfflineOverview: () -> Unit = {},
-    onDownloadOfflineMonth: (OfflineMonth) -> Unit = {},
-    onClearOfflineMonth: (OfflineMonth) -> Unit = {},
-    onClearOldOfflineMonths: () -> Unit = {},
 ) {
     LaunchedEffect(dailyEdition) {
         if (dailyEdition) onRefreshOfflineOverview()
@@ -1220,7 +1230,7 @@ private fun SettingsScreen(
                     summary = offlineOverview?.let { formatOfflineBytes(it.totalBytes) },
                     autoUpdate = autoUpdate,
                     onAutoUpdate = onAutoUpdate,
-                    onOpen = { onShowOfflineDownloads(true) },
+                    onOpen = onOpenOfflineDownloads,
                 )
             } else OfflineCatalogBar(
                 plan = offlinePlan,
@@ -1326,20 +1336,6 @@ private fun SettingsScreen(
                 TextButton(onClick = { confirmRemove = false }) { Text("Cancel") }
             },
         )
-    }
-    if (dailyEdition && showOfflineDownloads) {
-        OfflineDownloadsScreen(
-            overview = offlineOverview,
-            progress = offlineMonthProgress,
-            message = offlineMessage,
-            messageIsError = offlineMessageIsError,
-            onRefresh = onRefreshOfflineOverview,
-            onDownloadMonth = onDownloadOfflineMonth,
-            onClearMonth = onClearOfflineMonth,
-            onClearOldMonths = onClearOldOfflineMonths,
-            onBack = { onShowOfflineDownloads(false) },
-        )
-        return
     }
     if (showOwnerDialog) {
         OwnerRegistrationDialog(

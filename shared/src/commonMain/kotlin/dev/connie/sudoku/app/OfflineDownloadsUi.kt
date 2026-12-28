@@ -98,7 +98,7 @@ internal fun OfflineDownloadsScreen(
         if (years.isNotEmpty() && year !in years) year = years.last()
     }
 
-    Column(modifier = Modifier.fillMaxSize().systemSafePadding()) {
+    Column(modifier = Modifier.fillMaxSize().background(palette.paper).systemSafePadding()) {
         PuzzleTopBar(title = "Offline Downloads", onBack = onBack)
         Column(
             modifier = Modifier

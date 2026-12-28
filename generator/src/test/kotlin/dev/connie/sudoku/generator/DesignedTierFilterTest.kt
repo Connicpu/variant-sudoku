@@ -63,6 +63,22 @@ class DesignedTierFilterTest {
     }
 
     @Test
+    fun chewyRequestLiftsTheRecipeClueCap() {
+        assertNull(designedMaxClues(11, DesignedTier.Chewy))
+        assertNull(designedMaxClues(null, DesignedTier.Chewy))
+    }
+
+    @Test
+    fun otherTiersAndDefaultKeepTheRecipeClueCap() {
+        assertEquals(11, designedMaxClues(11, null))
+        assertEquals(11, designedMaxClues(11, DesignedTier.Breezy))
+        assertEquals(11, designedMaxClues(11, DesignedTier.Moderate))
+        assertEquals(11, designedMaxClues(11, DesignedTier.Tricky))
+        assertNull(designedMaxClues(null, null))
+        assertNull(designedMaxClues(null, DesignedTier.Tricky))
+    }
+
+    @Test
     fun unknownTierFlagExitsWithUsage() {
         val out = java.nio.file.Files.createTempDirectory("tier-filter").toFile()
         try {

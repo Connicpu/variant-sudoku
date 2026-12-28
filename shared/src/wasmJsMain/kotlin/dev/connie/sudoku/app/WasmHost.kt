@@ -101,6 +101,8 @@ private external fun pageHidden(): Boolean
 
 internal actual val IoDispatcher: CoroutineDispatcher = Dispatchers.Default
 
+internal actual fun isoTimestampNow(): String = ""
+
 internal actual fun epochMillis(): Long = dateNow().toLong()
 
 @OptIn(ExperimentalWasmJsInterop::class)
@@ -583,6 +585,21 @@ private class BrowserProgress : ProgressStore {
         }
     }
 
+    override fun snapshotFiles(): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        for (key in keysWith(PROGRESS_PREFIX).sorted()) {
+            val text = storageGet(key) ?: continue
+            out[key.removePrefix(PROGRESS_PREFIX)] = text
+        }
+        return out
+    }
+
+    override fun writeRawFile(fileName: String, contents: String) {
+        require(ProgressBackup.isValidFilename(fileName)) { "Invalid progress filename: $fileName" }
+        storageSet(PROGRESS_PREFIX + fileName, contents)
+        storageSet(MTIME_PREFIX + fileName, epochMillis().toString())
+    }
+
     override fun restart(puzzle: Puzzle, fresh: PlayState): PlayState {
         write(
             puzzle,
@@ -621,3 +638,12 @@ class WasmHost : SudokuHost {
         openExternal(url)
     }
 }
+
+@Composable
+internal actual fun rememberProgressBackupActions(
+    suggestedFileName: String,
+    buildExport: () -> ProgressExport,
+    onExported: (fileCount: Int) -> Unit,
+    onImported: (jsonText: String) -> Unit,
+    onError: (String) -> Unit,
+): ProgressBackupActions? = null

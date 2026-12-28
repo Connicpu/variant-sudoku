@@ -137,6 +137,37 @@ object ProgressFiles {
         return fresh
     }
 
+    /** Raw filename -> contents snapshot of all files in [directory]. */
+    fun snapshotFiles(directory: File): Map<String, String> {
+        if (!directory.isDirectory) return emptyMap()
+        val out = LinkedHashMap<String, String>()
+        for (file in directory.listFiles().orEmpty().sortedBy { it.name }) {
+            if (file.isFile) {
+                out[file.name] = file.readText()
+            }
+        }
+        return out
+    }
+
+    /** Writes a single raw progress file into [directory], rejecting path separators or traversal. */
+    fun writeRawFile(directory: File, fileName: String, contents: String) {
+        require(
+            fileName.isNotEmpty() &&
+                fileName == fileName.trim() &&
+                fileName != "." &&
+                !fileName.contains('/') &&
+                !fileName.contains('\\') &&
+                !fileName.contains("..") &&
+                !fileName.contains('\u0000'),
+        ) { "Invalid progress filename: $fileName" }
+        directory.mkdirs()
+        val target = File(directory, fileName)
+        require(target.canonicalFile.parentFile == directory.canonicalFile) {
+            "Progress filename escapes directory: $fileName"
+        }
+        target.writeText(contents)
+    }
+
     private fun fileFor(directory: File, puzzle: Puzzle): File =
         named(directory, puzzle.id, puzzle.contentHash())
 

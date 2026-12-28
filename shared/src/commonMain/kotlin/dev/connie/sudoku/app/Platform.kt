@@ -57,6 +57,12 @@ interface ProgressStore {
 
     /** Deletes session files for [puzzle] other than the one for its current content hash. */
     fun discardStaleSessions(puzzle: Puzzle)
+
+    /** Raw filename -> contents snapshot of every stored session file. */
+    fun snapshotFiles(): Map<String, String> = emptyMap()
+
+    /** Writes a single raw session file after validating [fileName]. */
+    fun writeRawFile(fileName: String, contents: String) {}
 }
 
 interface SudokuHost {
@@ -72,6 +78,8 @@ interface SudokuHost {
 internal expect val IoDispatcher: CoroutineDispatcher
 
 internal expect fun epochMillis(): Long
+
+internal expect fun isoTimestampNow(): String
 
 internal expect fun uptimeMillis(): Long
 
@@ -169,3 +177,17 @@ internal expect fun Modifier.playKeys(
     onRedo: () -> Unit,
     onArrow: (dRow: Int, dCol: Int) -> Unit,
 ): Modifier
+
+internal data class ProgressBackupActions(
+    val launchExport: () -> Unit,
+    val launchImport: () -> Unit,
+)
+
+@Composable
+internal expect fun rememberProgressBackupActions(
+    suggestedFileName: String,
+    buildExport: () -> ProgressExport,
+    onExported: (fileCount: Int) -> Unit,
+    onImported: (jsonText: String) -> Unit,
+    onError: (String) -> Unit,
+): ProgressBackupActions?

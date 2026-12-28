@@ -11,7 +11,13 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -30,11 +36,14 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal actual val IoDispatcher: CoroutineDispatcher = Dispatchers.IO
 
 internal actual fun epochMillis(): Long = System.currentTimeMillis()
+
+internal actual fun isoTimestampNow(): String = java.time.Instant.now().toString()
 
 internal actual fun uptimeMillis(): Long = SystemClock.uptimeMillis()
 
@@ -214,6 +223,12 @@ class FileProgressStore(private val directory: File) : ProgressStore {
     override fun discardStaleSessions(puzzle: Puzzle) {
         ProgressFiles.discardStaleSessions(directory, puzzle)
     }
+
+    override fun snapshotFiles(): Map<String, String> = ProgressFiles.snapshotFiles(directory)
+
+    override fun writeRawFile(fileName: String, contents: String) {
+        ProgressFiles.writeRawFile(directory, fileName, contents)
+    }
 }
 
 private class CatalogFilesOnDisk(private val root: File) : TextFiles {
@@ -315,5 +330,68 @@ internal actual class Latest<T> actual constructor(initial: T) {
     actual fun get(): T = ref.get()
     actual fun set(value: T) {
         ref.set(value)
+    }
+}
+
+@Composable
+internal actual fun rememberProgressBackupActions(
+    suggestedFileName: String,
+    buildExport: () -> ProgressExport,
+    onExported: (fileCount: Int) -> Unit,
+    onImported: (jsonText: String) -> Unit,
+    onError: (String) -> Unit,
+): ProgressBackupActions? {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val currentBuildExport = rememberUpdatedState(buildExport)
+    val currentOnExported = rememberUpdatedState(onExported)
+    val currentOnImported = rememberUpdatedState(onImported)
+    val currentOnError = rememberUpdatedState(onError)
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = withContext(IoDispatcher) {
+                runCatching {
+                    val exported = currentBuildExport.value()
+                    val stream = context.contentResolver.openOutputStream(uri)
+                        ?: throw java.io.IOException("Could not open file for writing.")
+                    stream.bufferedWriter(Charsets.UTF_8).use { it.write(exported.json) }
+                    exported.fileCount
+                }
+            }
+            result.fold(
+                onSuccess = { count -> currentOnExported.value(count) },
+                onFailure = { currentOnError.value("Could not export progress.") },
+            )
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = withContext(IoDispatcher) {
+                runCatching {
+                    val stream = context.contentResolver.openInputStream(uri)
+                        ?: throw java.io.IOException("Could not open selected file.")
+                    stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                }
+            }
+            result.fold(
+                onSuccess = { text -> currentOnImported.value(text) },
+                onFailure = { currentOnError.value("Could not read selected file.") },
+            )
+        }
+    }
+
+    return remember(suggestedFileName, exportLauncher, importLauncher) {
+        ProgressBackupActions(
+            launchExport = { exportLauncher.launch(suggestedFileName) },
+            launchImport = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+        )
     }
 }

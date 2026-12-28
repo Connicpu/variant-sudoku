@@ -49,6 +49,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -711,6 +712,34 @@ private fun SudokuScaffold(
                     },
                     appTheme = appThemeState.value,
                     onAppTheme = onAppTheme,
+                    dailyEdition = dailyEdition,
+                    onExportProgress = {
+                        ProgressBackup.export(
+                            store = progress,
+                            theme = appThemeState.value,
+                        )
+                    },
+                    onImportProgress = { jsonText ->
+                        val result = withContext(IoDispatcher) {
+                            ProgressBackup.import(jsonText, progress)
+                        }
+                        if (result is ProgressImportResult.Success) {
+                            val notes = withContext(IoDispatcher) {
+                                library.reconcileProgress(
+                                    progress.readIndex(epochMillis()),
+                                    progress::retarget,
+                                    progress::discardStaleSessions,
+                                )
+                            }
+                            shell.progressNotes = notes
+                            adoptBodies()
+                            result.summary.restoredTheme?.let { onAppTheme(it) }
+                            if (dailyEdition) {
+                                refreshDaily(selectedDate = null, forceDay = false)
+                            }
+                        }
+                        result
+                    },
                     shareSolveTraces = shell.shareSolveTraces,
                     onShareSolveTraces = { enabled ->
                         shell.shareSolveTraces = enabled
@@ -1026,6 +1055,9 @@ private fun SettingsScreen(
     onAutoUpdate: (Boolean) -> Unit,
     appTheme: AppTheme,
     onAppTheme: (AppTheme) -> Unit,
+    dailyEdition: Boolean,
+    onExportProgress: () -> ProgressExport,
+    onImportProgress: suspend (String) -> ProgressImportResult,
     shareSolveTraces: Boolean,
     onShareSolveTraces: (Boolean) -> Unit,
     onPrivacyPolicy: () -> Unit,
@@ -1040,7 +1072,31 @@ private fun SettingsScreen(
 ) {
     var confirmRemove by remember { mutableStateOf(false) }
     var showOwnerDialog by remember { mutableStateOf(false) }
+    var backupStatus by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    val settingsScope = rememberCoroutineScope()
     val tapUnlock = remember { RapidTapUnlock() }
+    val backupActions = rememberProgressBackupActions(
+        suggestedFileName = if (dailyEdition) "daily-sudoku-progress.json" else "variant-sudoku-progress.json",
+        buildExport = onExportProgress,
+        onExported = { count ->
+            backupStatus = ProgressBackup.formatExportStatus(count) to false
+        },
+        onImported = { jsonText ->
+            settingsScope.launch {
+                when (val result = onImportProgress(jsonText)) {
+                    is ProgressImportResult.Success -> {
+                        backupStatus = ProgressBackup.formatImportStatus(result.summary) to false
+                    }
+                    is ProgressImportResult.Failure -> {
+                        backupStatus = result.message to true
+                    }
+                }
+            }
+        },
+        onError = { message ->
+            backupStatus = message to true
+        },
+    )
     Column(modifier = Modifier.fillMaxSize().systemSafePadding()) {
         PuzzleTopBar(title = "Settings", onBack = onBack)
         Column(
@@ -1066,6 +1122,34 @@ private fun SettingsScreen(
                 selected = appTheme,
                 onSelect = onAppTheme,
             )
+            if (backupActions != null) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("Progress", color = GridInk, fontWeight = FontWeight.Medium)
+                    Text(
+                        "Save your solve progress to a file or import a backup on another device.",
+                        color = GridInk.copy(alpha = 0.7f),
+                        fontSize = 12.sp,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = backupActions.launchExport) {
+                            Text("Export progress")
+                        }
+                        OutlinedButton(onClick = backupActions.launchImport) {
+                            Text("Import progress")
+                        }
+                    }
+                    backupStatus?.let { (message, isError) ->
+                        Text(
+                            text = message,
+                            color = if (isError) LocalAppPalette.current.errorText else Ink,
+                            fontSize = 13.sp,
+                        )
+                    }
+                }
+            }
             Column(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),

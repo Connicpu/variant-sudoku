@@ -274,7 +274,7 @@ object GeneratorCli {
                 seed += batch.size
                 val futures = batch.map { current -> pool.submit<Triple<Long, Builder, Pair<Designed?, Long>>> {
                     val began = System.currentTimeMillis()
-                    val builder = Builder(recipe.base, current, recipe.profile, maxClues = recipe.maxClues)
+                    val builder = Builder(recipe.base, current, recipe.profile, maxClues = designedMaxClues(recipe.maxClues, tier))
                     val id = "dsn-" + date + "-" + recipe.base.name + "-" + java.lang.Long.toHexString(current).takeLast(8)
                     val result = runCatching { builder.build(id, id) }.getOrElse { e -> null.also { failures.append("- " + recipe.name + " seed " + current + ": " + e + "\n") } }
                     Triple(current, builder, result to System.currentTimeMillis() - began)
@@ -504,6 +504,15 @@ object GeneratorCli {
  */
 internal fun parseDesignedTier(raw: String?): DesignedTier? =
     raw?.trim()?.lowercase()?.let { name -> DesignedTier.entries.firstOrNull { it.name.lowercase() == name } }
+
+
+/**
+ * Clue cap passed to [Builder] for a designed build.
+ * Chewy requests lift the recipe cap so a board can keep enough clue cells to reach Chewy;
+ * every other request, including no `--tier`, keeps [recipeMaxClues] unchanged.
+ */
+internal fun designedMaxClues(recipeMaxClues: Int?, tier: DesignedTier?): Int? =
+    if (tier == DesignedTier.Chewy) null else recipeMaxClues
 
 /**
  * The failed-seed reason when [tier] is requested and [classification] landed in another tier,

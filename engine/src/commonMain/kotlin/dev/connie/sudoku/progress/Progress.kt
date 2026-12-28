@@ -297,6 +297,7 @@ fun PlayState.hasWork(puzzle: Puzzle): Boolean {
         cornerMarks != fresh.cornerMarks ||
         centerMarks != fresh.centerMarks ||
         colors != fresh.colors ||
+        fogDigits.any { it != EMPTY } ||
         hasLetterEntry()
 }
 

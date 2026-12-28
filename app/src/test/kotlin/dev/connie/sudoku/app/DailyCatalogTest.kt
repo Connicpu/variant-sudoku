@@ -475,4 +475,75 @@ class DailyCatalogTest {
         // Solving the knight-long-thermo classified as Tricky earns Gold.
         assertEquals(DailyMedal.GOLD, gold.medal)
     }
+
+    @Test
+    fun dayTargetMedalReflectsAlreadySolvedDifficulties() {
+        assertEquals(DailyMedal.BRONZE, targetMedalForSolved(emptyList()))
+        assertEquals(DailyMedal.BRONZE, targetMedalForSolved(listOf(DailyDifficulty.Breezy, DailyDifficulty.Breezy)))
+        assertEquals(DailyMedal.SILVER, targetMedalForSolved(listOf(DailyDifficulty.Breezy, DailyDifficulty.Moderate)))
+        assertEquals(DailyMedal.GOLD, targetMedalForSolved(listOf(DailyDifficulty.Breezy, DailyDifficulty.Tricky)))
+        assertEquals(DailyMedal.GOLD, targetMedalForSolved(listOf(DailyDifficulty.Chewy)))
+        assertEquals(DailyMedal.GOLD, targetMedalForSolved(listOf(DailyDifficulty.Moderate, DailyDifficulty.Tricky)))
+    }
+
+    @Test
+    fun dayProgressLabelsNameBestReachableMedalBeforeThreeSolves() {
+        val entries = listOf(
+            entry("dsn-20261222-knight-long-thermo-a", title = "Breezy A", difficulty = 1),
+            entry("dsn-20261222-knight-long-thermo-b", title = "Breezy B", difficulty = 2),
+            entry("dsn-20261222-knight-long-thermo-f", title = "Breezy F", difficulty = 1),
+            entry("dsn-20261222-knight-arrow-c", title = "Moderate C", difficulty = 3),
+            entry("dsn-20261222-fog-thermo-d", title = "Tricky D", difficulty = 4),
+            entry("dsn-20261222-thermo-e", title = "Chewy E", difficulty = 5),
+        )
+        fun group(vararg solved: String) = buildDailyCatalogSummary(
+            entries,
+            solved.associateWith { solvedNote(it) },
+        ).days.single()
+
+        // 0 solved -> Bronze.
+        val none = group()
+        assertEquals(DailyMedal.BRONZE, none.targetMedal)
+        assertEquals("Solve 3 more for Bronze", none.nextMedalHint())
+
+        // 2 Breezy solved -> Bronze.
+        val breezy = group("dsn-20261222-knight-long-thermo-a", "dsn-20261222-knight-long-thermo-b")
+        assertEquals(DailyMedal.NONE, breezy.medal)
+        assertEquals(DailyMedal.BRONZE, breezy.targetMedal)
+        assertEquals("Solve 1 more for Bronze", breezy.nextMedalHint())
+
+        // 1 Breezy + 1 Moderate solved -> Silver.
+        val moderate = group("dsn-20261222-knight-long-thermo-a", "dsn-20261222-knight-arrow-c")
+        assertEquals(DailyMedal.NONE, moderate.medal)
+        assertEquals(DailyMedal.SILVER, moderate.targetMedal)
+        assertEquals("Solve 1 more for Silver", moderate.nextMedalHint())
+
+        // 1 Breezy + 1 Tricky solved -> Gold.
+        val tricky = group("dsn-20261222-knight-long-thermo-a", "dsn-20261222-fog-thermo-d")
+        assertEquals(DailyMedal.NONE, tricky.medal)
+        assertEquals(DailyMedal.GOLD, tricky.targetMedal)
+        assertEquals("Solve 1 more for Gold", tricky.nextMedalHint())
+
+        // 1 Chewy solved -> Gold, 2 more needed.
+        val chewy = group("dsn-20261222-thermo-e")
+        assertEquals(DailyMedal.GOLD, chewy.targetMedal)
+        assertEquals("Solve 2 more for Gold", chewy.nextMedalHint())
+
+        // Once a medal is earned, the existing post-medal hints are unchanged.
+        val bronzeEarned = group(
+            "dsn-20261222-knight-long-thermo-a",
+            "dsn-20261222-knight-long-thermo-b",
+            "dsn-20261222-knight-long-thermo-f",
+        )
+        assertEquals(DailyMedal.BRONZE, bronzeEarned.medal)
+        assertEquals("Solve a Moderate+ puzzle for Silver", bronzeEarned.nextMedalHint())
+
+        val silverEarned = group("dsn-20261222-knight-long-thermo-a", "dsn-20261222-knight-long-thermo-b", "dsn-20261222-knight-arrow-c")
+        assertEquals(DailyMedal.SILVER, silverEarned.medal)
+        assertEquals("Solve a Tricky+ puzzle for Gold", silverEarned.nextMedalHint())
+
+        val goldEarned = group("dsn-20261222-knight-long-thermo-a", "dsn-20261222-knight-long-thermo-b", "dsn-20261222-fog-thermo-d")
+        assertEquals(DailyMedal.GOLD, goldEarned.medal)
+        assertEquals("Gold Trophy earned!", goldEarned.nextMedalHint())
+    }
 }

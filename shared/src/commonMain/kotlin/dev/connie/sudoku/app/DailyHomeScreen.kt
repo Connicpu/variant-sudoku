@@ -585,7 +585,7 @@ private fun DayProgressCard(group: DailyReleaseGroup) {
                         )
                     } else {
                         SmallPill(
-                            text = "${group.solvedCount} / $DAILY_MEDAL_TARGET for Bronze",
+                            text = "${group.solvedCount} / $DAILY_MEDAL_TARGET for ${group.targetMedal.label}",
                             bg = RuleChipWash,
                             fg = DailyGridInk,
                         )

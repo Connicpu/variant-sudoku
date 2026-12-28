@@ -117,6 +117,17 @@ fun dailyMedalFor(solvedDifficulties: List<DailyDifficulty>): DailyMedal {
     }
 }
 
+/**
+ * Best medal that reaching [DAILY_MEDAL_TARGET] solves would earn, given the puzzles
+ * already solved that day: Gold if a Tricky or Chewy is already solved, Silver if a
+ * Moderate is already solved, otherwise Bronze.
+ */
+fun targetMedalForSolved(solvedDifficulties: List<DailyDifficulty>): DailyMedal = when {
+    solvedDifficulties.any { it.tier >= DailyDifficulty.Tricky.tier } -> DailyMedal.GOLD
+    solvedDifficulties.any { it.tier >= DailyDifficulty.Moderate.tier } -> DailyMedal.SILVER
+    else -> DailyMedal.BRONZE
+}
+
 /** Canonical designed recipe families tracked for difficulty scoring and Variety Solver trophy. */
 const val RECIPE_KNIGHT_LONG_THERMO = "knight-long-thermo"
 const val RECIPE_KNIGHT_ARROW = "knight-arrow"
@@ -244,10 +255,14 @@ data class DailyReleaseGroup(
     val medalEarned: Boolean get() = medal.earned
     val goldEarned: Boolean get() = medal == DailyMedal.GOLD
 
+    /** Best medal reaching 3 solves would earn, given what's already solved that day. */
+    val targetMedal: DailyMedal
+        get() = targetMedalForSolved(puzzles.filter { it.solved }.map { it.difficulty })
+
     fun nextMedalHint(): String = when (medal) {
         DailyMedal.NONE -> {
             val remaining = (DAILY_MEDAL_TARGET - solvedCount).coerceAtLeast(1)
-            "Solve $remaining more for Bronze"
+            "Solve $remaining more for ${targetMedal.label}"
         }
         DailyMedal.BRONZE -> "Solve a Moderate+ puzzle for Silver"
         DailyMedal.SILVER -> "Solve a Tricky+ puzzle for Gold"

@@ -2973,6 +2973,9 @@ private fun PuzzleCanvas(
             }
             play.colors.forEachIndexed { index, color ->
                 if (color == null) return@forEachIndexed
+                // A given that fog has uncovered shows only its digit; a colour painted while
+                // it was fogged comes back if the fog does.
+                if (visible(index) && loaded.isGiven(index) && loaded.puzzle.startingColors[grid.cellOf(index).toAddress()] != color) return@forEachIndexed
                 val at = topLeft(index)
                 drawCircle(parseHex(color), cell * 0.12f, Offset(at.x + cell * 0.82f, at.y + cell * 0.18f))
             }
@@ -2981,16 +2984,19 @@ private fun PuzzleCanvas(
             for (index in 0 until grid.cellCount) {
                 val seen = visible(index)
                 val given = loaded.isGiven(index)
-                if (!seen && given) continue
-                val value = play.values[index]
+                // A given still under fog draws whatever the player put there, like any other
+                // fogged cell, so the fog does not give the hidden given away.
+                val hiddenGiven = given && !seen
+                val value = if (hiddenGiven) play.fogGivenDigit(index) else play.values[index]
                 val letter = play.letters.getOrNull(index) ?: EMPTY
                 val at = center(index)
                 val background = ground(index)
                 if (value != EMPTY) {
-                    val inkArgb = if (loaded.isGiven(index)) palette.givenArgb(background, !seen) else palette.enteredArgb(background, !seen)
+                    val asGiven = given && !hiddenGiven
+                    val inkArgb = if (asGiven) palette.givenArgb(background, !seen) else palette.enteredArgb(background, !seen)
                     val label = value.toString()
                     val pop = if (index == replayPopCell) (0.55f + 0.45f * replayPulse.coerceIn(0f, 1f)) else 1f
-                    glyphs.draw(this, label, at.x, at.y + cell * 0.18f, cell * 0.55f * pop, inkArgb, GlyphAlign.Center, loaded.isGiven(index), false, 0, label.length)
+                    glyphs.draw(this, label, at.x, at.y + cell * 0.18f, cell * 0.55f * pop, inkArgb, GlyphAlign.Center, asGiven, false, 0, label.length)
                 } else if (letter != EMPTY) {
                     val inkArgb = palette.enteredArgb(background, !seen)
                     val label = letterLabel(letter)

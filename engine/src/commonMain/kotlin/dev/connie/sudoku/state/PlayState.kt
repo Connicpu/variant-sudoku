@@ -35,6 +35,13 @@ data class PlayState(
     val letters: List<Int> = emptyList(),
     val letterCorners: List<List<Int>> = emptyList(),
     val letterCenters: List<List<Int>> = emptyList(),
+    /**
+     * Digits the player typed on givens while those givens were under fog, one per cell.
+     * Empty means none. [values] keeps the given itself, so fog triggers, the solved
+     * check, and a lifted fog all still see the real given. A list shorter than the grid
+     * means those cells are blank.
+     */
+    val fogDigits: List<Int> = emptyList(),
     val elapsedMillis: Long = 0,
     val timerRunning: Boolean = false,
     val timerAnchorEpochMillis: Long? = null,
@@ -95,6 +102,7 @@ data class PlayState(
 
     fun enterDigit(puzzle: LoadedPuzzle, index: Int, digit: Int): PlayState {
         if (!canEdit(puzzle, index) || !puzzle.grid.codec.supports(digit)) return this
+        if (hiddenGiven(puzzle, index)) return enterFogGivenDigit(puzzle, listOf(index), digit, fill = false)
         val next = values.toMutableList()
         val placing = next[index] != digit
         if (placing) next[index] = digit else next[index] = EMPTY
@@ -119,10 +127,21 @@ data class PlayState(
         if (!puzzle.grid.codec.supports(digit)) return this
         val next = values.toMutableList()
         val placed = ArrayList<Int>()
+        val fogPlaced = ArrayList<Int>()
         for (index in indexes.distinct()) {
-            if (!canEdit(puzzle, index) || next[index] != EMPTY) continue
+            if (!canEdit(puzzle, index)) continue
+            if (hiddenGiven(puzzle, index)) {
+                if (fogDigitAt(index) == EMPTY) fogPlaced += index
+                continue
+            }
+            if (next[index] != EMPTY) continue
             next[index] = digit
             placed += index
+        }
+        if (fogPlaced.isNotEmpty()) {
+            // Givens under fog take the digit the way any other fogged cell does. The given
+            // stays in [values], so nothing about the fog changes.
+            return enterFogGivenDigit(puzzle, placed + fogPlaced, digit, fill = true, alreadyPlaced = placed, base = next)
         }
         if (placed.isEmpty()) return this
         val revealed = fogVisibility(puzzle, next)
@@ -149,10 +168,21 @@ data class PlayState(
     fun clearDigits(puzzle: LoadedPuzzle, indexes: Collection<Int>): PlayState {
         val next = values.toMutableList()
         val hit = ArrayList<Int>()
+        var fog = paddedFogDigits()
+        var fogChanged = false
         for (index in indexes.distinct()) {
             if (!canEdit(puzzle, index)) continue
-            if (next[index] == EMPTY && cornerMarks[index].isEmpty() && centerMarks[index].isEmpty()) continue
-            next[index] = EMPTY
+            val hidden = hiddenGiven(puzzle, index)
+            val held = if (hidden) fog[index] else next[index]
+            if (held == EMPTY && cornerMarks[index].isEmpty() && centerMarks[index].isEmpty()) continue
+            if (hidden) {
+                if (fog[index] != EMPTY) {
+                    fog = fog.toMutableList().also { it[index] = EMPTY }
+                    fogChanged = true
+                }
+            } else {
+                next[index] = EMPTY
+            }
             hit += index
         }
         if (hit.isEmpty()) return this
@@ -164,6 +194,7 @@ data class PlayState(
             centerMarks.mapIndexed { index, marks -> if (index in hitSet) emptyList() else marks },
             colors,
             fogVisibility(puzzle, next),
+            newFogDigits = if (fogChanged) fog else fogDigits,
         )
     }
 
@@ -193,7 +224,7 @@ data class PlayState(
      */
     fun toggleMarks(puzzle: LoadedPuzzle, indexes: Collection<Int>, digit: Int, corner: Boolean): PlayState {
         if (!puzzle.grid.codec.supports(digit)) return this
-        val targets = indexes.distinct().filter { canEdit(puzzle, it) && values[it] == EMPTY }
+        val targets = indexes.distinct().filter { canEdit(puzzle, it) && shownEntry(puzzle, it) == EMPTY }
         if (targets.isEmpty()) return this
         val source = if (corner) cornerMarks else centerMarks
         val remove = targets.all { digit in source[it] }
@@ -243,6 +274,7 @@ data class PlayState(
             letters = previous.letters.fit(previous.values.size, letters),
             letterCorners = previous.letterCorners.fitMarks(previous.values.size, letterCorners),
             letterCenters = previous.letterCenters.fitMarks(previous.values.size, letterCenters),
+            fogDigits = previous.fogDigits,
             undo = undo.dropLast(1),
             redo = listOf(snap()) + redo,
         )
@@ -260,6 +292,7 @@ data class PlayState(
             letters = next.letters.fit(next.values.size, letters),
             letterCorners = next.letterCorners.fitMarks(next.values.size, letterCorners),
             letterCenters = next.letterCenters.fitMarks(next.values.size, letterCenters),
+            fogDigits = next.fogDigits,
             undo = undo + snap(),
             redo = redo.drop(1),
         )
@@ -377,12 +410,13 @@ data class PlayState(
         if (puzzle.puzzle.fog == null) return values
         return List(values.size) { index ->
             val value = values[index]
-            if (value == EMPTY || (puzzle.isGiven(index) && !showsCell(puzzle.puzzle, index))) EMPTY else value
+            if (puzzle.isGiven(index) && !showsCell(puzzle.puzzle, index)) fogDigitAt(index)
+            else if (value == EMPTY) EMPTY else value
         }
     }
 
     private fun toggleMark(puzzle: LoadedPuzzle, index: Int, digit: Int, corner: Boolean): PlayState {
-        if (!canEdit(puzzle, index) || values[index] != EMPTY || !puzzle.grid.codec.supports(digit)) return this
+        if (!canEdit(puzzle, index) || shownEntry(puzzle, index) != EMPTY || !puzzle.grid.codec.supports(digit)) return this
         val source = if (corner) cornerMarks else centerMarks
         val updated = source.toMutableList()
         val marks = updated[index].toMutableSet()
@@ -395,8 +429,76 @@ data class PlayState(
         }
     }
 
+    /**
+     * A given is locked unless fog still covers it. A given under fog takes digits,
+     * pencil marks, and colours like any other fogged cell, so refusing them cannot
+     * give the hidden given away.
+     */
     private fun canEdit(puzzle: LoadedPuzzle, index: Int): Boolean =
-        index in values.indices && !puzzle.isGiven(index)
+        index in values.indices && (!puzzle.isGiven(index) || hiddenGiven(puzzle, index))
+
+    /** A given whose cell is still covered by fog. */
+    private fun hiddenGiven(puzzle: LoadedPuzzle, index: Int): Boolean =
+        index in values.indices && puzzle.isGiven(index) && puzzle.puzzle.fog != null && !showsCell(puzzle.puzzle, index)
+
+    private fun paddedFogDigits(): List<Int> =
+        if (fogDigits.size == values.size) fogDigits else List(values.size) { fogDigits.getOrNull(it) ?: EMPTY }
+
+    /** The digit the player typed on a given while it was under fog, or [EMPTY]. */
+    fun fogGivenDigit(index: Int): Int = fogDigits.getOrNull(index) ?: EMPTY
+
+    private fun fogDigitAt(index: Int): Int = fogDigits.getOrNull(index) ?: EMPTY
+
+    /** The digit an edit sees in [index]: a given under fog shows only what the player typed there. */
+    private fun shownEntry(puzzle: LoadedPuzzle, index: Int): Int =
+        if (hiddenGiven(puzzle, index)) fogDigitAt(index) else values.getOrNull(index) ?: EMPTY
+
+    /**
+     * Digit entry on givens under fog. [cells] are the fogged givens (plus, for a fill,
+     * the ordinary cells already written into [base]). A single cell toggles its digit.
+     * The given itself stays in [values]. Marks on a cell that receives a digit are
+     * cleared, and visible peers lose that pencil mark, as for any other placement.
+     */
+    private fun enterFogGivenDigit(
+        puzzle: LoadedPuzzle,
+        cells: List<Int>,
+        digit: Int,
+        fill: Boolean,
+        alreadyPlaced: List<Int> = emptyList(),
+        base: List<Int> = values,
+    ): PlayState {
+        val fog = paddedFogDigits().toMutableList()
+        val placed = ArrayList<Int>(alreadyPlaced)
+        val touched = ArrayList<Int>(alreadyPlaced)
+        if (!fill) {
+            val index = cells.single()
+            val placing = fog[index] != digit
+            fog[index] = if (placing) digit else EMPTY
+            touched += index
+            if (placing) placed += index
+        } else {
+            for (index in cells) {
+                if (index in alreadyPlaced || fog[index] != EMPTY) continue
+                fog[index] = digit
+                placed += index
+                touched += index
+            }
+        }
+        if (touched.isEmpty() && placed.isEmpty()) return this
+        val touchedSet = touched.toSet()
+        val revealed = fogVisibility(puzzle, base)
+        val corners = stripSeenMarks(
+            puzzle, placed, digit,
+            cornerMarks.mapIndexed { index, marks -> if (index in touchedSet) emptyList() else marks },
+            revealed,
+        )
+        val centers = stripSeenMarks(
+            puzzle, placed, digit,
+            centerMarks.mapIndexed { index, marks -> if (index in touchedSet) emptyList() else marks },
+            revealed,
+        )
+        return commit(puzzle, base, corners, centers, colors, revealed, newFogDigits = fog)
+    }
 
     /**
      * True when a digit press should fill cells rather than toggle corner marks.
@@ -475,10 +577,12 @@ data class PlayState(
         newLetters: List<Int> = letters,
         newLetterCorners: List<List<Int>> = letterCorners,
         newLetterCenters: List<List<Int>> = letterCenters,
+        newFogDigits: List<Int> = fogDigits,
     ): PlayState {
         if (newValues == values && newCorners == cornerMarks && newCenters == centerMarks &&
             newColors == colors && newRevealed == revealed && newLetters == letters &&
-            newLetterCorners == letterCorners && newLetterCenters == letterCenters
+            newLetterCorners == letterCorners && newLetterCenters == letterCenters &&
+            newFogDigits == fogDigits
         ) {
             return this
         }
@@ -492,6 +596,7 @@ data class PlayState(
             letters = newLetters,
             letterCorners = newLetterCorners,
             letterCenters = newLetterCenters,
+            fogDigits = newFogDigits,
             undo = history,
             redo = emptyList(),
         )
@@ -506,6 +611,7 @@ data class PlayState(
         letters = paddedLetters(values.size).first,
         letterCorners = paddedLetters(values.size).second,
         letterCenters = paddedLetters(values.size).third,
+        fogDigits = fogDigits,
     )
 
     private fun paddedLetters(count: Int): Triple<List<Int>, List<List<Int>>, List<List<Int>>> {
@@ -602,7 +708,8 @@ data class PlayState(
         val (base, corners, centers) = paddedLetters(puzzle.grid.cellCount)
         val source = if (corner) corners else centers
         val targets = indexes.distinct().filter { index ->
-            index in base.indices && base[index] == EMPTY && (values.getOrNull(index) ?: EMPTY) == EMPTY
+            index in base.indices && base[index] == EMPTY && shownEntry(puzzle, index) == EMPTY &&
+                !(puzzle.isGiven(index) && !hiddenGiven(puzzle, index))
         }
         if (targets.isEmpty()) return this
         val remove = targets.all { letter in source[it] }
@@ -758,6 +865,7 @@ data class BoardSnap(
     val letters: List<Int> = emptyList(),
     val letterCorners: List<List<Int>> = emptyList(),
     val letterCenters: List<List<Int>> = emptyList(),
+    val fogDigits: List<Int> = emptyList(),
 )
 
 private fun List<Int>.fit(count: Int, fallback: List<Int>): List<Int> = if (size == count) this else fallback

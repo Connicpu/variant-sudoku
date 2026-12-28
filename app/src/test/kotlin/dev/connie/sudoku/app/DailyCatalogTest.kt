@@ -16,12 +16,14 @@ class DailyCatalogTest {
         source: String? = "generated",
         tags: List<String> = listOf("designed", "easy"),
         updatedAt: String = "2026-12-26T10:00:00Z",
+        difficulty: Int? = null,
     ) = CatalogEntry(
         id = id,
         title = title,
         source = source,
         tags = tags,
         updatedAt = updatedAt,
+        difficulty = difficulty,
     )
 
     private fun solvedNote(id: String, elapsedMs: Long = 300_000L) = ProgressNote(
@@ -330,5 +332,88 @@ class DailyCatalogTest {
             ),
             ids,
         )
+    }
+
+    @Test
+    fun classifiedDifficultyOverridesRecipeFamily() {
+        assertEquals(DailyDifficulty.Breezy, actualDifficulty(entry("dsn-20261226-thermo-1", difficulty = 1)))
+        assertEquals(DailyDifficulty.Breezy, actualDifficulty(entry("dsn-20261226-thermo-1", difficulty = 2)))
+        assertEquals(DailyDifficulty.Moderate, actualDifficulty(entry("dsn-20261226-knight-long-thermo-1", difficulty = 3)))
+        assertEquals(DailyDifficulty.Tricky, actualDifficulty(entry("dsn-20261226-knight-long-thermo-1", difficulty = 4)))
+        assertEquals(DailyDifficulty.Chewy, actualDifficulty(entry("dsn-20261226-knight-long-thermo-1", difficulty = 5)))
+        assertEquals(DailyDifficulty.Chewy, actualDifficulty(entry("dsn-20261226-knight-arrow-1", difficulty = 6)))
+        assertEquals(DailyDifficulty.Breezy, actualDifficulty(entry("dsn-20261226-fog-thermo-1", difficulty = 2)))
+    }
+
+    @Test
+    fun missingClassifiedDifficultyFallsBackToRecipeFamily() {
+        assertEquals(DailyDifficulty.Breezy, actualDifficulty(entry("dsn-20261226-knight-long-thermo-1")))
+        assertEquals(DailyDifficulty.Moderate, actualDifficulty(entry("dsn-20261226-knight-arrow-1")))
+        assertEquals(DailyDifficulty.Tricky, actualDifficulty(entry("dsn-20261226-fog-thermo-1")))
+        assertEquals(DailyDifficulty.Chewy, actualDifficulty(entry("dsn-20261226-thermo-1")))
+        assertEquals(DailyDifficulty.Moderate, actualDifficulty(entry("dsn-20261226-other-1", tags = listOf("designed"))))
+    }
+
+    @Test
+    fun dayIndexJsonPreservesClassifiedDifficultyIntoDailyItems() {
+        val body = """
+            {
+              "version": 1,
+              "date": "2026-12-29",
+              "updatedAt": "2026-12-29T00:00:00Z",
+              "puzzles": [
+                {"id": "dsn-20261229-knight-long-thermo-a", "title": "Alpine Pond", "source": "generated", "tags": ["designed", "anti-knight", "thermo"], "difficulty": 4},
+                {"id": "dsn-20261229-thermo-b", "title": "Brass Trellis", "source": "generated", "tags": ["designed", "thermo"], "difficulty": "3"},
+                {"id": "dsn-20261229-knight-arrow-c", "title": "Copper Arch", "source": "generated", "tags": ["designed", "anti-knight", "arrow"]}
+              ]
+            }
+        """.trimIndent()
+        val day = dev.connie.sudoku.io.PuzzleJson.json.decodeFromString(DailyDayIndex.serializer(), body)
+        assertEquals(listOf(4, 3, null), day.puzzles.map { it.difficulty })
+
+        val summary = buildDailyCatalogSummaryFromManifest(
+            manifest = null,
+            loadedDays = mapOf("2026-12-29" to day),
+            progressNotes = emptyMap(),
+        )
+        val items = summary.days.single().puzzles
+        assertEquals(
+            listOf("Brass Trellis" to DailyDifficulty.Moderate, "Copper Arch" to DailyDifficulty.Moderate, "Alpine Pond" to DailyDifficulty.Tricky),
+            items.map { it.entry.title to it.difficulty },
+        )
+    }
+
+    @Test
+    fun classifiedDifficultyDrivesSortingAndMedals() {
+        val entries = listOf(
+            entry("dsn-20261226-knight-long-thermo-a", title = "Zebra Breeze", difficulty = 2),
+            entry("dsn-20261226-knight-long-thermo-b", title = "Alpine Tricky", difficulty = 4),
+            entry("dsn-20261226-thermo-c", title = "Brass Easy", difficulty = 2),
+            entry("dsn-20261226-knight-arrow-d", title = "Copper Middle", difficulty = 3),
+            entry("dsn-20261226-fog-thermo-e", title = "Misty Chewy", difficulty = 5),
+        )
+        val progress = mapOf(
+            "dsn-20261226-knight-long-thermo-a" to solvedNote("dsn-20261226-knight-long-thermo-a"),
+            "dsn-20261226-thermo-c" to solvedNote("dsn-20261226-thermo-c"),
+            "dsn-20261226-knight-arrow-d" to solvedNote("dsn-20261226-knight-arrow-d"),
+        )
+        val group = buildDailyCatalogSummary(entries, progress).days.single()
+        assertEquals(
+            listOf("Brass Easy", "Zebra Breeze", "Copper Middle", "Alpine Tricky", "Misty Chewy"),
+            group.puzzles.map { it.entry.title },
+        )
+        assertEquals(
+            listOf(DailyDifficulty.Breezy, DailyDifficulty.Breezy, DailyDifficulty.Moderate, DailyDifficulty.Tricky, DailyDifficulty.Chewy),
+            group.puzzles.map { it.difficulty },
+        )
+        // Three solved, hardest solved is Moderate (classified 3) -> Silver.
+        assertEquals(DailyMedal.SILVER, group.medal)
+
+        val gold = buildDailyCatalogSummary(
+            entries,
+            progress + ("dsn-20261226-knight-long-thermo-b" to solvedNote("dsn-20261226-knight-long-thermo-b")),
+        ).days.single()
+        // Solving the knight-long-thermo classified as Tricky earns Gold.
+        assertEquals(DailyMedal.GOLD, gold.medal)
     }
 }

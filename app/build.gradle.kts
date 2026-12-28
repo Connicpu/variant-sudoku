@@ -78,8 +78,8 @@ android {
         applicationId = "dev.connie.sudoku"
         minSdk = 26
         targetSdk = 35
-        versionCode = 61
-        versionName = "0.12.4"
+        versionCode = 62
+        versionName = "0.12.5"
         buildConfigField("String", "SOLVE_LOG_TOKEN", buildConfigString(solveLogToken))
     }
 
@@ -102,7 +102,7 @@ android {
         }
         create("daily") {
             dimension = "edition"
-            applicationIdSuffix = ".daily"
+            applicationId = "com.connieh.sudoku.daily"
             buildConfigField("Boolean", "DAILY_EDITION", "true")
             buildConfigField("String", "CATALOG_BASE_URL", "\"https://sudoku.connieh.com\"")
             buildConfigField("String", "SOLVE_LOG_URL", "\"https://sudoku.connieh.com/api/solve-logs\"")

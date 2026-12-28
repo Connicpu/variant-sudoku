@@ -8,6 +8,7 @@ class BuildConfigFlavorTest {
     @Test
     fun flavorEndpointsMatchEdition() {
         if (BuildConfig.DAILY_EDITION) {
+            assertEquals("com.connieh.sudoku.daily", BuildConfig.APPLICATION_ID)
             assertEquals("https://sudoku.connieh.com", BuildConfig.CATALOG_BASE_URL)
             assertEquals("https://sudoku.connieh.com/api/solve-logs", BuildConfig.SOLVE_LOG_URL)
             assertEquals(
@@ -19,6 +20,7 @@ class BuildConfigFlavorTest {
                 dailyManifestUrl(BuildConfig.CATALOG_BASE_URL),
             )
         } else {
+            assertEquals("dev.connie.sudoku", BuildConfig.APPLICATION_ID)
             assertEquals("https://sudoku.cczhome.net", BuildConfig.CATALOG_BASE_URL)
             assertEquals("https://sudoku.cczhome.net/api/solve-logs", BuildConfig.SOLVE_LOG_URL)
         }

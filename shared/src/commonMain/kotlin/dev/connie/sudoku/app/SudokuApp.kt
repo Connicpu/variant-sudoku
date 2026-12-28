@@ -49,6 +49,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -711,6 +712,34 @@ private fun SudokuScaffold(
                     },
                     appTheme = appThemeState.value,
                     onAppTheme = onAppTheme,
+                    dailyEdition = dailyEdition,
+                    onExportProgress = {
+                        ProgressBackup.export(
+                            store = progress,
+                            theme = appThemeState.value,
+                        )
+                    },
+                    onImportProgress = { jsonText ->
+                        val result = withContext(IoDispatcher) {
+                            ProgressBackup.import(jsonText, progress)
+                        }
+                        if (result is ProgressImportResult.Success) {
+                            val notes = withContext(IoDispatcher) {
+                                library.reconcileProgress(
+                                    progress.readIndex(epochMillis()),
+                                    progress::retarget,
+                                    progress::discardStaleSessions,
+                                )
+                            }
+                            shell.progressNotes = notes
+                            adoptBodies()
+                            result.summary.restoredTheme?.let { onAppTheme(it) }
+                            if (dailyEdition) {
+                                refreshDaily(selectedDate = null, forceDay = false)
+                            }
+                        }
+                        result
+                    },
                     shareSolveTraces = shell.shareSolveTraces,
                     onShareSolveTraces = { enabled ->
                         shell.shareSolveTraces = enabled
@@ -1026,6 +1055,9 @@ private fun SettingsScreen(
     onAutoUpdate: (Boolean) -> Unit,
     appTheme: AppTheme,
     onAppTheme: (AppTheme) -> Unit,
+    dailyEdition: Boolean,
+    onExportProgress: () -> ProgressExport,
+    onImportProgress: suspend (String) -> ProgressImportResult,
     shareSolveTraces: Boolean,
     onShareSolveTraces: (Boolean) -> Unit,
     onPrivacyPolicy: () -> Unit,
@@ -1040,7 +1072,31 @@ private fun SettingsScreen(
 ) {
     var confirmRemove by remember { mutableStateOf(false) }
     var showOwnerDialog by remember { mutableStateOf(false) }
+    var backupStatus by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    val settingsScope = rememberCoroutineScope()
     val tapUnlock = remember { RapidTapUnlock() }
+    val backupActions = rememberProgressBackupActions(
+        suggestedFileName = if (dailyEdition) "daily-sudoku-progress.json" else "variant-sudoku-progress.json",
+        buildExport = onExportProgress,
+        onExported = { count ->
+            backupStatus = ProgressBackup.formatExportStatus(count) to false
+        },
+        onImported = { jsonText ->
+            settingsScope.launch {
+                when (val result = onImportProgress(jsonText)) {
+                    is ProgressImportResult.Success -> {
+                        backupStatus = ProgressBackup.formatImportStatus(result.summary) to false
+                    }
+                    is ProgressImportResult.Failure -> {
+                        backupStatus = result.message to true
+                    }
+                }
+            }
+        },
+        onError = { message ->
+            backupStatus = message to true
+        },
+    )
     Column(modifier = Modifier.fillMaxSize().systemSafePadding()) {
         PuzzleTopBar(title = "Settings", onBack = onBack)
         Column(
@@ -1066,6 +1122,34 @@ private fun SettingsScreen(
                 selected = appTheme,
                 onSelect = onAppTheme,
             )
+            if (backupActions != null) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("Progress", color = GridInk, fontWeight = FontWeight.Medium)
+                    Text(
+                        "Save your solve progress to a file or import a backup on another device.",
+                        color = GridInk.copy(alpha = 0.7f),
+                        fontSize = 12.sp,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = backupActions.launchExport) {
+                            Text("Export progress")
+                        }
+                        OutlinedButton(onClick = backupActions.launchImport) {
+                            Text("Import progress")
+                        }
+                    }
+                    backupStatus?.let { (message, isError) ->
+                        Text(
+                            text = message,
+                            color = if (isError) LocalAppPalette.current.errorText else Ink,
+                            fontSize = 13.sp,
+                        )
+                    }
+                }
+            }
             Column(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1565,7 +1649,7 @@ private fun PuzzleRoute(
                 Text(
                     failed ?: "Loading…",
                     modifier = Modifier.padding(16.dp),
-                    color = if (failed == null) GridInk else Color(0xFF9C3B2E),
+                    color = if (failed == null) GridInk else loadErrorInk(),
                 )
             }
         }
@@ -1928,11 +2012,11 @@ private fun PuzzleScreen(
                         }
                     }
                     if (puzzle.notes.isNotEmpty()) {
-                        Text(puzzle.notes.joinToString(" "), color = Color(0xFF8C4A32), fontSize = 13.sp)
+                        Text(puzzle.notes.joinToString(" "), color = noteInk(), fontSize = 13.sp)
                     }
                 }
             }
-            warning?.let { Text(it, color = Color(0xFF8C4A32), fontSize = 13.sp) }
+            warning?.let { Text(it, color = noteInk(), fontSize = 13.sp) }
         }
         Column(
             modifier = Modifier
@@ -2611,7 +2695,7 @@ private fun PuzzleCanvas(
 
             for (feature in loaded.puzzle.features) {
                 if (feature !is CellShadeFeature) continue
-                val color = palette.adaptBoardColor(CellShade.drawn(Srgb.parse(feature.fill)).compose(), forLineOrArrow = false)
+                val color = palette.adaptBoardClue(CellShade.drawn(Srgb.parse(feature.fill)).compose(), BoardClueRole.Region)
                 for (address in feature.cells) {
                     val index = runCatching { grid.indexOf(address) }.getOrNull() ?: continue
                     drawRect(color, topLeft(index), Size(cell, cell))
@@ -2622,7 +2706,7 @@ private fun PuzzleCanvas(
                 if (feature is HighlightFeature) {
                     val index = runCatching { grid.indexOf(feature.cell) }.getOrNull() ?: continue
                     if (!visible(index)) continue
-                    drawRect(palette.adaptBoardColor(parseHex(feature.color), forLineOrArrow = false).copy(alpha = 0.45f), topLeft(index), Size(cell, cell))
+                    drawRect(palette.adaptBoardClue(parseHex(feature.color), BoardClueRole.Region).copy(alpha = 0.45f), topLeft(index), Size(cell, cell))
                 }
             }
             fun wash(index: Int, tint: Color) {
@@ -2666,7 +2750,7 @@ private fun PuzzleCanvas(
                     else -> null
                 } ?: continue
                 val index = runCatching { grid.indexOf(address) }.getOrNull() ?: continue
-                drawFilledMark(mark, center(index), cell)
+                drawFilledMark(mark, center(index), cell, palette)
             }
             for (feature in loaded.puzzle.features) {
                 when (feature) {
@@ -2674,7 +2758,10 @@ private fun PuzzleCanvas(
                         feature.cells.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() },
                         cell,
                         ::center,
-                        palette.adaptBoardColor(parseHex(feature.color ?: defaultLineColor(feature.style)), forLineOrArrow = true),
+                        palette.adaptBoardClue(
+                            parseHex(feature.color ?: defaultLineColor(feature.style)),
+                            if (feature.style == "zipper") BoardClueRole.Stroke else BoardClueRole.Fill,
+                        ),
                         bulb = feature.style == "thermometer",
                         zipper = feature.style == "zipper",
                     )
@@ -2786,15 +2873,15 @@ private fun PuzzleCanvas(
                         ) != null
                         if (arrowCircle && feature.cells.size < 2) Unit
                         else if (parity || openOf(feature) != null) Unit
-                        else drawShape(grid, feature, cell, origin)
+                        else drawShape(grid, feature, cell, origin, palette)
                     }
                     is LabelFeature -> feature.cell?.let { address ->
                         runCatching { grid.indexOf(address) }.getOrNull()?.let { index ->
-                            drawLabel(feature.text, center(index), cell * 0.28f, parseHex(feature.color ?: "#24312C"))
+                            drawLabel(feature.text, center(index), cell * 0.28f, palette.adaptBoardClue(parseHex(feature.color ?: "#24312C"), BoardClueRole.Stroke))
                         }
                     }
                     is RawFeature -> feature.polylines().forEach { line ->
-                        drawPolyline(line.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() }, cell, ::center, Color(0xFF9AA0A6), bulb = false)
+                        drawPolyline(line.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() }, cell, ::center, palette.adaptBoardClue(Color(0xFF9AA0A6), BoardClueRole.Fill), bulb = false)
                     }
                     else -> Unit
                 }
@@ -2803,7 +2890,7 @@ private fun PuzzleCanvas(
                 val open = openOf(feature) ?: continue
                 val index = runCatching { grid.indexOf(open.second) }.getOrNull() ?: continue
                 if (!visible(index)) continue
-                drawOpenCircle(center(index), cell, open.first)
+                drawOpenCircle(center(index), cell, open.first, palette)
             }
             }
 
@@ -3149,6 +3236,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawShape(
     feature: dev.connie.sudoku.model.ShapeFeature,
     cell: Float,
     origin: Offset,
+    palette: AppPalette,
 ) {
     val indexes = feature.cells.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() }
     if (indexes.isEmpty()) return
@@ -3159,8 +3247,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawShape(
         }
         val pill = ArrowPill.centerLine(centers, cell)
         if (pill != null) {
-            val fill = parseHex(feature.fill ?: "#00000000")
-            val stroke = parseHex(feature.stroke ?: "#5C6B64")
+            val fill = palette.adaptBoardClue(parseHex(feature.fill ?: "#00000000"), BoardClueRole.Fill)
+            val stroke = palette.adaptBoardClue(parseHex(feature.stroke ?: "#5C6B64"), BoardClueRole.Stroke)
             val radius = cell * ArrowPill.RADIUS_CELLS
             if (fill.alpha > 0.01f) drawPill(pill.first, pill.second, radius, fill, 0f)
             drawPill(pill.first, pill.second, radius, stroke, (cell * 0.045f).coerceAtLeast(1.6f))
@@ -3177,8 +3265,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawShape(
     val top = origin.y + rows.min() * cell + cell * 0.08f
     val width = (cols.max() - cols.min() + 1) * cell - cell * 0.16f
     val height = (rows.max() - rows.min() + 1) * cell - cell * 0.16f
-    val fill = parseHex(feature.fill ?: "#00000000")
-    val stroke = parseHex(feature.stroke ?: "#5C6B64")
+    val fill = palette.adaptBoardClue(parseHex(feature.fill ?: "#00000000"), BoardClueRole.Fill)
+    val stroke = palette.adaptBoardClue(parseHex(feature.stroke ?: "#5C6B64"), BoardClueRole.Stroke)
     val circle = feature.kind == "circle"
     if (fill.alpha > 0.01f) {
         if (circle) drawOval(fill, Offset(left, top), Size(width, height))
@@ -3345,14 +3433,14 @@ private fun markedDigit(char: Char): Int? = when {
     else -> null
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawOpenCircle(at: Offset, cell: Float, mark: dev.connie.sudoku.draw.OpenCircle) {
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawOpenCircle(at: Offset, cell: Float, mark: dev.connie.sudoku.draw.OpenCircle, palette: AppPalette) {
     val radius = cell * mark.diameter / 2f
     drawCircle(Paper, radius, at)
-    drawCircle(parseHex(mark.outline), radius, at, style = Stroke((cell * 0.045f).coerceAtLeast(1.6f)))
+    drawCircle(palette.adaptBoardClue(parseHex(mark.outline), BoardClueRole.Stroke), radius, at, style = Stroke((cell * 0.045f).coerceAtLeast(1.6f)))
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFilledMark(mark: FilledMark, at: Offset, cell: Float) {
-    val color = parseHex(mark.color)
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFilledMark(mark: FilledMark, at: Offset, cell: Float, palette: AppPalette) {
+    val color = palette.adaptBoardClue(parseHex(mark.color), BoardClueRole.Fill)
     if (mark.shape == MarkShape.Circle) {
         drawCircle(color, cell * mark.sizeRatio / 2f, at)
     } else {
@@ -3423,7 +3511,7 @@ internal fun metrics(
 
 private fun arrowInk(hex: String?, palette: AppPalette): Color {
     val base = Readable.graphic(Srgb.parse(hex ?: "#6B7280"), palette.boardGround).compose()
-    return palette.adaptBoardColor(base, forLineOrArrow = true)
+    return palette.adaptBoardClue(base, BoardClueRole.Stroke)
 }
 
 private fun cageInk(
@@ -3432,6 +3520,9 @@ private fun cageInk(
     ground: (Int) -> Srgb,
     palette: AppPalette,
 ): Color {
+    if (palette.boardClueMode != BoardClueMode.Original) {
+        return palette.adaptBoardClue(palette.clueStroke, BoardClueRole.Stroke)
+    }
     if (palette.theme.isDark) return palette.gridInk.copy(alpha = 0.85f)
     if (palette.isMonochromeBoard) return palette.gridInk.copy(alpha = 0.85f)
     val label = feature.cells.mapNotNull { runCatching { grid.indexOf(it) }.getOrNull() }.minOrNull()
@@ -3444,6 +3535,14 @@ private fun Srgb.compose(): Color = Color(red / 255f, green / 255f, blue / 255f)
 private fun Srgb.wash(alpha: Int): Color = Color(red / 255f, green / 255f, blue / 255f, alpha / 255f)
 
 private fun Srgb.argb(): Int = packRgb(red, green, blue)
+
+/** Puzzle notes and load warnings: the original brown on Solarized Light, the theme's error ink elsewhere. */
+@Composable
+private fun noteInk(): Color =
+    if (LocalAppPalette.current.theme == AppTheme.SOLARIZED_LIGHT) Color(0xFF8C4A32) else LocalAppPalette.current.errorText
+
+private fun loadErrorInk(): Color =
+    if (activePaletteState.theme == AppTheme.SOLARIZED_LIGHT) Color(0xFF9C3B2E) else activePaletteState.errorText
 
 private fun parseHex(hex: String): Color = parseHexColor(hex)
 

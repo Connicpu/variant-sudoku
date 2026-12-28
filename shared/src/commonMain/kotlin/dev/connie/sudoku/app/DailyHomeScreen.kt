@@ -625,7 +625,7 @@ private fun DailyPuzzleCard(
     onClick: () -> Unit,
 ) {
     val palette = tierPalette(item.difficulty)
-    val bg = if (item.solved) Color(0xFFF3FAF6) else CardSurface
+    val bg = if (item.solved) LocalAppPalette.current.solvedCard else CardSurface
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = bg,

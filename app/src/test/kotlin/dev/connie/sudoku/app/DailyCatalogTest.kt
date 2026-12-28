@@ -191,15 +191,74 @@ class DailyCatalogTest {
         // Streak: Dec 22=1, Dec 23(miss)=0, Dec 24=1, Dec 25=2, Dec 26(today unsolved)=2
         assertEquals(2, summary.streaks.currentStreak)
         assertEquals(2, summary.streaks.bestStreak)
-        assertEquals(1, summary.streaks.bronzeDays)
-        assertEquals(1, summary.streaks.silverDays)
+        // One Bronze, one Silver, one Gold day; counts are cumulative (gold <= silver <= bronze).
+        assertEquals(3, summary.streaks.bronzeDays)
+        assertEquals(2, summary.streaks.silverDays)
         assertEquals(1, summary.streaks.goldDays)
+        assertEquals(summary.streaks.medalDays, summary.streaks.bronzeDays)
         assertEquals(2, summary.streaks.fullClearDays)
 
         val byId = summary.trophies.associateBy { it.id }
         assertTrue(byId.getValue("first-medal").unlocked)
         assertTrue(byId.getValue("first-gold").unlocked)
         assertTrue(byId.getValue("full-clear").unlocked)
+    }
+
+    @Test
+    fun trophyShelfMedalCountsAreCumulativeAcrossMixedTiers() {
+        val entries = mutableListOf<CatalogEntry>()
+        val solved = mutableListOf<String>()
+        fun day(date: String, recipes: List<String>, solveCount: Int) {
+            recipes.forEachIndexed { i, recipe ->
+                val id = "dsn-$date-$recipe-${i + 1}"
+                entries += entry(id)
+                if (i < solveCount) solved += id
+            }
+        }
+        // Two Gold days (3 solved incl. a Tricky/Chewy).
+        day("20261226", listOf("knight-long-thermo", "knight-long-thermo", "fog-thermo"), 3)
+        day("20261225", listOf("knight-long-thermo", "knight-arrow", "thermo"), 3)
+        // One Silver day (3 solved, hardest Moderate).
+        day("20261224", listOf("knight-long-thermo", "knight-long-thermo", "knight-arrow"), 3)
+        // Three Bronze days (3 Breezy solved).
+        day("20261223", listOf("knight-long-thermo", "knight-long-thermo", "knight-long-thermo"), 3)
+        day("20261222", listOf("knight-long-thermo", "knight-long-thermo", "knight-long-thermo"), 3)
+        day("20261221", listOf("knight-long-thermo", "knight-long-thermo", "knight-long-thermo"), 3)
+        // One day with no medal (only 2 solved).
+        day("20261220", listOf("knight-long-thermo", "knight-long-thermo", "fog-thermo"), 2)
+
+        val summary = buildDailyCatalogSummary(entries, solved.associateWith { solvedNote(it) })
+        assertEquals(
+            listOf(DailyMedal.GOLD, DailyMedal.GOLD, DailyMedal.SILVER, DailyMedal.BRONZE, DailyMedal.BRONZE, DailyMedal.BRONZE, DailyMedal.NONE),
+            summary.days.map { it.medal },
+        )
+        val streaks = summary.streaks
+        assertEquals(2, streaks.goldDays)
+        assertEquals(3, streaks.silverDays) // 1 Silver + 2 Gold
+        assertEquals(6, streaks.bronzeDays) // 3 Bronze + 1 Silver + 2 Gold
+        assertTrue(streaks.goldDays <= streaks.silverDays && streaks.silverDays <= streaks.bronzeDays)
+        assertEquals(streaks.medalDays, streaks.bronzeDays)
+
+        // Gold-based trophies still count only Gold days.
+        val byId = summary.trophies.associateBy { it.id }
+        assertTrue(byId.getValue("first-medal").unlocked)
+        assertTrue(byId.getValue("first-gold").unlocked)
+        assertEquals(2, byId.getValue("gold-10").current)
+        assertFalse(byId.getValue("gold-10").unlocked)
+    }
+
+    @Test
+    fun allGoldDaysCountTowardSilverAndBronzeTotals() {
+        val entries = (20..27).flatMap { d ->
+            listOf("knight-long-thermo-1", "knight-long-thermo-2", "fog-thermo-1").map { entry("dsn-202612${d}-$it") }
+        }
+        val solved = entries.map { it.id }
+        val summary = buildDailyCatalogSummary(entries, solved.associateWith { solvedNote(it) })
+        assertTrue(summary.days.all { it.medal == DailyMedal.GOLD })
+        // Screenshot case: 8 Gold days -> gold 8, silver 8, bronze 8.
+        assertEquals(8, summary.streaks.goldDays)
+        assertEquals(8, summary.streaks.silverDays)
+        assertEquals(8, summary.streaks.bronzeDays)
     }
 
     @Test

@@ -255,6 +255,15 @@ data class DailyReleaseGroup(
     }
 }
 
+/**
+ * Streak and medal totals across release days.
+ *
+ * Daily medal tiers are supersets (Gold satisfies Silver and Bronze; Silver satisfies Bronze),
+ * so the per-tier day counts are cumulative and always satisfy goldDays <= silverDays <= bronzeDays:
+ * - [goldDays]: days whose best medal is Gold.
+ * - [silverDays]: days whose best medal is Silver or Gold.
+ * - [bronzeDays]: days whose best medal is Bronze, Silver, or Gold (equal to [medalDays]).
+ */
 data class DailyStreakSummary(
     val currentStreak: Int,
     val bestStreak: Int,
@@ -398,8 +407,9 @@ fun computeStreaks(daysDescending: List<DailyReleaseGroup>): DailyStreakSummary 
         currentStreak = currentStreak,
         bestStreak = bestStreak,
         medalDays = medalDays,
-        bronzeDays = daysDescending.count { it.medal == DailyMedal.BRONZE },
-        silverDays = daysDescending.count { it.medal == DailyMedal.SILVER },
+        // Cumulative counts: a higher medal also counts toward every lower tier.
+        bronzeDays = daysDescending.count { it.medal >= DailyMedal.BRONZE },
+        silverDays = daysDescending.count { it.medal >= DailyMedal.SILVER },
         goldDays = daysDescending.count { it.medal == DailyMedal.GOLD },
         totalSolved = daysDescending.sumOf { it.solvedCount },
         fullClearDays = daysDescending.count { it.fullClear },

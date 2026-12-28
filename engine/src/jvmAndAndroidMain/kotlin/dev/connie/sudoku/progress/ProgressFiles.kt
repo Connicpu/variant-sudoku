@@ -15,7 +15,11 @@ object ProgressFiles {
             saved.state.hasWork(puzzle) -> ProgressStatus.InProgress
             else -> ProgressStatus.NotStarted
         }
-        return ProgressGlance(status, saved.state.displayedElapsed(nowEpochMillis))
+        return ProgressGlance(
+            status,
+            saved.state.displayedElapsed(nowEpochMillis),
+            if (saved.completed) saved.solvedDate else null,
+        )
     }
 
     fun read(directory: File, puzzle: Puzzle): SavedProgress? {
@@ -39,10 +43,16 @@ object ProgressFiles {
         state: PlayState,
         solvedNow: Boolean,
         cageStrikes: Map<String, List<String>>? = null,
+        solvedDate: String? = null,
     ) {
         val hash = puzzle.contentHash()
         val previous = read(directory, puzzle)
         val completed = solvedNow || previous?.completed == true
+        val recordedSolvedDate = when {
+            previous?.completed == true -> previous.solvedDate
+            solvedNow -> solvedDate
+            else -> null
+        }
         val inProgress = !completed && state.hasWork(puzzle)
         val labeled = state.hasLetterEntry()
         val strikes = (cageStrikes ?: previous?.cageStrikes ?: emptyMap())
@@ -65,6 +75,7 @@ object ProgressFiles {
                 state.copy(puzzleId = puzzle.id)
             },
             cageStrikes = strikes,
+            solvedDate = recordedSolvedDate,
         )
         directory.mkdirs()
         fileFor(directory, puzzle).writeText(PuzzleJson.json.encodeToString(SavedProgress.serializer(), saved) + "\n")

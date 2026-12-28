@@ -26,11 +26,16 @@ class DailyCatalogTest {
         difficulty = difficulty,
     )
 
-    private fun solvedNote(id: String, elapsedMs: Long = 300_000L) = ProgressNote(
+    private fun solvedNote(
+        id: String,
+        elapsedMs: Long = 300_000L,
+        solvedDate: String? = null,
+    ) = ProgressNote(
         puzzleId = id,
         contentHash = "h-$id",
         status = ProgressStatus.Completed,
         elapsedMillis = elapsedMs,
+        solvedDate = solvedDate,
     )
 
     @Test
@@ -545,5 +550,112 @@ class DailyCatalogTest {
         val goldEarned = group("dsn-20261222-knight-long-thermo-a", "dsn-20261222-knight-long-thermo-b", "dsn-20261222-fog-thermo-d")
         assertEquals(DailyMedal.GOLD, goldEarned.medal)
         assertEquals("Gold Trophy earned!", goldEarned.nextMedalHint())
+    }
+
+    @Test
+    fun catchUpSolvesEarnMedalsWithoutExtendingStreak() {
+        val entries = listOf(
+            // Dec 28 (today): 1 solved on Dec 28 -> on-time
+            entry("dsn-20261228-knight-long-thermo-1"),
+            entry("dsn-20261228-knight-arrow-1"),
+            entry("dsn-20261228-fog-thermo-1"),
+            // Dec 27: 1 solved on Dec 27 -> on-time
+            entry("dsn-20261227-knight-long-thermo-1"),
+            // Dec 26: missed
+            entry("dsn-20261226-knight-long-thermo-1"),
+            // Dec 22: 3 solved on Dec 28 (catch-up) -> Gold + Full Clear, but NOT on-time
+            entry("dsn-20261222-knight-long-thermo-1"),
+            entry("dsn-20261222-knight-long-thermo-2"),
+            entry("dsn-20261222-fog-thermo-1"),
+        )
+        val progress = mapOf(
+            "dsn-20261228-knight-long-thermo-1" to solvedNote("dsn-20261228-knight-long-thermo-1", solvedDate = "2026-12-28"),
+            "dsn-20261227-knight-long-thermo-1" to solvedNote("dsn-20261227-knight-long-thermo-1", solvedDate = "2026-12-27"),
+            "dsn-20261222-knight-long-thermo-1" to solvedNote("dsn-20261222-knight-long-thermo-1", solvedDate = "2026-12-28"),
+            "dsn-20261222-knight-long-thermo-2" to solvedNote("dsn-20261222-knight-long-thermo-2", solvedDate = "2026-12-28"),
+            "dsn-20261222-fog-thermo-1" to solvedNote("dsn-20261222-fog-thermo-1", solvedDate = "2026-12-28"),
+        )
+        val summary = buildDailyCatalogSummary(entries, progress)
+
+        // Streak counts only Dec 27 + Dec 28 = 2 (Dec 22 catch-up is ignored for streak).
+        assertEquals(2, summary.streaks.currentStreak)
+        assertEquals(2, summary.streaks.bestStreak)
+
+        // Medals, cumulative counts, totals, and full clear still credit Dec 22 catch-up solves.
+        val dec22 = summary.days.first { it.day == ReleaseDay(2026, 12, 22) }
+        assertEquals(3, dec22.solvedCount)
+        assertEquals(0, dec22.onTimeSolvedCount)
+        assertEquals(DailyMedal.GOLD, dec22.medal)
+        assertTrue(dec22.fullClear)
+        assertEquals(1, summary.streaks.goldDays)
+        assertEquals(1, summary.streaks.silverDays)
+        assertEquals(1, summary.streaks.bronzeDays)
+        assertEquals(5, summary.streaks.totalSolved)
+        // Dec 22 (3/3) and Dec 27 (1/1) are both full clears.
+        assertEquals(2, summary.streaks.fullClearDays)
+    }
+
+    @Test
+    fun sameDayStreakDecayAndInProgressTodayBehaveLikeFlowFree() {
+        val entries = (20..28).map { d -> entry("dsn-202612$d-knight-long-thermo-1") }
+        // On-time: Dec 20, 21, 22, 23 (streak 4) -> Dec 24 missed (3) -> Dec 25 on-time (4)
+        // -> Dec 26 missed (3) -> Dec 27 catch-up on Dec 28 (missed -> 2) -> Dec 28 in progress (stays 2).
+        val progress = mapOf(
+            "dsn-20261220-knight-long-thermo-1" to solvedNote("dsn-20261220-knight-long-thermo-1", solvedDate = "2026-12-20"),
+            "dsn-20261221-knight-long-thermo-1" to solvedNote("dsn-20261221-knight-long-thermo-1", solvedDate = "2026-12-21"),
+            "dsn-20261222-knight-long-thermo-1" to solvedNote("dsn-20261222-knight-long-thermo-1", solvedDate = "2026-12-22"),
+            "dsn-20261223-knight-long-thermo-1" to solvedNote("dsn-20261223-knight-long-thermo-1", solvedDate = "2026-12-23"),
+            "dsn-20261225-knight-long-thermo-1" to solvedNote("dsn-20261225-knight-long-thermo-1", solvedDate = "2026-12-25"),
+            "dsn-20261227-knight-long-thermo-1" to solvedNote("dsn-20261227-knight-long-thermo-1", solvedDate = "2026-12-28"),
+        )
+        val summary = buildDailyCatalogSummary(entries, progress)
+        assertEquals(2, summary.streaks.currentStreak)
+        assertEquals(4, summary.streaks.bestStreak)
+
+        // Solving today (Dec 28) on Dec 28 extends currentStreak from 2 to 3.
+        val withToday = buildDailyCatalogSummary(
+            entries,
+            progress + ("dsn-20261228-knight-long-thermo-1" to solvedNote("dsn-20261228-knight-long-thermo-1", solvedDate = "2026-12-28")),
+        )
+        assertEquals(3, withToday.streaks.currentStreak)
+        assertEquals(4, withToday.streaks.bestStreak)
+    }
+
+    @Test
+    fun legacyUntimestampedSolvesCountAsOnTimeInBothSummaryBuilders() {
+        val dec26 = entry("dsn-20261226-knight-long-thermo-1")
+        val dec27 = entry("dsn-20261227-knight-long-thermo-1")
+        val dec28 = entry("dsn-20261228-knight-long-thermo-1")
+        val progress = mapOf(
+            // Legacy solve (solvedDate = null) counts as on-time.
+            dec26.id to solvedNote(dec26.id, solvedDate = null),
+            // Catch-up solve on Dec 27 (solved on Dec 28) does NOT count as on-time.
+            dec27.id to solvedNote(dec27.id, solvedDate = "2026-12-28"),
+            // Same-day solve on Dec 28 counts as on-time.
+            dec28.id to solvedNote(dec28.id, solvedDate = "2026-12-28"),
+        )
+        // Dec 26 (legacy active -> 1) -> Dec 27 (catch-up only, missed -> 0) -> Dec 28 (active -> 1).
+        val direct = buildDailyCatalogSummary(listOf(dec26, dec27, dec28), progress)
+        assertEquals(1, direct.streaks.currentStreak)
+        assertEquals(1, direct.streaks.bestStreak)
+
+        val manifest = DailyManifest(
+            version = 1,
+            updatedAt = "2026-12-28T00:00:00Z",
+            days = listOf(
+                DailyManifestEntry("2026-12-28", 1),
+                DailyManifestEntry("2026-12-27", 1),
+                DailyManifestEntry("2026-12-26", 1),
+            ),
+        )
+        val loaded = mapOf(
+            "2026-12-28" to DailyDayIndex(1, "2026-12-28", "2026-12-28T00:00:00Z", listOf(dec28)),
+            "2026-12-27" to DailyDayIndex(1, "2026-12-27", "2026-12-27T00:00:00Z", listOf(dec27)),
+            "2026-12-26" to DailyDayIndex(1, "2026-12-26", "2026-12-26T00:00:00Z", listOf(dec26)),
+        )
+        val fromManifest = buildDailyCatalogSummaryFromManifest(manifest, loaded, progress)
+        assertEquals(1, fromManifest.streaks.currentStreak)
+        assertEquals(1, fromManifest.streaks.bestStreak)
+        assertEquals(3, fromManifest.streaks.totalSolved)
     }
 }

@@ -246,4 +246,33 @@ class ProgressTest {
         assertEquals(7, formatElapsed(3_600_000).length)
         assertEquals(7, formatElapsed(9 * 3_600_000 + 59_000).length)
     }
+
+    @Test
+    fun solvedDateIsRecordedOnceAndPreservedAcrossSavesAndRestarts() {
+        val puzzle = SamplePuzzles.byId("classic-4")
+        val dir = Files.createTempDirectory("sudoku-solved-date").toFile()
+        val solved = PlayState.start(puzzle, nowEpochMillis = 1_000L).copy(
+            values = puzzle.solution?.toList() ?: PlayState.start(puzzle).values,
+        )
+
+        // First solve records solvedDate.
+        ProgressFiles.write(dir, puzzle, solved, solvedNow = true, solvedDate = "2026-12-28")
+        assertEquals("2026-12-28", ProgressFiles.read(dir, puzzle)?.solvedDate)
+        assertEquals("2026-12-28", ProgressFiles.glance(dir, puzzle).solvedDate)
+        assertEquals("2026-12-28", ProgressFiles.readIndex(dir, 2_000L)[puzzle.id]?.solvedDate)
+
+        // Re-saving on a later date or restarting keeps the original solvedDate.
+        ProgressFiles.write(dir, puzzle, solved, solvedNow = true, solvedDate = "2026-12-29")
+        assertEquals("2026-12-28", ProgressFiles.read(dir, puzzle)?.solvedDate)
+
+        ProgressFiles.restart(dir, puzzle, PlayState.start(puzzle, nowEpochMillis = 3_000L))
+        assertEquals("2026-12-28", ProgressFiles.read(dir, puzzle)?.solvedDate)
+
+        // Legacy solve (solvedDate = null) stays null if re-saved later.
+        val legacyDir = Files.createTempDirectory("sudoku-legacy-date").toFile()
+        ProgressFiles.write(legacyDir, puzzle, solved, solvedNow = true, solvedDate = null)
+        assertNull(ProgressFiles.read(legacyDir, puzzle)?.solvedDate)
+        ProgressFiles.write(legacyDir, puzzle, solved, solvedNow = true, solvedDate = "2026-12-29")
+        assertNull(ProgressFiles.read(legacyDir, puzzle)?.solvedDate)
+    }
 }

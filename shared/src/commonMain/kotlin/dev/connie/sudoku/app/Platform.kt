@@ -42,6 +42,7 @@ interface ProgressStore {
         state: PlayState,
         solvedNow: Boolean,
         cageStrikes: Map<String, List<String>>? = null,
+        solvedDate: String? = null,
     )
 
     fun readIndex(nowEpochMillis: Long): Map<String, ProgressNote>

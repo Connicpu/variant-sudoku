@@ -57,7 +57,13 @@ object ProgressFiles {
             contentHash = hash,
             completed = completed,
             inProgress = inProgress,
-            state = state.copy(puzzleId = puzzle.id),
+            // Undo history is useless once a puzzle is completed, and each step is a
+            // full board snapshot, so drop it to keep saved sessions small.
+            state = if (completed) {
+                state.copy(puzzleId = puzzle.id, undo = emptyList(), redo = emptyList())
+            } else {
+                state.copy(puzzleId = puzzle.id)
+            },
             cageStrikes = strikes,
         )
         directory.mkdirs()

@@ -310,7 +310,7 @@ private fun TrackBrowserLocation(nav: NavHostController, onReady: () -> Unit) {
 
 /** Status bar, navigation bar, and cutout. Applied on the list, the puzzle, and the loading screen. */
 @Composable
-private fun Modifier.systemSafePadding(): Modifier =
+internal fun Modifier.systemSafePadding(): Modifier =
     windowInsetsPadding(
         WindowInsets.statusBars
             .union(WindowInsets.navigationBars)
@@ -353,6 +353,11 @@ private class ShellState(catalog: CatalogIndex?) {
     var dailyManifest by mutableStateOf<DailyManifest?>(null)
     var dailyDays by mutableStateOf<Map<String, DailyDayIndex>>(emptyMap())
     var dailyLoadingDate by mutableStateOf<String?>(null)
+    var offlineOverview by mutableStateOf<OfflineDownloadsOverview?>(null)
+    var offlineMonthProgress by mutableStateOf<OfflineMonthDownloadProgress?>(null)
+    var offlineMessage by mutableStateOf<String?>(null)
+    var offlineMessageIsError by mutableStateOf(false)
+    var showOfflineDownloads by mutableStateOf(false)
 }
 
 @Composable
@@ -406,6 +411,7 @@ private fun SudokuScaffold(
         if (!browserHistoryBack()) nav.popBackStack()
     }
     val dailyClient = remember(library) { library.dailyIndexClient() }
+    val offlineStore = remember(library) { library.dailyOfflineStore() }
     val shell = remember {
         ShellState(if (dailyEdition) null else library.cachedIndex()).also {
             it.autoUpdate = library.autoUpdateEnabled()
@@ -605,12 +611,89 @@ private fun SudokuScaffold(
                     shell.dailyDays = merged
                 }
 
+                if (shell.autoUpdate) {
+                    val windowDates = runCatching {
+                        withContext(IoDispatcher) { offlineStore.downloadDefaultWindow(manifest, localToday) }
+                    }.getOrDefault(emptySet())
+                    if (windowDates.isNotEmpty()) {
+                        val windowDays = withContext(IoDispatcher) { dailyClient.cachedDays(windowDates) }
+                        merged = merged + windowDays
+                        shell.dailyDays = merged
+                        adoptBodies()
+                    }
+                }
+
                 publishDailyCatalog(manifest, merged)
                 shell.catalog?.let { reloadPlan(it) }
                 shell.status = null
             } finally {
                 shell.refreshing = false
             }
+        }
+    }
+
+    suspend fun reloadOfflineOverview() {
+        val overview = withContext(IoDispatcher) {
+            offlineStore.overview(
+                manifest = shell.dailyManifest ?: dailyClient.cachedManifest(),
+                today = currentLocalDate(),
+                progressNotes = shell.progressNotes,
+                bodyHashes = shell.bodyHashes,
+            )
+        }
+        shell.offlineOverview = overview
+    }
+
+    fun downloadOfflineMonth(month: OfflineMonth) {
+        if (shell.offlineMonthProgress != null) return
+        val manifest = shell.dailyManifest ?: return
+        shell.offlineMessage = null
+        shell.offlineMonthProgress = OfflineMonthDownloadProgress(month, 0, 0)
+        scope.launch {
+            try {
+                withContext(IoDispatcher) {
+                    offlineStore.downloadMonth(manifest, month, currentLocalDate()) { done, total ->
+                        shell.offlineMonthProgress = OfflineMonthDownloadProgress(month, done, total)
+                    }
+                }
+                val cached = withContext(IoDispatcher) {
+                    dailyClient.cachedDays(manifest.days.map { it.date })
+                }
+                shell.dailyDays = shell.dailyDays + cached
+                publishDailyCatalog(shell.dailyManifest, shell.dailyDays)
+                adoptBodies()
+                shell.offlineMessage = "${month.longName()} downloaded."
+                shell.offlineMessageIsError = false
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                shell.offlineMessage = "Couldn't download ${month.longName()}. Check your connection and try again."
+                shell.offlineMessageIsError = true
+            } finally {
+                shell.offlineMonthProgress = null
+                adoptBodies()
+                reloadOfflineOverview()
+            }
+        }
+    }
+
+    fun clearOfflineMonth(month: OfflineMonth?) {
+        if (shell.offlineMonthProgress != null) return
+        scope.launch {
+            val deleted = withContext(IoDispatcher) {
+                val manifest = shell.dailyManifest ?: dailyClient.cachedManifest()
+                val today = currentLocalDate()
+                if (month == null) offlineStore.clearOldMonths(manifest, today) else offlineStore.clearMonth(manifest, month, today)
+            }
+            adoptBodies()
+            shell.catalog?.let { reloadPlan(it) }
+            shell.offlineMessage = when {
+                deleted == 0 -> "Nothing to clear."
+                month == null -> "Cleared old months ($deleted puzzle files)."
+                else -> "Cleared ${month.longName()} ($deleted puzzle files)."
+            }
+            shell.offlineMessageIsError = false
+            reloadOfflineOverview()
         }
     }
 
@@ -770,6 +853,19 @@ private fun SudokuScaffold(
                         quietSuppressed = true
                         downloadJob?.cancel()
                     },
+                    offlineOverview = shell.offlineOverview,
+                    offlineMonthProgress = shell.offlineMonthProgress,
+                    offlineMessage = shell.offlineMessage,
+                    offlineMessageIsError = shell.offlineMessageIsError,
+                    showOfflineDownloads = shell.showOfflineDownloads,
+                    onShowOfflineDownloads = { show ->
+                        shell.showOfflineDownloads = show
+                        if (show) shell.offlineMessage = null
+                    },
+                    onRefreshOfflineOverview = { scope.launch { reloadOfflineOverview() } },
+                    onDownloadOfflineMonth = { month -> downloadOfflineMonth(month) },
+                    onClearOfflineMonth = { month -> clearOfflineMonth(month) },
+                    onClearOldOfflineMonths = { clearOfflineMonth(null) },
                     onRemoveOffline = {
                         scope.launch {
                             withContext(IoDispatcher) { library.clearOfflinePuzzles() }
@@ -1069,7 +1165,20 @@ private fun SettingsScreen(
     onCancelDownload: () -> Unit,
     onRemoveOffline: () -> Unit,
     onBack: () -> Unit,
+    offlineOverview: OfflineDownloadsOverview? = null,
+    offlineMonthProgress: OfflineMonthDownloadProgress? = null,
+    offlineMessage: String? = null,
+    offlineMessageIsError: Boolean = false,
+    showOfflineDownloads: Boolean = false,
+    onShowOfflineDownloads: (Boolean) -> Unit = {},
+    onRefreshOfflineOverview: () -> Unit = {},
+    onDownloadOfflineMonth: (OfflineMonth) -> Unit = {},
+    onClearOfflineMonth: (OfflineMonth) -> Unit = {},
+    onClearOldOfflineMonths: () -> Unit = {},
 ) {
+    LaunchedEffect(dailyEdition) {
+        if (dailyEdition) onRefreshOfflineOverview()
+    }
     var confirmRemove by remember { mutableStateOf(false) }
     var showOwnerDialog by remember { mutableStateOf(false) }
     var backupStatus by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
@@ -1106,7 +1215,14 @@ private fun SettingsScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            OfflineCatalogBar(
+            if (dailyEdition) {
+                OfflineDownloadsEntry(
+                    summary = offlineOverview?.let { formatOfflineBytes(it.totalBytes) },
+                    autoUpdate = autoUpdate,
+                    onAutoUpdate = onAutoUpdate,
+                    onOpen = { onShowOfflineDownloads(true) },
+                )
+            } else OfflineCatalogBar(
                 plan = offlinePlan,
                 downloading = downloading,
                 downloadIndex = downloadIndex,
@@ -1210,6 +1326,20 @@ private fun SettingsScreen(
                 TextButton(onClick = { confirmRemove = false }) { Text("Cancel") }
             },
         )
+    }
+    if (dailyEdition && showOfflineDownloads) {
+        OfflineDownloadsScreen(
+            overview = offlineOverview,
+            progress = offlineMonthProgress,
+            message = offlineMessage,
+            messageIsError = offlineMessageIsError,
+            onRefresh = onRefreshOfflineOverview,
+            onDownloadMonth = onDownloadOfflineMonth,
+            onClearMonth = onClearOfflineMonth,
+            onClearOldMonths = onClearOldOfflineMonths,
+            onBack = { onShowOfflineDownloads(false) },
+        )
+        return
     }
     if (showOwnerDialog) {
         OwnerRegistrationDialog(
@@ -2283,7 +2413,7 @@ private fun DescriptionHeader(expanded: Boolean, display: PlayInfoDisplay, onTog
 }
 
 @Composable
-private fun PuzzleTopBar(title: String, onBack: () -> Unit, onRestart: (() -> Unit)? = null) {
+internal fun PuzzleTopBar(title: String, onBack: () -> Unit, onRestart: (() -> Unit)? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()

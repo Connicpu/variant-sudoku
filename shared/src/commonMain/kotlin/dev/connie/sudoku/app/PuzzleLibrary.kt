@@ -96,6 +96,8 @@ class PuzzleLibrary(
 
     fun dailyIndexClient(): DailyIndexClient = DailyIndexClient(files, http, catalogBaseUrl)
 
+    fun dailyOfflineStore(): DailyOfflineStore = DailyOfflineStore(files, this, dailyIndexClient())
+
     fun cachedIndex(): CatalogIndex? {
         val body = files.read("index.json") ?: return null
         return runCatching { PuzzleJson.json.decodeFromString(CatalogIndex.serializer(), body) }.getOrNull()
@@ -280,6 +282,27 @@ class PuzzleLibrary(
         writeMirror(CatalogMirror())
         val bundled = SamplePuzzles.all.map { it.id }.toSet()
         memory.dropDownloaded(bundled)
+    }
+
+    /**
+     * Deletes the cached bodies of [ids]. Day indexes, the saved hashes, and solve progress stay,
+     * so solved badges, medals, and streaks are unchanged. Call from a background thread.
+     */
+    fun deleteCachedPuzzleBodies(ids: Collection<String>) {
+        val targets = ids.filter { isCatalogId(it) }.toSet()
+        if (targets.isEmpty()) return
+        for (id in targets) files.deleteRecursively("puzzles/$id.json")
+        val mirror = readMirror()
+        writeMirror(
+            mirror.copy(
+                bodies = mirror.bodies.filterKeys { it !in targets },
+                syncedIds = mirror.syncedIds.filter { it !in targets },
+            ),
+        )
+        val bundled = SamplePuzzles.all.map { it.id }.toSet()
+        memory.dropDownloaded(bundled)
+        memory.restoreHashes(readMirror().hashes)
+        memory.publishIds(presentPuzzleIds())
     }
 
     fun storedPuzzle(id: String): Puzzle? = cachedPuzzle(id)

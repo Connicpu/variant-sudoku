@@ -78,8 +78,8 @@ android {
         applicationId = "dev.connie.sudoku"
         minSdk = 26
         targetSdk = 36
-        versionCode = 70
-        versionName = "0.12.13"
+        versionCode = 71
+        versionName = "0.12.14"
         buildConfigField("String", "SOLVE_LOG_TOKEN", buildConfigString(solveLogToken))
     }
 

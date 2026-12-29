@@ -75,8 +75,6 @@ class DailyShareTest {
             🟨 Tricky · Heather Banner · 13:42
             🟦 Moderate · Laurel Cove · 07:30
             🟩 Breezy · Alpine Clockwork · 04:05
-
-            https://sudoku.connieh.com
             """.trimIndent(),
             formatDailyShareText(g),
         )
@@ -110,8 +108,6 @@ class DailyShareTest {
             🟦 Moderate · Moderate A · 04:00
             🟦 Moderate · Moderate B · 10:00
             +2 more
-
-            https://sudoku.connieh.com
             """.trimIndent(),
             text,
         )
@@ -139,8 +135,6 @@ class DailyShareTest {
 
             🟨 Tricky · Amber Gate · 03:20
             🟩 Breezy · Quiet Pond · 01:30
-
-            https://sudoku.connieh.com
             """.trimIndent(),
             text,
         )
@@ -192,8 +186,6 @@ class DailyShareTest {
             1/15 solved
 
             🟦 Moderate · No Clock
-
-            https://sudoku.connieh.com
             """.trimIndent(),
             text,
         )
@@ -239,10 +231,26 @@ class DailyShareTest {
             🟧 Chewy · No Clock Chewy
             🟨 Tricky · Alpha Tricky · 05:00
             +1 more
-
-            https://sudoku.connieh.com
             """.trimIndent(),
             formatDailyShareText(g),
         )
+    }
+
+    @Test
+    fun shareTextHasNoWebLink() {
+        val g = group(
+            ReleaseDay(2026, 12, 29),
+            listOf(
+                Spec("Alpine Clockwork", difficulty = 2, elapsedMs = 245_000L),
+                Spec("Laurel Cove", difficulty = 3, elapsedMs = 450_000L),
+                Spec("Secret Kettle", difficulty = 5, elapsedMs = 1_002_000L),
+            ),
+            total = 15,
+        )
+        val text = formatDailyShareText(g)
+        assertFalse(text.contains("http"))
+        assertFalse(text.contains("sudoku.connieh.com"))
+        assertFalse(text.endsWith("\n"))
+        assertEquals("🟩 Breezy · Alpine Clockwork · 04:05", text.lines().last())
     }
 }

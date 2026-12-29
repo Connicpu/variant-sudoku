@@ -2,9 +2,6 @@ package dev.connie.sudoku.app
 
 import dev.connie.sudoku.progress.formatElapsed
 
-/** Public site linked at the bottom of a shared Daily result. */
-const val DAILY_SHARE_URL = "https://sudoku.connieh.com"
-
 /** Most solved puzzles listed individually in a shared Daily result. */
 const val DAILY_SHARE_MAX_PUZZLES = 5
 
@@ -29,8 +26,6 @@ fun dailyTierShareSquare(difficulty: DailyDifficulty): String = when (difficulty
  *     🟨 Tricky · Heather Banner · 13:42
  *     ...
  *     +2 more
- *
- *     https://sudoku.connieh.com
  *
  * Solved puzzles are listed hardest first (tier descending, then faster solve time, then
  * title), capped at [DAILY_SHARE_MAX_PUZZLES] with a "+N more" line for the rest. Within a
@@ -67,7 +62,6 @@ fun formatDailyShareText(group: DailyReleaseGroup): String {
             val extra = solvedCount - DAILY_SHARE_MAX_PUZZLES
             if (extra > 0) append('\n').append('+').append(extra).append(" more")
         }
-        append("\n\n").append(DAILY_SHARE_URL)
     }
 }
 

@@ -221,6 +221,9 @@ class FileProgressStore(private val directory: File) : ProgressStore {
     override fun retarget(puzzle: Puzzle, fromHash: String): ProgressNote? =
         ProgressFiles.retarget(directory, puzzle, fromHash, epochMillis())
 
+    override fun migrate(puzzle: Puzzle, fromHash: String?): SavedProgress? =
+        ProgressFiles.migrate(directory, puzzle, fromHash)
+
     override fun discardStaleSessions(puzzle: Puzzle) {
         ProgressFiles.discardStaleSessions(directory, puzzle)
     }

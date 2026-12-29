@@ -151,6 +151,7 @@ import dev.connie.sudoku.model.Puzzle
 import dev.connie.sudoku.model.RawFeature
 import dev.connie.sudoku.model.ShapeFeature
 import dev.connie.sudoku.progress.ProgressNote
+import dev.connie.sudoku.progress.listNote
 import dev.connie.sudoku.progress.progressNote
 import dev.connie.sudoku.progress.shownProgress
 import dev.connie.sudoku.progress.withProgress
@@ -441,15 +442,36 @@ private fun SudokuScaffold(
         ToggleableSolveLogSink(host.solveLogs) { shell.shareSolveTraces }
     }
 
-    fun adoptBodies() {
+    suspend fun adoptBodies() {
         val hashes = library.hashes()
         shell.bodyHashes = hashes
         shell.cachedIds = library.cachedIds()
-        val notes = shell.progressNotes.filter { (id, note) ->
+        val mismatched = shell.progressNotes.filter { (id, note) ->
             val hash = hashes[id]
-            hash == null || hash == note.contentHash
+            hash != null && hash != note.contentHash
         }
-        if (notes.size != shell.progressNotes.size) shell.progressNotes = notes
+        if (mismatched.isEmpty()) return
+        val migrated = withContext(IoDispatcher) {
+            val out = HashMap<String, ProgressNote>()
+            val now = epochMillis()
+            for ((id, note) in mismatched) {
+                val puzzle = library.storedPuzzle(id) ?: library.peekPuzzle(id) ?: continue
+                val moved = progress.migrate(puzzle, note.contentHash)?.listNote(now) ?: continue
+                progress.discardStaleSessions(puzzle)
+                out[id] = moved
+            }
+            out
+        }
+        val updated = LinkedHashMap<String, ProgressNote>(shell.progressNotes.size)
+        for ((id, note) in shell.progressNotes) {
+            val hash = hashes[id]
+            if (hash == null || hash == note.contentHash) {
+                updated[id] = note
+            } else {
+                migrated[id]?.let { updated[id] = it }
+            }
+        }
+        shell.progressNotes = updated
     }
     val saveScope = remember { CoroutineScope(SupervisorJob() + IoDispatcher) }
     val progressWrites = remember { Mutex() }
@@ -726,6 +748,7 @@ private fun SudokuScaffold(
                 progress.readIndex(epochMillis()),
                 progress::retarget,
                 progress::discardStaleSessions,
+                migrate = { puzzle, fromHash -> progress.migrate(puzzle, fromHash)?.listNote(epochMillis()) },
             )
         }
         shell.progressNotes = notes
@@ -830,6 +853,7 @@ private fun SudokuScaffold(
                                     progress.readIndex(epochMillis()),
                                     progress::retarget,
                                     progress::discardStaleSessions,
+                                    migrate = { puzzle, fromHash -> progress.migrate(puzzle, fromHash)?.listNote(epochMillis()) },
                                 )
                             }
                             shell.progressNotes = notes
@@ -1748,7 +1772,7 @@ private fun PuzzleRoute(
     alreadyCompleted: () -> Boolean,
     onProgressNote: (String, ProgressNote?) -> Unit,
     onSession: (Puzzle, PlayState) -> Unit,
-    onCached: () -> Unit,
+    onCached: suspend () -> Unit,
     onBack: () -> Unit,
     dailyEdition: Boolean = false,
 ) {
@@ -1846,7 +1870,11 @@ private fun PuzzleScreen(
     var progressLoaded by session.progressLoaded
     var cageStrikes by session.strikesValue
     LaunchedEffect(puzzle.id, puzzle.contentHash()) {
-        val saved = withContext(IoDispatcher) { progress.read(puzzle) }
+        val existing = withContext(IoDispatcher) { progress.read(puzzle) }
+        val saved = existing ?: withContext(IoDispatcher) { progress.migrate(puzzle) }
+        if (existing == null && saved != null) {
+            saved.listNote(epochMillis())?.let { onProgressNote(puzzle.id, it) }
+        }
         cageStrikes = saved?.cageStrikes.orEmpty().mapValues { it.value.toSet() }
         if (initialPlay == null && saved != null) {
             play = openedPlay(puzzle, saved.state, epochMillis())

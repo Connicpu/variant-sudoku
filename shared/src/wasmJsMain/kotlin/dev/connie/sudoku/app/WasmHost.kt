@@ -41,6 +41,7 @@ import dev.connie.sudoku.progress.frozenForStorage
 import dev.connie.sudoku.progress.hasLetterEntry
 import dev.connie.sudoku.progress.hasWork
 import dev.connie.sudoku.progress.listNote
+import dev.connie.sudoku.progress.migratedTo
 import dev.connie.sudoku.progress.retargeted
 import dev.connie.sudoku.state.PlayState
 import kotlin.JsFun
@@ -582,6 +583,38 @@ private class BrowserProgress : ProgressStore {
         storageRemove(PROGRESS_PREFIX + oldName)
         storageRemove(MTIME_PREFIX + oldName)
         return moved.listNote(epochMillis())
+    }
+
+    override fun migrate(puzzle: Puzzle, fromHash: String?): SavedProgress? {
+        read(puzzle)?.let { return it }
+        val currentName = fileName(puzzle)
+        val safeId = puzzle.id.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val namePrefix = "${safeId}__"
+        val candidateNames = if (fromHash != null) {
+            listOf(fileName(puzzle, fromHash))
+        } else {
+            keysWith(PROGRESS_PREFIX)
+                .map { it.removePrefix(PROGRESS_PREFIX) }
+                .filter { it.startsWith(namePrefix) && it.endsWith(".json") && it != currentName }
+                .sortedByDescending { storageGet(MTIME_PREFIX + it)?.toLongOrNull() ?: 0L }
+        }
+        for (oldName in candidateNames) {
+            val text = storageGet(PROGRESS_PREFIX + oldName) ?: continue
+            val saved = runCatching {
+                PuzzleJson.json.decodeFromString(SavedProgress.serializer(), text)
+            }.getOrNull() ?: continue
+            if (fromHash != null && saved.contentHash != fromHash) continue
+            val moved = saved.migratedTo(puzzle) ?: continue
+            val encoded = PuzzleJson.json.encodeToString(SavedProgress.serializer(), moved) + "\n"
+            storageSet(PROGRESS_PREFIX + currentName, encoded)
+            storageSet(MTIME_PREFIX + currentName, epochMillis().toString())
+            if (oldName != currentName) {
+                storageRemove(PROGRESS_PREFIX + oldName)
+                storageRemove(MTIME_PREFIX + oldName)
+            }
+            return moved
+        }
+        return null
     }
 
     override fun discardStaleSessions(puzzle: Puzzle) {

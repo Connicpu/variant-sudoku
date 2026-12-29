@@ -229,11 +229,38 @@ class DailyOfflineStore(
         return OfflineDownloadsOverview(today = today, months = months, totalBytes = total, years = years)
     }
 
-    /** Loads a day's index (fetching when stale or missing) and downloads its missing puzzle bodies. */
+    /**
+     * Re-downloads stored puzzle bodies of cached days that the day index lists with a newer
+     * `updatedAt`. Days outside the default window are included, but only bodies already on
+     * disk are replaced; missing puzzles of older months are not downloaded here.
+     * Returns the ids that were replaced.
+     */
+    fun refreshStaleBodies(dates: Collection<String>): Set<String> {
+        val onDisk = puzzleIdsOnDisk()
+        val refreshed = LinkedHashSet<String>()
+        for (date in dates) {
+            val index = client.cachedDay(date) ?: continue
+            val stamps = library.bodyStamps()
+            for (puzzle in filterDesignedCatalog(index.puzzles)) {
+                if (puzzle.id !in onDisk) continue
+                if (!bodyIsStale(stamps[puzzle.id], puzzle.updatedAt)) continue
+                if (runCatching { library.downloadEntry(puzzle, cacheBust = true) }.isSuccess) refreshed += puzzle.id
+            }
+        }
+        return refreshed
+    }
+
+    /** Loads a day's index (fetching when stale or missing) and downloads its missing or outdated puzzle bodies. */
     private fun downloadDay(entry: DailyManifestEntry, onDisk: MutableSet<String>, force: Boolean = false) {
         val index = client.loadDay(entry.date, expectedUpdatedAt = entry.updatedAt, force = force)
+        val stamps = library.bodyStamps()
         for (puzzle in filterDesignedCatalog(index.puzzles)) {
-            if (puzzle.id in onDisk) continue
+            if (puzzle.id in onDisk) {
+                // Already stored: fetch it again only when the day index says it changed.
+                if (!bodyIsStale(stamps[puzzle.id], puzzle.updatedAt)) continue
+                library.downloadEntry(puzzle, cacheBust = true)
+                continue
+            }
             library.downloadEntry(puzzle)
             onDisk += puzzle.id
         }
@@ -324,4 +351,13 @@ class DailyOfflineStore(
         }
         return deleted
     }
+}
+
+/**
+ * True when a stored body saved with [storedStamp] is older than the index's [updatedAt].
+ * A body saved without a stamp cannot be compared and is left alone.
+ */
+fun bodyIsStale(storedStamp: String?, updatedAt: String): Boolean {
+    if (storedStamp.isNullOrEmpty() || updatedAt.isEmpty()) return false
+    return storedStamp != updatedAt
 }

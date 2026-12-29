@@ -661,6 +661,22 @@ private fun SudokuScaffold(
                         shell.dailyDays = merged
                         adoptBodies()
                     }
+                    // Older downloaded months: bring their cached day indexes up to the manifest,
+                    // then replace stored bodies the day index lists as changed.
+                    val refreshed = runCatching {
+                        withContext(IoDispatcher) {
+                            val older = visibleManifest.days.filter { it.date !in windowDates }
+                            for (entry in older) {
+                                if (dailyClient.cachedDay(entry.date) == null) continue
+                                runCatching { dailyClient.loadDay(entry.date, expectedUpdatedAt = entry.updatedAt) }
+                                    .getOrNull()
+                                    ?.let { merged = merged + (entry.date to it) }
+                            }
+                            shell.dailyDays = merged
+                            offlineStore.refreshStaleBodies(older.map { it.date })
+                        }
+                    }.getOrDefault(emptySet())
+                    if (refreshed.isNotEmpty()) adoptBodies()
                 }
 
                 publishDailyCatalog(manifest, merged)
@@ -789,7 +805,9 @@ private fun SudokuScaffold(
                         bodyHashes = shell.bodyHashes,
                         onSelectDay = { date -> selectDailyDay(date) },
                         onRefresh = { selectedDate -> refreshDaily(selectedDate = selectedDate, forceDay = true) },
-                        newHint = shell.offlinePlan?.newLabel(),
+                        // Daily downloads are managed per month on Offline Downloads; the catalog-wide
+                        // "new puzzles" count has no download action here, so it is not shown.
+                        newHint = null,
                         onShown = { solveLogs.flush() },
                         onSettings = {
                             nav.navigate(SettingsRoute) { launchSingleTop = true }
@@ -1776,7 +1794,8 @@ private fun PuzzleRoute(
     onBack: () -> Unit,
     dailyEdition: Boolean = false,
 ) {
-    val readyNow = library.peekPuzzle(puzzleId)
+    // Daily: a puzzle decoded earlier this session is not reused, since its stored file may have been replaced.
+    val readyNow = if (dailyEdition) null else library.peekPuzzle(puzzleId)
     var puzzle by remember(puzzleId, onServer) { mutableStateOf(readyNow) }
     var warning by remember(puzzleId, onServer) { mutableStateOf<String?>(null) }
     var failed by remember(puzzleId, onServer) { mutableStateOf<String?>(null) }
@@ -1785,6 +1804,21 @@ private fun PuzzleRoute(
         if (puzzle != null) {
             onCached()
             return@LaunchedEffect
+        }
+        if (dailyEdition) {
+            // A stored copy the day index lists as changed is fetched again before play,
+            // so saved progress migrates onto the updated puzzle.
+            val refreshed = withContext(IoDispatcher) {
+                runCatching { library.refreshStaleDailyPuzzle(puzzleId) }.getOrDefault(false)
+            }
+            if (refreshed) {
+                val fresh = library.peekPuzzle(puzzleId)
+                if (fresh != null) {
+                    onCached()
+                    puzzle = fresh
+                    return@LaunchedEffect
+                }
+            }
         }
         val flash = launch {
             delay(150)

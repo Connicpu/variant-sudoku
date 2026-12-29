@@ -104,11 +104,11 @@ class DailyShareTest {
             Daily Variant Sudoku · Dec 28, 2026
             🥇 Gold · 7/15 solved
 
-            🟧 Chewy · Chewy B · 20:00
             🟧 Chewy · Chewy A · 15:00
+            🟧 Chewy · Chewy B · 20:00
             🟨 Tricky · Tricky A · 05:00
-            🟦 Moderate · Moderate B · 10:00
             🟦 Moderate · Moderate A · 04:00
+            🟦 Moderate · Moderate B · 10:00
             +2 more
 
             https://sudoku.connieh.com
@@ -211,5 +211,38 @@ class DailyShareTest {
         )
         assertTrue(g.fullClear)
         assertEquals("🥇 Gold · 3/3 solved · ✨ Full Clear", formatDailyShareText(g).lines()[1])
+    }
+
+    @Test
+    fun sameTierTieBreaksByFasterTimeThenUnrecordedTimeLast() {
+        val g = group(
+            ReleaseDay(2026, 12, 22),
+            listOf(
+                Spec("Slow Chewy", difficulty = 5, elapsedMs = 1_200_000L),
+                Spec("No Clock Chewy", difficulty = 5, elapsedMs = 0L),
+                Spec("Fast Chewy", difficulty = 5, elapsedMs = 600_000L),
+                Spec("Zed Tricky", difficulty = 4, elapsedMs = 300_000L),
+                Spec("Alpha Tricky", difficulty = 4, elapsedMs = 300_000L),
+                Spec("Negative Clock", difficulty = 5, elapsedMs = -1L),
+                Spec("Not Yet", difficulty = 2, solved = false),
+            ),
+            total = 15,
+        )
+        assertEquals(
+            """
+            Daily Variant Sudoku · Dec 22, 2026
+            🥇 Gold · 6/15 solved
+
+            🟧 Chewy · Fast Chewy · 10:00
+            🟧 Chewy · Slow Chewy · 20:00
+            🟧 Chewy · Negative Clock
+            🟧 Chewy · No Clock Chewy
+            🟨 Tricky · Alpha Tricky · 05:00
+            +1 more
+
+            https://sudoku.connieh.com
+            """.trimIndent(),
+            formatDailyShareText(g),
+        )
     }
 }

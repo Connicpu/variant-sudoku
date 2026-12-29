@@ -32,13 +32,14 @@ fun dailyTierShareSquare(difficulty: DailyDifficulty): String = when (difficulty
  *
  *     https://sudoku.connieh.com
  *
- * Solved puzzles are listed hardest first (tier descending, then longer solve time, then
- * title), capped at [DAILY_SHARE_MAX_PUZZLES] with a "+N more" line for the rest.
+ * Solved puzzles are listed hardest first (tier descending, then faster solve time, then
+ * title), capped at [DAILY_SHARE_MAX_PUZZLES] with a "+N more" line for the rest. Within a
+ * tier, solves with no recorded time come after every recorded time.
  */
 fun formatDailyShareText(group: DailyReleaseGroup): String {
     val solved = group.puzzles.filter { it.solved }.sortedWith(
         compareByDescending<DailyPuzzleItem> { it.difficulty.tier }
-            .thenByDescending { it.progress.elapsedMillis }
+            .thenBy { shareTieBreakElapsed(it.progress.elapsedMillis) }
             .thenBy { it.entry.title }
             .thenBy { it.entry.id },
     )
@@ -69,3 +70,7 @@ fun formatDailyShareText(group: DailyReleaseGroup): String {
         append("\n\n").append(DAILY_SHARE_URL)
     }
 }
+
+/** Faster recorded times first; a missing or zero time sorts after every recorded time. */
+private fun shareTieBreakElapsed(elapsedMillis: Long): Long =
+    if (elapsedMillis > 0L) elapsedMillis else Long.MAX_VALUE

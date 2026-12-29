@@ -246,9 +246,19 @@ class PuzzleLibrary(
         return plan
     }
 
-    /** Downloads one listed puzzle and returns the hash of the body now cached. */
-    fun downloadEntry(entry: CatalogEntry): String {
-        val body = http.get(catalogPuzzleUrl(baseUrl(), entry.id))
+    /**
+     * Downloads one listed puzzle and returns the hash of the body now cached.
+     * [cacheBust] adds the entry's `updatedAt` as a query string, so a CDN that still
+     * holds the previous body (puzzle files are CDN-cached for up to a week) is bypassed.
+     */
+    fun downloadEntry(entry: CatalogEntry, cacheBust: Boolean = false): String {
+        val plain = catalogPuzzleUrl(baseUrl(), entry.id)
+        val url = if (cacheBust && entry.updatedAt.isNotBlank()) {
+            plain + "?v=" + entry.updatedAt.filter { it.isLetterOrDigit() }
+        } else {
+            plain
+        }
+        val body = http.get(url)
         val puzzle = PuzzleJson.decode(body)
         if (puzzle.id != entry.id) error("Server puzzle id is '${puzzle.id}', expected '${entry.id}'.")
         val hash = rememberPuzzle(puzzle, onDisk = true)
@@ -315,6 +325,35 @@ class PuzzleLibrary(
     }
 
     fun storedPuzzle(id: String): Puzzle? = cachedPuzzle(id)
+
+    /**
+     * Daily edition: if [id] is stored and the cached Daily day index lists it with a newer
+     * `updatedAt` than the stored body, downloads the body again. Returns true when the stored
+     * body was replaced. Offline or on failure the stored copy is kept. Call from a background thread.
+     */
+    fun refreshStaleDailyPuzzle(id: String): Boolean {
+        if (!isCatalogId(id)) return false
+        if (files.read("puzzles/$id.json") == null) return false
+        val date = ReleaseDay.parse(id, "")?.iso() ?: return false
+        val client = dailyIndexClient()
+        // The cached day index can itself be outdated; reload it when the manifest says the day changed.
+        val manifestStamp = client.cachedManifest()?.days?.firstOrNull { it.date == date }?.updatedAt
+        val cachedStamp = client.cachedDay(date)?.updatedAt
+        if (!manifestStamp.isNullOrBlank() && cachedStamp != manifestStamp) {
+            runCatching { client.loadDay(date, expectedUpdatedAt = manifestStamp) }
+        }
+        val day = client.cachedDay(date) ?: return false
+        val entry = day.puzzles.find { it.id == id } ?: return false
+        if (entry.updatedAt.isBlank()) return false
+        val mirror = readMirror()
+        val stamp = mirror.bodies[id]
+        // A body saved without a stamp cannot be compared; leave it alone.
+        if (stamp.isNullOrEmpty() || stamp == entry.updatedAt) return false
+        return runCatching { downloadEntry(entry, cacheBust = true) }.isSuccess
+    }
+
+    /** `updatedAt` each stored puzzle body was saved with. */
+    fun bodyStamps(): Map<String, String> = readMirror().bodies
 
     private fun cachedPuzzle(id: String): Puzzle? {
         if (!isCatalogId(id)) return null

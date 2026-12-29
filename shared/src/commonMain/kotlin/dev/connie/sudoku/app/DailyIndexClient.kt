@@ -45,6 +45,17 @@ fun dailyDayUrl(baseUrl: String, date: String): String =
     "${baseUrl.trimEnd('/')}/daily/$date.json"
 
 /**
+ * Day index URL that skips CDN copies cached before the day changed to [updatedAt].
+ * Older day files are CDN-cached for up to a day, so the plain URL can still serve
+ * the previous index after a republish. The query string is a separate cache key.
+ */
+fun dailyDayUrl(baseUrl: String, date: String, updatedAt: String?): String {
+    val plain = dailyDayUrl(baseUrl, date)
+    if (updatedAt.isNullOrBlank()) return plain
+    return plain + "?v=" + updatedAt.filter { it.isLetterOrDigit() }
+}
+
+/**
  * Client for the day-partitioned static index (`daily/manifest.json` + `daily/YYYY-MM-DD.json`)
  * used by the Daily edition. Past days whose `updatedAt` matches the manifest are served from
  * local disk cache with zero network requests.
@@ -94,9 +105,7 @@ class DailyIndexClient(
             return cached
         }
         return try {
-            val body = http.get(dailyDayUrl(baseUrl, date))
-            val fresh = PuzzleJson.json.decodeFromString(DailyDayIndex.serializer(), body)
-            files.write(dayPath(date), body)
+            val fresh = fetchDay(date, expectedUpdatedAt)
             fresh
         } catch (error: Exception) {
             cached ?: throw error
@@ -126,6 +135,28 @@ class DailyIndexClient(
                 ?.let { loaded[date] = it }
         }
         return loaded
+    }
+
+    /**
+     * Fetches a day index and caches it. When [expectedUpdatedAt] is known and the plain URL
+     * still returns an older CDN copy, retries once with a cache-busting query string.
+     */
+    private fun fetchDay(date: String, expectedUpdatedAt: String?): DailyDayIndex {
+        val body = http.get(dailyDayUrl(baseUrl, date))
+        var fresh = PuzzleJson.json.decodeFromString(DailyDayIndex.serializer(), body)
+        var stored = body
+        if (!expectedUpdatedAt.isNullOrBlank() && fresh.updatedAt != expectedUpdatedAt) {
+            val retry = runCatching {
+                val retryBody = http.get(dailyDayUrl(baseUrl, date, expectedUpdatedAt))
+                retryBody to PuzzleJson.json.decodeFromString(DailyDayIndex.serializer(), retryBody)
+            }.getOrNull()
+            if (retry != null && retry.second.updatedAt == expectedUpdatedAt) {
+                stored = retry.first
+                fresh = retry.second
+            }
+        }
+        files.write(dayPath(date), stored)
+        return fresh
     }
 
     private fun isCacheFresh(cachedUpdatedAt: String, expectedUpdatedAt: String?): Boolean {

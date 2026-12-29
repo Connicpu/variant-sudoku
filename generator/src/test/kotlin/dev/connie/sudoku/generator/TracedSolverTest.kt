@@ -147,20 +147,53 @@ class TracedSolverTest {
     }
 
     @Test
-    fun fogReachReadsCoveredClueCellsNextToVisibleOnes() {
-        // A thermometer r1c1-r1c2-r1c3-r1c4 with r1c1 and r1c2 lit: r1c3 runs one cell into the fog.
-        val thermo = listOf(0, 1, 2, 3)
-        val lit = setOf(0, 1)
-        assertEquals(setOf(2), TracedSolver.fogReach(thermo, { it in lit }, 9), "only the covered cell next to a visible one")
-        // Deeper covered cells stay unread, and a clue with nothing visible reads nothing.
-        assertEquals(emptySet(), TracedSolver.fogReach(listOf(3, 4, 5), { it in lit }, 9))
-        // Diagonal neighbours count; a covered cell that touches a lit cell of another clue only does not.
-        assertEquals(setOf(10), TracedSolver.fogReach(listOf(0, 10, 20), { it == 0 }, 9))
-        assertEquals(emptySet(), TracedSolver.fogReach(listOf(2, 11), { it == 1 }, 9))
-        // Rows do not wrap: r1c9 does not touch r2c1.
-        assertEquals(emptySet(), TracedSolver.fogReach(listOf(8, 9), { it == 8 }, 9).filter { it == 9 }.toSet())
+    fun fogReachDefaultsMatchProfiles() {
         assertEquals(false, TracedSolver.Options().fogClueReach)
         assertEquals(true, Difficulty.DesignedEasy.solverOptions().fogClueReach)
         assertEquals(false, Difficulty.Easy.solverOptions().fogClueReach)
+    }
+
+    @Test
+    fun fogReachDoesNotSolveThroughHiddenThermoBulb() {
+        // Reproduces Secret Kettle's Row 1-2 deadlock: rows 3-9 are filled (lighting row 2,
+        // leaving row 1 completely fogged). The only clue touching rows 1-2 is the thermo
+        // r1c2 -> r1c3 -> r2c2; r2c2 is lit, while r1c2 (the bulb) and r1c3 are fogged.
+        val solution = listOf(
+            9, 5, 6, 4, 8, 7, 3, 2, 1,
+            8, 7, 1, 3, 5, 2, 6, 9, 4,
+            4, 3, 2, 1, 9, 6, 8, 7, 5,
+            6, 1, 7, 5, 4, 9, 2, 3, 8,
+            2, 4, 5, 8, 6, 3, 7, 1, 9,
+            3, 8, 9, 2, 7, 1, 4, 5, 6,
+            1, 2, 8, 9, 3, 4, 5, 6, 7,
+            7, 9, 4, 6, 2, 5, 1, 8, 3,
+            5, 6, 3, 7, 1, 8, 9, 4, 2,
+        )
+        val givens = (18 until 81).associate { Board.address(it) to solution[it] }
+        val baseLights = (9 until 81).map { Board.address(it) }
+        val base = Puzzle(
+            id = "kettle-endgame",
+            title = "Kettle Endgame",
+            rows = 9,
+            cols = 9,
+            digits = (1..9).toList(),
+            boxRows = 3,
+            boxCols = 3,
+            givens = givens,
+            solution = solution,
+            constraints = listOf(
+                RowsSpec(),
+                ColumnsSpec(),
+                BoxesSpec(),
+                ThermometerSpec(lines = listOf(listOf("r1c2", "r1c3", "r2c2"))),
+            ),
+            fog = Fog(lights = baseLights),
+        )
+        val opts = Difficulty.DesignedEasy.solverOptions()
+        // Without r1c2 uncovered, rows 1-2 cannot be deduced even with fogClueReach = true.
+        assertFalse(TracedSolver.solve(base.load(), opts).solved)
+        // Once the bulb r1c2 is uncovered, r1c2 < r1c3 forces 5 < 6 and the rest resolves cleanly.
+        val withBulbLit = base.copy(fog = Fog(lights = baseLights + "r1c2"))
+        assertTrue(TracedSolver.solve(withBulbLit.load(), opts).solved)
     }
 }

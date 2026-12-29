@@ -64,6 +64,13 @@ private external fun syncGet(url: String): String
 @JsFun("(url) => { window.open(url, '_blank', 'noopener,noreferrer'); }")
 private external fun openExternal(url: String)
 
+/**
+ * Copies [text] to the clipboard. The async Clipboard API is preferred; when it is missing
+ * (or rejects), a hidden textarea plus execCommand('copy') is used as a fallback.
+ */
+@JsFun("(text) => { try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).catch(() => { try { const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.left = '-9999px'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); } catch (e) {} }); return true; } } catch (e) {} try { const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.left = '-9999px'; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); document.body.removeChild(ta); return !!ok; } catch (e) { return false; } }")
+private external fun copyTextToClipboard(text: String): Boolean
+
 @OptIn(ExperimentalWasmJsInterop::class)
 @JsFun("(key) => { try { return localStorage.getItem(key); } catch (e) { return null; } }")
 internal external fun storageGet(key: String): String?
@@ -683,6 +690,8 @@ class WasmHost : SudokuHost {
     override fun openUrl(url: String) {
         openExternal(url)
     }
+
+    override fun shareText(text: String, title: String): Boolean = copyTextToClipboard(text)
 }
 
 @Composable

@@ -171,6 +171,20 @@ class AndroidHost(
         }
     }
 
+    override fun shareText(text: String, title: String): Boolean = try {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+            putExtra(Intent.EXTRA_TITLE, title)
+        }
+        val chooser = Intent.createChooser(send, title)
+        if (context !is android.app.Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(chooser)
+        true
+    } catch (_: Exception) {
+        false
+    }
+
     override suspend fun registerOwnerDevice(url: String): String? = withContext(Dispatchers.IO) {
         val connection = try {
             (URL(url).openConnection() as HttpURLConnection).apply {

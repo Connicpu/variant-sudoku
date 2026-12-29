@@ -80,6 +80,12 @@ interface SudokuHost {
     val appVersion: String get() = ""
     fun unmeteredNetwork(): Boolean
     fun openUrl(url: String)
+
+    /**
+     * Shares plain text through the platform share sheet (Android) or copies it to the
+     * clipboard (browser). Returns false when sharing is unavailable.
+     */
+    fun shareText(text: String, title: String = "Daily Variant Sudoku"): Boolean = false
     suspend fun registerOwnerDevice(url: String = OWNER_REGISTER_URL): String? = null
 }
 

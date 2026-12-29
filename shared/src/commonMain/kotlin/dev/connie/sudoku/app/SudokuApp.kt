@@ -817,6 +817,7 @@ private fun SudokuScaffold(
                                 launchSingleTop = true
                             }
                         },
+                        onShareDay = { group -> host.shareText(formatDailyShareText(group)) },
                     )
                 } else {
                     CatalogScreen(

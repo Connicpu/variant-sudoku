@@ -119,6 +119,7 @@ internal fun DailyHomeScreen(
     onShown: () -> Unit,
     onSettings: () -> Unit,
     onOpen: (id: String, onServer: Boolean) -> Unit,
+    onShareDay: (DailyReleaseGroup) -> Unit = {},
 ) {
     LaunchedEffect(Unit) { onShown() }
 
@@ -279,7 +280,7 @@ internal fun DailyHomeScreen(
 
                 if (selectedDay != null) {
                     item(key = "day-progress-${selectedDay.day.iso()}") {
-                        DayProgressCard(group = selectedDay)
+                        DayProgressCard(group = selectedDay, onShare = { onShareDay(selectedDay) })
                     }
 
                     if (!selectedDay.loaded) {
@@ -547,7 +548,7 @@ private fun DateStripPill(
 }
 
 @Composable
-private fun DayProgressCard(group: DailyReleaseGroup) {
+private fun DayProgressCard(group: DailyReleaseGroup, onShare: () -> Unit = {}) {
     val mp = medalPalette(group.medal)
     val progress = (group.solvedCount.toFloat() / DAILY_MEDAL_TARGET.toFloat()).coerceIn(0f, 1f)
     Surface(
@@ -608,12 +609,39 @@ private fun DayProgressCard(group: DailyReleaseGroup) {
                 color = if (group.medalEarned) mp.accent else DailyInk,
                 trackColor = if (group.medalEarned) mp.accent.copy(alpha = 0.22f) else ProgressTrack,
             )
-            Text(
-                text = "${group.nextMedalHint()} · ${group.totalCount} puzzles (easiest to chewiest)",
-                fontSize = 12.sp,
-                color = if (group.medalEarned) mp.ink else MutedInk,
-                fontWeight = if (group.medal == DailyMedal.GOLD) FontWeight.Medium else FontWeight.Normal,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "${group.nextMedalHint()} · ${group.totalCount} puzzles (easiest to chewiest)",
+                    fontSize = 12.sp,
+                    color = if (group.medalEarned) mp.ink else MutedInk,
+                    fontWeight = if (group.medal == DailyMedal.GOLD) FontWeight.Medium else FontWeight.Normal,
+                    modifier = Modifier.weight(1f),
+                )
+                if (group.solvedCount >= 1) {
+                    Text(
+                        text = "Share",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DailyInk,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(
+                                if (LocalAppPalette.current.theme == AppTheme.SOLARIZED_LIGHT) {
+                                    Color.White.copy(alpha = 0.8f)
+                                } else {
+                                    CardSurface.copy(alpha = 0.85f)
+                                },
+                            )
+                            .border(1.dp, DailyInk.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+                            .clickable(onClick = onShare)
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                    )
+                }
+            }
         }
     }
 }

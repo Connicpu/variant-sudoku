@@ -141,6 +141,7 @@ class PuzzleLibrary(
         notes: Map<String, ProgressNote>,
         retarget: (Puzzle, String) -> ProgressNote?,
         discardStale: (Puzzle) -> Unit = {},
+        migrate: (Puzzle, String) -> ProgressNote? = { _, _ -> null },
     ): Map<String, ProgressNote> {
         val mirror = readMirror()
         val migrate = mirror.hashVersion < CONTENT_HASH_VERSION
@@ -156,6 +157,14 @@ class PuzzleLibrary(
         for ((id, fromHash) in repair.retarget) {
             val puzzle = cachedPuzzle(id) ?: continue
             val moved = retarget(puzzle, fromHash) ?: continue
+            kept[id] = moved
+            val fresh = puzzle.contentHash()
+            if (hashes[id] != fresh) hashes[id] = fresh
+            refreshed += id
+        }
+        for ((id, fromHash) in repair.migrate) {
+            val puzzle = cachedPuzzle(id) ?: continue
+            val moved = migrate(puzzle, fromHash) ?: continue
             kept[id] = moved
             val fresh = puzzle.contentHash()
             if (hashes[id] != fresh) hashes[id] = fresh

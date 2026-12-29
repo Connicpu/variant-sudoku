@@ -56,6 +56,13 @@ interface ProgressStore {
      */
     fun retarget(puzzle: Puzzle, fromHash: String): ProgressNote?
 
+    /**
+     * Migrates a compatible saved session for [puzzle] onto its current content hash
+     * (recomputing fog visibility). Returns the migrated or existing session, or null
+     * when no compatible session exists.
+     */
+    fun migrate(puzzle: Puzzle, fromHash: String? = null): SavedProgress? = null
+
     /** Deletes session files for [puzzle] other than the one for its current content hash. */
     fun discardStaleSessions(puzzle: Puzzle)
 

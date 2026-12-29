@@ -8,6 +8,7 @@ import dev.connie.sudoku.io.PuzzleJson
 import dev.connie.sudoku.progress.ProgressStatus
 import dev.connie.sudoku.progress.SavedProgress
 import dev.connie.sudoku.progress.contentHash
+import dev.connie.sudoku.progress.listNote
 import dev.connie.sudoku.progress.frozenForStorage
 import dev.connie.sudoku.samples.SamplePuzzles
 import dev.connie.sudoku.state.PlayState
@@ -376,5 +377,79 @@ class ProgressBackupTest {
         assertTrue(v1Result is ProgressImportResult.Success)
         assertEquals(null, v1Store.read(p1)?.solvedDate)
         assertEquals(null, v1Store.read(p2)?.solvedDate)
+    }
+
+    @Test
+    fun backupRestoreMigratesCompatibleSessionWhenCachedBodyHashChanged() {
+        val srcStore = FileProgressStore(tempDir())
+        val dstStore = FileProgressStore(tempDir())
+        val original = SamplePuzzles.byId("classic-4").copy(
+            id = "dsn-20261229-fog-thermo-3816e239",
+            fog = dev.connie.sudoku.model.Fog(
+                lights = listOf("r1c1"),
+                triggers = listOf(dev.connie.sudoku.model.FogTrigger(listOf("r1c1"), listOf("r2c1"))),
+            ),
+        )
+        val patched = original.copy(
+            fog = dev.connie.sudoku.model.Fog(
+                lights = listOf("r1c1"),
+                triggers = listOf(dev.connie.sudoku.model.FogTrigger(listOf("r1c1"), listOf("r2c1", "r1c2"))),
+            ),
+        )
+
+        srcStore.write(original, solvedState(original), solvedNow = true, solvedDate = "2026-12-29")
+        val exported = ProgressBackup.export(srcStore, theme = null, exportedAt = "2026-12-29T08:00:00Z")
+
+        val imported = ProgressBackup.import(exported.json, dstStore)
+        assertTrue(imported is ProgressImportResult.Success)
+
+        // Simulate destination device already having the patched puzzle cached.
+        val files = object : TextFiles {
+            private val map = HashMap<String, String>()
+            override fun read(path: String): String? = map[path]
+            override fun write(path: String, text: String) { map[path] = text }
+            override fun list(directory: String): List<String> =
+                map.keys.filter { it.startsWith("$directory/") }.map { it.removePrefix("$directory/") }
+            override fun deleteRecursively(path: String) {
+                map.keys.removeAll { it == path || it.startsWith("$path/") }
+            }
+        }
+        val prefs = object : PrefStore {
+            private val map = HashMap<String, Any>()
+            override fun contains(key: String): Boolean = key in map
+            override fun getBoolean(key: String, default: Boolean): Boolean = map[key] as? Boolean ?: default
+            override fun putBoolean(key: String, value: Boolean) { map[key] = value }
+            override fun getString(key: String): String? = map[key] as? String
+            override fun putString(key: String, value: String) { map[key] = value }
+            override fun remove(key: String) { map.remove(key) }
+        }
+        files.write(
+            "puzzles/${patched.id}.json",
+            PuzzleJson.json.encodeToString(Puzzle.serializer(), patched),
+        )
+        files.write(
+            "mirror.json",
+            """{"hashes":{"${patched.id}":"${patched.contentHash()}"},"hashVersion":1}""",
+        )
+        val library = PuzzleLibrary(files, prefs, object : HttpGet { override fun get(url: String): String = error("offline") })
+        library.loadCachedIds()
+
+        val notes = library.reconcileProgress(
+            dstStore.readIndex(10_000L),
+            dstStore::retarget,
+            dstStore::discardStaleSessions,
+            migrate = { puzzle, fromHash -> dstStore.migrate(puzzle, fromHash)?.listNote(10_000L) },
+        )
+        val note = notes[patched.id]
+        assertNotNull(note)
+        assertEquals(ProgressStatus.Completed, note!!.status)
+        assertEquals(patched.contentHash(), note.contentHash)
+        assertEquals("2026-12-29", note.solvedDate)
+        val restored = dstStore.read(patched)
+        assertNotNull(restored)
+        assertTrue(restored!!.completed)
+        assertEquals("2026-12-29", restored.solvedDate)
+        val r1c2 = patched.load().grid.indexOf("r1c2")
+        assertTrue(restored.state.revealed[r1c2])
     }
 }

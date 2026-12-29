@@ -131,6 +131,41 @@ object ProgressFiles {
         return moved.listNote(nowEpochMillis)
     }
 
+    /**
+     * Migrates a compatible saved session for [puzzle] onto its current content hash.
+     * When [fromHash] is given, only that session file is checked; otherwise the newest
+     * session file for [puzzle]'s id is tried. Returns the current or migrated session,
+     * or null when no compatible session exists.
+     */
+    fun migrate(directory: File, puzzle: Puzzle, fromHash: String? = null): SavedProgress? {
+        read(directory, puzzle)?.let { return it }
+        val candidates = if (fromHash != null) {
+            listOf(named(directory, puzzle.id, fromHash)).filter { it.isFile }
+        } else {
+            if (!directory.isDirectory) {
+                emptyList()
+            } else {
+                val prefix = sessionPrefix(puzzle.id)
+                directory.listFiles().orEmpty()
+                    .filter { it.isFile && it.name.startsWith(prefix) && it.name.endsWith(".json") }
+                    .sortedByDescending { it.lastModified() }
+            }
+        }
+        val current = fileFor(directory, puzzle)
+        for (source in candidates) {
+            val saved = runCatching {
+                PuzzleJson.json.decodeFromString(SavedProgress.serializer(), source.readText())
+            }.getOrNull() ?: continue
+            if (fromHash != null && saved.contentHash != fromHash) continue
+            val moved = saved.migratedTo(puzzle) ?: continue
+            directory.mkdirs()
+            current.writeText(PuzzleJson.json.encodeToString(SavedProgress.serializer(), moved) + "\n")
+            if (source != current) source.delete()
+            return moved
+        }
+        return null
+    }
+
     /** Deletes session files for [puzzle] other than the one for its current content hash. */
     fun discardStaleSessions(directory: File, puzzle: Puzzle) {
         if (!directory.isDirectory) return

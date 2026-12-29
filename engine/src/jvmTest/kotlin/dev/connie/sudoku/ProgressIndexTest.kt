@@ -9,6 +9,7 @@ import dev.connie.sudoku.progress.ProgressGlance
 import dev.connie.sudoku.progress.ProgressStatus
 import dev.connie.sudoku.progress.SavedProgress
 import dev.connie.sudoku.progress.contentHash
+import dev.connie.sudoku.progress.migratedTo
 import dev.connie.sudoku.progress.noteForBody
 import dev.connie.sudoku.progress.progressNote
 import dev.connie.sudoku.progress.repairCachedBodyHashes
@@ -209,6 +210,106 @@ class ProgressIndexTest {
         ProgressFiles.discardStaleSessions(dir, puzzle)
         assertFalse(File(dir, sessionName(puzzle, legacy)).exists())
         assertEquals(solved.values, ProgressFiles.read(dir, puzzle)?.state?.values)
+    }
+
+    @Test
+    fun migrateKeepsCompletedSessionWhenFogTriggersChange() {
+        val original = fogThermo()
+        val updated = original.copy(
+            fog = Fog(
+                lights = listOf("r1c1"),
+                triggers = listOf(
+                    FogTrigger(listOf("r1c1"), listOf("r1c2", "r2c1"), requiresReveal = true),
+                ),
+            ),
+        )
+        assertTrue(original.contentHash() != updated.contentHash())
+
+        val dir = Files.createTempDirectory("migrate-completed").toFile()
+        val solved = PlayState.start(original, nowEpochMillis = 1_000)
+            .copy(values = original.solution!!)
+            .freezeForTest(45_000)
+        ProgressFiles.write(dir, original, solved, solvedNow = true, solvedDate = "2026-12-29")
+
+        assertNull(ProgressFiles.read(dir, updated))
+        val migrated = ProgressFiles.migrate(dir, updated)
+        assertTrue(migrated != null)
+        assertEquals(updated.contentHash(), migrated.contentHash)
+        assertTrue(migrated.completed)
+        assertEquals("2026-12-29", migrated.solvedDate)
+        assertEquals(44_000L, migrated.state.elapsedMillis)
+        assertEquals(original.solution, migrated.state.values)
+        assertFalse(File(dir, sessionName(original, original.contentHash())).exists())
+        val note = ProgressFiles.readIndex(dir, 50_000)[updated.id]
+        assertEquals(ProgressStatus.Completed, note?.status)
+        assertEquals(updated.contentHash(), note?.contentHash)
+        assertEquals("2026-12-29", note?.solvedDate)
+        assertEquals(44_000L, note?.elapsedMillis)
+    }
+
+    @Test
+    fun migrateKeepsInProgressSessionAndRecomputesFogVisibility() {
+        val original = SamplePuzzles.byId("classic-4").copy(
+            id = "dsn-fog-secret-kettle-like",
+            fog = Fog(
+                lights = listOf("r1c1", "r2c2"),
+                triggers = listOf(
+                    FogTrigger(listOf("r2c2"), listOf("r2c1"), requiresReveal = true),
+                ),
+            ),
+        )
+        val updated = original.copy(
+            fog = Fog(
+                lights = listOf("r1c1", "r2c2"),
+                triggers = listOf(
+                    FogTrigger(listOf("r2c2"), listOf("r2c1", "r1c2"), requiresReveal = true),
+                ),
+            ),
+        )
+        val loadedOrig = original.load()
+        val r2c2 = loadedOrig.grid.indexOf("r2c2")
+        val r1c2 = loadedOrig.grid.indexOf("r1c2")
+        val r1c3 = loadedOrig.grid.indexOf("r1c3")
+        val r2c2Digit = original.solution!![r2c2]
+
+        val partial = PlayState.start(original, nowEpochMillis = 2_000)
+            .enterDigit(loadedOrig, r2c2, r2c2Digit)
+            .toggleCorner(loadedOrig, r1c3, 1)
+            .freezeForTest(12_000)
+        assertFalse(partial.revealed[r1c2])
+
+        val dir = Files.createTempDirectory("migrate-inprogress").toFile()
+        ProgressFiles.write(dir, original, partial, solvedNow = false)
+
+        val migrated = ProgressFiles.migrate(dir, updated)
+        assertTrue(migrated != null)
+        assertEquals(updated.contentHash(), migrated.contentHash)
+        assertFalse(migrated.completed)
+        assertTrue(migrated.inProgress)
+        assertEquals(partial.values, migrated.state.values)
+        assertEquals(partial.cornerMarks, migrated.state.cornerMarks)
+        assertEquals(10_000L, migrated.state.elapsedMillis)
+        assertTrue(migrated.state.revealed[r1c2], "Newly triggered cell r1c2 should be revealed after migration")
+        assertFalse(File(dir, sessionName(original, original.contentHash())).exists())
+    }
+
+    @Test
+    fun migrateRejectsRepublishedPuzzleWithDifferentSolution() {
+        val original = fogThermo()
+        // Swap two non-given cells in the solution to simulate a regenerated puzzle.
+        val alteredSolution = original.solution!!.toMutableList()
+        val firstEmpty = PlayState.start(original).values.indexOfFirst { it == dev.connie.sudoku.model.EMPTY }
+        alteredSolution[firstEmpty] = if (alteredSolution[firstEmpty] == 1) 2 else 1
+        val different = original.copy(solution = alteredSolution)
+        assertTrue(original.contentHash() != different.contentHash())
+
+        val dir = Files.createTempDirectory("migrate-different").toFile()
+        val solved = PlayState.start(original).copy(values = original.solution!!)
+        ProgressFiles.write(dir, original, solved, solvedNow = true, solvedDate = "2026-12-29")
+
+        assertNull(ProgressFiles.read(dir, original)!!.migratedTo(different))
+        assertNull(ProgressFiles.migrate(dir, different))
+        assertNull(ProgressFiles.read(dir, different))
     }
 
     private fun fogThermo() = SamplePuzzles.byId("classic-4").copy(

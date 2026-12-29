@@ -1,12 +1,14 @@
 package dev.connie.sudoku.progress
 
 import dev.connie.sudoku.engine.LoadedPuzzle
+import dev.connie.sudoku.engine.load
 import dev.connie.sudoku.io.PuzzleJson
 import dev.connie.sudoku.model.ConstraintSpec
 import dev.connie.sudoku.model.EMPTY
 import dev.connie.sudoku.model.Puzzle
 import dev.connie.sudoku.platform.sha256
 import dev.connie.sudoku.state.PlayState
+import dev.connie.sudoku.state.visibleFog
 import kotlinx.serialization.Serializable
 
 /**
@@ -128,6 +130,8 @@ data class CachedHashRepair(
     val notes: Map<String, ProgressNote>,
     /** Puzzle id to the content hash its session file is still stored under. */
     val retarget: Map<String, String> = emptyMap(),
+    /** Puzzle id to an older content hash whose session may migrate if compatible with the new body. */
+    val migrate: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -151,6 +155,7 @@ fun repairCachedBodyHashes(
     val hashes = HashMap(cachedHashes)
     val kept = LinkedHashMap<String, ProgressNote>()
     val retarget = LinkedHashMap<String, String>()
+    val candidates = LinkedHashMap<String, String>()
     var hashChanged = false
     for ((id, note) in notes) {
         val cached = cachedHashes[id]
@@ -180,11 +185,13 @@ fun repairCachedBodyHashes(
             hashes[id] = fresh
             hashChanged = true
         }
+        candidates[id] = note.contentHash
     }
     return CachedHashRepair(
         hashes = if (hashChanged) hashes else cachedHashes,
         notes = kept,
         retarget = retarget,
+        migrate = candidates,
     )
 }
 
@@ -213,6 +220,43 @@ fun SavedProgress.retargeted(puzzle: Puzzle, fromHash: String): SavedProgress? {
     val current = puzzle.contentHash()
     if (fromHash == current) return null
     return copy(contentHash = current)
+}
+
+/**
+ * Migrates a saved session onto [puzzle]'s current content hash when the puzzle
+ * body changed (for example, updated fog triggers) without changing the solution.
+ * Returns null when already current, when [puzzle] has no solution, or when any
+ * placed digit or given disagrees with [puzzle]'s solution. Recomputes fog
+ * visibility so any newly added triggers reveal their cells immediately.
+ */
+fun SavedProgress.migratedTo(puzzle: Puzzle): SavedProgress? {
+    if (puzzleId != puzzle.id || state.puzzleId != puzzle.id) return null
+    val current = puzzle.contentHash()
+    if (contentHash == current) return null
+    val solution = puzzle.solution ?: return null
+    val loaded = puzzle.load()
+    val count = loaded.grid.cellCount
+    if (solution.size != count || state.values.size != count) return null
+    val newValues = state.values.toMutableList()
+    for ((address, digit) in puzzle.givens) {
+        val index = runCatching { loaded.grid.indexOf(address) }.getOrNull() ?: return null
+        if (solution[index] != digit) return null
+        val existing = newValues[index]
+        if (existing != EMPTY && existing != digit) return null
+        newValues[index] = digit
+    }
+    for (i in 0 until count) {
+        val placed = newValues[i]
+        if (placed != EMPTY && placed != solution[i]) return null
+    }
+    val newRevealed = visibleFog(puzzle, loaded.grid, newValues)
+    return copy(
+        contentHash = current,
+        state = state.copy(
+            values = newValues,
+            revealed = newRevealed,
+        ),
+    )
 }
 
 /** The note that still belongs to a body that was just decoded or downloaded. */

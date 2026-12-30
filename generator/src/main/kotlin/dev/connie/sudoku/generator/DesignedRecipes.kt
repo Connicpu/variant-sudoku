@@ -18,7 +18,7 @@ object DesignedRecipes {
         DesignedRecipe(
             name = "designed-thermo",
             base = Recipes.byName("thermo").copy(
-                thermoCells = 4..7,
+                thermoCells = 5..7,
                 thermoMaxTurns = 2,
                 preferLongThermos = true,
             ),

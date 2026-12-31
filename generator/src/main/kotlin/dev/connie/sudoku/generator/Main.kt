@@ -274,7 +274,7 @@ object GeneratorCli {
                 seed += batch.size
                 val futures = batch.map { current -> pool.submit<Triple<Long, Builder, Pair<Designed?, Long>>> {
                     val began = System.currentTimeMillis()
-                    val builder = Builder(recipe.base, current, recipe.profile, maxClues = designedMaxClues(recipe.maxClues, tier))
+                    val builder = Builder(recipe.baseFor(tier), current, recipe.profile, maxClues = designedMaxClues(recipe.maxClues, tier))
                     val id = "dsn-" + date + "-" + recipe.base.name + "-" + java.lang.Long.toHexString(current).takeLast(8)
                     val result = runCatching { builder.build(id, id) }.getOrElse { e -> null.also { failures.append("- " + recipe.name + " seed " + current + ": " + e + "\n") } }
                     Triple(current, builder, result to System.currentTimeMillis() - began)

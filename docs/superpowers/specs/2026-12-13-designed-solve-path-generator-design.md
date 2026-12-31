@@ -815,7 +815,7 @@ Designed recipes, each built on the random recipe of the same rules:
 
 | Recipe | Base recipe | Rules |
 | --- | --- | --- |
-| `designed-thermo` | `thermo` | Thermometers (5–7 cells, up to 2 bends, preferring longer ones; at most 11 thermometers, except with `--tier chewy`, which lifts the cap) |
+| `designed-thermo` | `thermo` | Thermometers (4–7 cells by default, up to 2 bends, preferring longer ones; `--tier` sets 5–7 for Breezy/Moderate, 4–7 for Tricky, 3–7 for Chewy; at most 11 thermometers, except with `--tier chewy`, which lifts the cap) |
 | `designed-knight-long-thermo` | `knight-long-thermo` | Anti-knight, long thermometers (6–9 cells, up to 4 bends) |
 | `designed-knight-arrow` | `knight-arrow` | Anti-knight, arrows |
 | `designed-fog-thermo` | `fog-thermo` | Fog of war with thermometers, starting window |

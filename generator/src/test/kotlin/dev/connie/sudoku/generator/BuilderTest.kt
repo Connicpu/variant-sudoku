@@ -68,7 +68,7 @@ class BuilderTest {
         assertEquals(listOf("designed-thermo", "designed-knight-long-thermo", "designed-knight-arrow", "designed-fog-thermo"), DesignedRecipes.all.map { it.name })
         assertTrue(DesignedRecipes.all.all { it.profile == Difficulty.DesignedEasy })
         val thermo = DesignedRecipes.byName("designed-thermo")
-        assertEquals(5..7, thermo.base.thermoCells)
+        assertEquals(4..7, thermo.base.thermoCells)
         assertTrue(thermo.base.preferLongThermos)
         assertEquals(11, thermo.maxClues)
         val klt = DesignedRecipes.byName("designed-knight-long-thermo")
